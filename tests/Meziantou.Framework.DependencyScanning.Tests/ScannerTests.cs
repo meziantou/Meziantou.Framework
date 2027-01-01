@@ -139,7 +139,7 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
             dependencies = ["requests[socks]==2.31.0", "flask == 3.0.0",
               "django (==5.0.1)", 'attrs==23.2.0 ; python_version < "3.12"',
               "range>=1.0", "arbitrary===1.0", "multiple==1.0,!=1.1", "url @ https://example.com/url-1.0.tar.gz",
-              "escaped\u003D=1.0.0", """multiline==1.0.0"""]
+              "escaped\u003D=1.0.0", """multiline==1.0.0""", "prefix==1.2.*", "prefix (==1.*) ; python_version > '3.8'"]
 
             [project.optional-dependencies]
             dev = ["pytest==8.0.0"]
@@ -163,7 +163,7 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
             dependencies = ["dummy2[socks]==9.9.9", "dummy3 == 9.9.9",
               "dummy4 (==9.9.9)", 'dummy5==9.9.9 ; python_version < "3.12"',
               "range>=1.0", "arbitrary===1.0", "multiple==1.0,!=1.1", "url @ https://example.com/url-1.0.tar.gz",
-              "escaped\u003D=1.0.0", """multiline==1.0.0"""]
+              "escaped\u003D=1.0.0", """multiline==1.0.0""", "prefix==1.2.*", "prefix (==1.*) ; python_version > '3.8'"]
 
             [project.optional-dependencies]
             dev = ["dummy6==9.9.9"]
@@ -226,6 +226,9 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
             [tool.poetry.dev-dependencies]
             black = '24.1.0'
+            prefix = "1.2.*"
+            pinned-prefix = "==1.2.*"
+            any = "*"
 
             [project.urls]
             Homepage = "https://example.com"
@@ -252,6 +255,9 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
             [tool.poetry.dev-dependencies]
             dummy7 = '9.9.9'
+            prefix = "1.2.*"
+            pinned-prefix = "==1.2.*"
+            any = "*"
 
             [project.urls]
             Homepage = "https://example.com"
@@ -351,6 +357,8 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
             [dev-packages]
             pytest = "==8.0.0"
+            prefix = "==8.*"
+            bare-prefix = { version = "1.2.*" }
             """;
         const string Expected = """
             [packages]
@@ -361,6 +369,8 @@ public sealed partial class ScannerTests(ITestOutputHelper testOutputHelper) : I
 
             [dev-packages]
             dummy2 = "==9.9.9"
+            prefix = "==8.*"
+            bare-prefix = { version = "1.2.*" }
             """;
 
         AddFile("Pipfile", Original);
@@ -3887,7 +3897,9 @@ __metadata:
             "arbitrary===1.0\n" +
             "range>=1.0\n" +
             "-r other.txt\n" +
-            "extras[security] == 1.2.3\n";
+            "extras[security] == 1.2.3\n" +
+            "prefix==1.2.*\n" +
+            "prefix == 1.* ; python_version<'3.8'\n";
         const string Expected =
             "dummy1==9.9.9 # pinned\n" +
             "dummy2==9.9.9 ; python_version<'3.8'\n" +
@@ -3900,7 +3912,9 @@ __metadata:
             "arbitrary===1.0\n" +
             "range>=1.0\n" +
             "-r other.txt\n" +
-            "dummy6[security] == 9.9.9\n";
+            "dummy6[security] == 9.9.9\n" +
+            "prefix==1.2.*\n" +
+            "prefix == 1.* ; python_version<'3.8'\n";
 
         AddFile("requirements.txt", Original);
         var result = await GetDependencies<PythonRequirementsDependencyScanner>();
@@ -3915,6 +3929,66 @@ __metadata:
 
         await UpdateDependencies(result, "dummy", "9.9.9");
         AssertFileContentEqual("requirements.txt", Expected, ignoreNewLines: false);
+    }
+
+    [Fact]
+    public async Task PythonRequirementsDependencies_ContinuedLines()
+    {
+        AddFile("requirements.txt", """
+            demo \
+              == 1.2
+            requests[socks,\
+              security]==2.31.0 \
+              --hash=sha256:abc \
+              --hash=sha256:def
+            flask==3.0.0 ; \
+              python_version > "3.8"
+            certifi==2024.\
+            2.2
+            dja\
+            ngo==5.0
+            range==1.0 \
+              , <2.0
+            --index-url https://example.com \
+              ignored==1.0
+            pinned==1.0\
+            # a comment ends the requirement
+            commented==2.0 # not continued \
+            next==3.0
+            last==4.0 \
+            """);
+
+        var result = await GetDependencies<PythonRequirementsDependencyScanner>();
+
+        Assert.HasCount(9, result);
+        AssertContainDependency(result,
+            (DependencyType.PyPi, "demo", "1.2", 2, 6),
+            (DependencyType.PyPi, "requests", "2.31.0", 4, 14),
+            (DependencyType.PyPi, "flask", "3.0.0", 7, 8),
+            (DependencyType.PyPi, "certifi", "2024.2.2", 0, 0),
+            (DependencyType.PyPi, "django", "5.0", 12, 6),
+            (DependencyType.PyPi, "pinned", "1.0", 17, 9),
+            (DependencyType.PyPi, "commented", "2.0", 19, 12),
+            (DependencyType.PyPi, "next", "3.0", 20, 7),
+            (DependencyType.PyPi, "last", "4.0", 21, 7));
+
+        // A value split by a backslash is not at a single place of the file
+        Assert.Equal(["certifi"], result.Where(d => !d.VersionLocation!.IsUpdatable).Select(d => d.Name!).ToArray());
+        Assert.Equal(["django"], result.Where(d => !d.NameLocation!.IsUpdatable).Select(d => d.Name!).ToArray());
+    }
+
+    [Fact]
+    public async Task PythonRequirementsDependencies_ContinuedLines_Update()
+    {
+        AddFile("requirements.txt", "demo \\\r\n  == 1.2 \\\r\n  --hash=sha256:abc\r\nflask==3.0.0\r\n");
+
+        var result = await GetDependencies<PythonRequirementsDependencyScanner>();
+
+        Assert.HasCount(2, result);
+        await Assert.Single(result, d => d.Name == "demo").UpdateVersionAsync("1.10.0", XunitCancellationToken);
+        await Assert.Single(result, d => d.Name == "demo").UpdateNameAsync("sample", XunitCancellationToken);
+        await Assert.Single(result, d => d.Name == "flask").UpdateVersionAsync("3.1.0", XunitCancellationToken);
+        AssertFileContentEqual("requirements.txt", "sample \\\r\n  == 1.10.0 \\\r\n  --hash=sha256:abc\r\nflask==3.1.0\r\n", ignoreNewLines: false);
     }
 
     [Theory]

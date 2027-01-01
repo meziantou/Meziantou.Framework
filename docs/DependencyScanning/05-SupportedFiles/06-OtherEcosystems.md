@@ -7,14 +7,14 @@ description: The packages found in the manifests and lock files of Python, Ruby,
 
 Reported as [PyPi](cref:Meziantou.Framework.DependencyScanning.DependencyType.PyPi).
 
-**Requirements files** ([PythonRequirementsDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PythonRequirementsDependencyScanner)): `*requirements*.txt` and `*constraints*.txt` files, their pip-tools `.in` counterparts (such as `requirements.in`), and the `.txt` and `.in` files of a `requirements` folder. Only exact pins (`==`) are reported; arbitrary equality (`===`) is not.
+**Requirements files** ([PythonRequirementsDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PythonRequirementsDependencyScanner)): `*requirements*.txt` and `*constraints*.txt` files, their pip-tools `.in` counterparts (such as `requirements.in`), and the `.txt` and `.in` files of a `requirements` folder. Only exact pins (`==`) are reported; ranges, including prefix matches (`==1.2.*`), and arbitrary equality (`===`) are not. The lines joined with a backslash are read as a single one; a name or a version that a backslash splits is not updatable.
 
 **Projects** ([PythonProjectDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PythonProjectDependencyScanner)): `pyproject.toml` and `Pipfile`.
 
 - The exact versions of the dependency sections are reported: `[project]` `dependencies`, `[project.optional-dependencies]`, `[dependency-groups]`, `[build-system]` `requires`, `[tool.uv]` `dev-dependencies`, `constraint-dependencies`, `build-constraint-dependencies` and `override-dependencies`, the Poetry dependency tables, and the Pipfile `[packages]` and `[dev-packages]`.
 - Requirement strings follow PEP 508 (`name[extras] == version ; marker`). Poetry and Pipfile entries can be a string or a table with a `version` key.
 - A Poetry package with several constraints, written as an array (`foo = [{ version = "1.9", python = "<3.8" }, { version = "2.0", python = ">=3.8" }]`) or as `[[tool.poetry.dependencies.foo]]` tables, is reported once per exact version, each with its own location. The name of an array is not updatable, as its constraints share it.
-- Only exact pins (`==`, or a bare version in Poetry and Pipfile) are reported; ranges and arbitrary equality (`===`) are not. Poetry's `python` entry is not a package and is ignored.
+- Only exact pins (`==`, or a bare version in Poetry and Pipfile) are reported; ranges, including prefix matches (`==1.2.*` or `1.2.*`), and arbitrary equality (`===`) are not. Poetry's `python` entry is not a package and is ignored.
 - A name or a version is not updatable when its TOML string contains an escape sequence or spans several lines.
 
 **Lock files** ([PythonLockFileDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PythonLockFileDependencyScanner)): `poetry.lock`, `uv.lock` and `Pipfile.lock`. The versions are not updatable. The local projects are ignored: the `editable`, `virtual`, `path` or `directory` sources of `uv.lock`, and the `directory` or `file` sources of `poetry.lock`.

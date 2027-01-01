@@ -18,7 +18,8 @@ namespace Meziantou.Framework.DependencyScanning.Fuzz;
 /// list scans agree with the scan of the file, and an update the file cannot take is refused as documented. The version
 /// is the resolved version when there is one, and the raw version otherwise, the version location is the resolved version
 /// location, the raw version location holds the raw version, and the dependencies that share a version location, such as
-/// the definition of a property, have the same version.
+/// the definition of a property, have the same version. The Python manifests only report exact versions, never a prefix
+/// match such as 1.2.*.
 /// </summary>
 public static partial class DependencyScanningFuzzTargets
 {
@@ -123,7 +124,7 @@ public static partial class DependencyScanningFuzzTargets
         "catalog:", "catalogs:", "overrides:", "\"catalog\"", "\"catalogs\"", "\"workspaces\"", "\"overrides\"", ">", "@>=", "<<: ", "<<: [", "&a ", "*a", "${{ if a }}:", "${{ else }}:", "${{ each a in b }}:", "${{ a }}", "$[ a ]",
         "parameters:", "type: stepList", "default:", "extends:", "pool:", "vmImage: ", "task: ", "stages:", "<Analyzer Include=\"", "<PackageDownload Include=\"", "<DotNetCliToolReference Include=\"", "];[", "<TargetFrameworks>", "#!", "# syntax=", "--from=\"",
         "%r{", "?\"", "{ |s| ", "when ", "s.add_dependency ", "~/", "$/", "/$", "+=", "dependencies {", "constraints {", "project(", "url ", "!!", "latest.release", "[tool.uv]", "build-constraint-dependencies = ", "[[tool.poetry.dependencies.a]]", "[package.dependencies]", "::__archiveUrl=",
-        "git = ", "registry = ", "\"packageManager\"", "https://", "+sha512.", "- &a ", "- *a", ": &a ", ": *a", "<<: *a", "alias: ", "\\x69",
+        "git = ", "registry = ", "\"packageManager\"", "https://", "+sha512.", "- &a ", "- *a", ": &a ", ": *a", "<<: *a", "alias: ", "\\x69", "==1.*", " \\\n",
     ];
 
     /// <summary>The first byte selects the scenario, the rest is the content of its files.</summary>
@@ -157,6 +158,7 @@ public static partial class DependencyScanningFuzzTargets
             CheckNotUpdatable(dependency, dependency.ResolvedVersionLocation);
             FuzzAssert.Equal(dependency.ResolvedVersion ?? dependency.RawVersion, dependency.Version, $"The version of {dependency} is neither its resolved version nor its raw version");
             FuzzAssert.True(dependency.RawVersion is null || dependency.RawVersionLocation is not null, $"The raw version of {dependency} has no location");
+            FuzzAssert.True(scenario.Path is not ("requirements.txt" or "pyproject.toml" or "Pipfile") || dependency.Version?.Contains('*', StringComparison.Ordinal) is not true, $"The version of {dependency} is a prefix match");
             FuzzAssert.True(dependency.ResolvedVersionLocation is null || ReferenceEquals(dependency.ResolvedVersionLocation, dependency.VersionLocation), $"The version location of {dependency} is not its resolved version location");
         }
 

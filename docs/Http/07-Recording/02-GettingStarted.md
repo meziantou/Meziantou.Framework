@@ -51,7 +51,7 @@ A recording, an [HttpRecordingEntry](cref:Meziantou.Framework.Http.Recording.Htt
 
 The request is recorded as the handler received it, before the inner handler changes it. When the inner handler follows a redirect, the recording holds the URI of the request in [RequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry.RequestUri) and the URI of the last request in [FinalRequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry.FinalRequestUri). A replayed response sets the `RequestUri` of its request to the final URI, as `SocketsHttpHandler` does.
 
-A replayed response is a new `HttpResponseMessage` built from the recording: its `RequestMessage` is the request being replayed, and its `Content-Length` is computed from the recorded body, not copied from the recorded headers.
+A replayed response is a new `HttpResponseMessage` built from the recording: its `RequestMessage` is the request being replayed, and its `Content-Length` is computed from the recorded body, not copied from the recorded headers. The response to a `HEAD` request has no body, so it keeps the recorded `Content-Length`, which is the length of the body that a `GET` request would get.
 
 Only the asynchronous methods of `HttpClient` are supported: the synchronous `Send` throws a `NotSupportedException`, in every mode, without calling the service.
 

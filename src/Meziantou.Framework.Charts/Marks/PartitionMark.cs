@@ -30,12 +30,13 @@ public sealed class PartitionMark<T> : HierarchyMark<T>
 
         foreach (var rectangle in rectangles)
         {
-            if ((!ShowRoot && rectangle.Node.Depth is 0 && layers > 1) || rectangle.Width <= 0)
+            if ((!ShowRoot && rectangle.Node == Root && layers > 1) || rectangle.Width <= 0)
                 continue;
 
             var index = indexes[rectangle.Node];
             var color = GetFill(context, data, index);
-            var depthFade = rectangle.Node.Depth <= 1 ? 1 : Math.Max(0.45, 1 - (0.2 * (rectangle.Node.Depth - 1)));
+            var depth = rectangle.Node.Depth - Root.Depth;
+            var depthFade = depth <= 1 ? 1 : Math.Max(0.45, 1 - (0.2 * (depth - 1)));
             var fill = color.WithOpacity(color.Opacity * depthFade);
             var y0 = (rectangle.Y0 - skip) / (1 - skip);
             var y1 = (rectangle.Y1 - skip) / (1 - skip);

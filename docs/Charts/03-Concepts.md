@@ -113,7 +113,7 @@ A transform derives the rows a mark draws from its data:
 - [DensityTransform](cref:Meziantou.Framework.Charts.DensityTransform) estimates the density of the x values: density plots.
 - [CompositeTransform](cref:Meziantou.Framework.Charts.CompositeTransform) applies several transforms in order.
 
-The transforms apply to each series, given by the `Series` channel of the mark, else by its fill or stroke channel.
+The transforms apply to each series, given by the `Series` channel of the mark, else by its fill channel, else by its stroke channel. An area mark draws an area per series, with the same rule: without `Series` and `Fill`, a `Stroke` channel splits it.
 
 For instance, a stacked bar chart of the totals groups the rows, then stacks the groups. A cumulative histogram is a [BinTransform](cref:Meziantou.Framework.Charts.BinTransform) followed by a [CumulativeTransform](cref:Meziantou.Framework.Charts.CumulativeTransform) with [FromZero](cref:Meziantou.Framework.Charts.CumulativeTransform.FromZero).
 

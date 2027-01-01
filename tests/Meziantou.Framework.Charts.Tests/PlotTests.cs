@@ -777,6 +777,36 @@ public sealed class PlotTests
         Assert.Equal(a.Take(3).OrderBy(point => point.X).Select(point => Math.Round(point.Y, 6, MidpointRounding.AwayFromZero)).ToArray(), b.Skip(3).OrderBy(point => point.X).Select(point => Math.Round(point.Y, 6, MidpointRounding.AwayFromZero)).ToArray());
     }
 
+    [Theory]
+    [InlineData(false, StackOffset.Diverging)]
+    [InlineData(true, StackOffset.Diverging)]
+    [InlineData(true, StackOffset.Silhouette)]
+    public void Areas_TheStrokeNamesTheSeriesWithoutAFill(bool stacked, StackOffset offset)
+    {
+        (int X, int Y, string Name)[] rows = [(0, 1, "a"), (1, 2, "a"), (0, 2, "b"), (1, 1, "b")];
+        var strokeOnly = CreatePlot(series: null, row => row.Name);
+        Assert.HasCount(2, GetMarkShapes<ScenePath>(strokeOnly));
+        Assert.Equal(CreatePlot(row => row.Name, row => row.Name).ToSvg(), strokeOnly.ToSvg());
+
+        // The numbers are categories, as for the lines
+        var areas = GetMarkShapes<ScenePath>(CreatePlot(series: null, row => row.Name is "a" ? 1 : 2));
+        var lines = new Plot();
+        lines.Add(new LineMark<(int X, int Y, string Name)>(rows, row => row.X, row => row.Y) { Stroke = row => row.Name is "a" ? 1 : 2 });
+        Assert.Equal(GetMarkShapes<ScenePath>(lines).Select(line => ((SolidPaint)line.Stroke!).Color).ToArray(), areas.Select(area => ((SolidPaint)area.Stroke!).Color).ToArray());
+
+        // A fill still names the series, and the stroke is then only a color
+        var filled = new Plot();
+        filled.Add(new AreaMark<(int X, int Y, string Name)>(rows, row => row.X, row => row.Y) { Fill = _ => "all", Stroke = row => row.Name });
+        Assert.Single(GetMarkShapes<ScenePath>(filled));
+
+        Plot CreatePlot(Func<(int X, int Y, string Name), object?>? series, Func<(int X, int Y, string Name), object?> stroke)
+        {
+            var plot = new Plot();
+            plot.Add(new AreaMark<(int X, int Y, string Name)>(rows, row => row.X, row => row.Y) { Series = series, Stroke = stroke, Transform = stacked ? new StackTransform { Offset = offset } : null });
+            return plot;
+        }
+    }
+
     [Fact]
     public void StackedAreas_TooManyMissingPoints()
     {

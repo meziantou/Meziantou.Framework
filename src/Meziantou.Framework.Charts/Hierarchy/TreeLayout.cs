@@ -60,8 +60,10 @@ public sealed class TreeLayout
         var s = left == right ? 1 : Separation(left.Node!, right.Node!) / 2;
         var tx = s - left.X;
         var kx = Width / (right.X + s + tx);
-        var ky = Height / Math.Max(1, bottom.Node!.Depth);
-        return [.. nodes.Select(node => new HierarchyPoint<T>(node.Node!, (node.X + tx) * kx, node.Node!.Depth * ky))];
+
+        // The root of the layout can be a node of a larger tree
+        var ky = Height / Math.Max(1, bottom.Node!.Depth - root.Depth);
+        return [.. nodes.Select(node => new HierarchyPoint<T>(node.Node!, (node.X + tx) * kx, (node.Node!.Depth - root.Depth) * ky))];
     }
 
     internal static double Separation<T>(HierarchyNode<T> a, HierarchyNode<T> b) => a.Parent == b.Parent ? 1 : 2;

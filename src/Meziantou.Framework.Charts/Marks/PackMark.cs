@@ -31,7 +31,7 @@ public sealed class PackMark<T> : HierarchyMark<T>
             var index = indexes[circle.Node];
             var shape = new SceneCircle(offsetX + circle.X, offsetY + circle.Y, circle.Radius);
             var color = GetFill(context, data, index);
-            if (circle.Node.Depth is 0)
+            if (circle.Node == Root)
             {
                 shape.Fill = context.Theme.GridColor.WithOpacity(0.4);
             }

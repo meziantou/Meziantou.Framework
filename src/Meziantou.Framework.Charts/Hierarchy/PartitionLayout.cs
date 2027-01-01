@@ -30,8 +30,10 @@ public sealed class PartitionLayout
             var box = boxes[node];
             if (!node.IsLeaf)
             {
+                // The root of the layout can be a node of a larger tree
+                var layer = node.Depth - root.Depth;
                 var (values, total) = TreemapLayout.GetChildValues(node);
-                var children = TreemapLayout.Dice(values, total, new TreemapLayout.Box(box.X0, Height * (node.Depth + 1) / layers, box.X1, Height * (node.Depth + 2) / layers));
+                var children = TreemapLayout.Dice(values, total, new TreemapLayout.Box(box.X0, Height * (layer + 1) / layers, box.X1, Height * (layer + 2) / layers));
                 for (var i = 0; i < children.Length; i++)
                 {
                     boxes[node.Children[i]] = children[i];

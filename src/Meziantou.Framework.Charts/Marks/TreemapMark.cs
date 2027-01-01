@@ -45,7 +45,7 @@ public sealed class TreemapMark<T> : HierarchyMark<T>
         var lineHeight = context.Measurer.Measure("Xg", font).Height;
         foreach (var rectangle in layout.Layout(Root))
         {
-            if (rectangle.Node.Depth is 0 || rectangle.Width <= 0 || rectangle.Height <= 0)
+            if (rectangle.Node == Root || rectangle.Width <= 0 || rectangle.Height <= 0)
                 continue;
 
             var index = indexes[rectangle.Node];

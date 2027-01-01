@@ -79,11 +79,11 @@ public sealed class TreeMark<T> : HierarchyMark<T>
         var byNode = points.ToDictionary(point => point.Node);
         foreach (var point in points)
         {
-            if (point.Node.Parent is not { } parent)
+            if (point.Node == Root)
                 continue;
 
             // A cubic curve whose control points are halfway along the depth, as d3's linkVertical and linkRadial
-            var start = byNode[parent];
+            var start = byNode[point.Node.Parent!];
             var middle = (start.Y + point.Y) / 2;
             var (x0, y0) = map(start.X, start.Y);
             var (c1x, c1y) = map(start.X, middle);
@@ -96,7 +96,7 @@ public sealed class TreeMark<T> : HierarchyMark<T>
         {
             var index = indexes[point.Node];
             var (x, y) = map(point.X, point.Y);
-            var fill = point.Node.Depth is 0 ? context.Theme.Foreground : GetFill(context, data, index);
+            var fill = point.Node == Root ? context.Theme.Foreground : GetFill(context, data, index);
             group.Add(Decorate(new SceneCircle(x, y, NodeRadius) { Fill = fill, Stroke = context.Theme.Background ?? SceneColor.White }, data, index));
             if (data.Text?[index] is { Length: > 0 } text)
             {

@@ -162,7 +162,7 @@ plot.Add(new AreaMark<Reading>(oslo, x: reading => reading.Date, y: reading => r
 
 ## Stacked area chart
 
-A stack transform stacks the areas of the series.
+A stack transform stacks the areas of the series. The [Fill](cref:Meziantou.Framework.Charts.Mark{T}.Fill) channel draws an area per value, in its color. Without it, the [Stroke](cref:Meziantou.Framework.Charts.Mark{T}.Stroke) channel does, and colors the outline of each area.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/CartesianChartTests.cs;region=Charts_StackedAreaChart;format=md-fenced-code-block;dedent=true -->
 ```csharp

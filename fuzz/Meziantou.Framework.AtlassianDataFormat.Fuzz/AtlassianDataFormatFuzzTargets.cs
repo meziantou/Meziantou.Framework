@@ -47,7 +47,7 @@ public static partial class AtlassianDataFormatFuzzTargets
         "<", ">", "</", "/>", "<img src=x onerror=alert(1)>", "<script>", "</summary>", "<details>", "<div>", "<!--", "-->", "<?", "<!X", "<![CDATA[",
         "`", "``", "```", "~~~", "\\", "|", "\r\n", "\n", "\r", "\n\n", "\t", " ", "\u00A0", "(", ")", "[", "]", "](", "\"", "'", "&", "&lt;", "&#96;",
         "&amp;", "https:", "javascript:", "mailto:", "a:", "*", "_", "#", "- ", "1. ", ">", "    ", "https://", "HTTP://", "ftp://", "://", "//", "www.",
-        "tel:", "example.com/",
+        "tel:", "example.com/", "{text}", "{id}", "{color}", "{", "}",
     ];
 
     /// <summary>
@@ -380,8 +380,6 @@ public static partial class AtlassianDataFormatFuzzTargets
         // A heading is one line: its line endings are spaces
         static string GetHeadingText(IEnumerable<AdfNode> nodes) => GetText(nodes).Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
 
-        static string RemoveWhitespace(string text) => string.Concat(text.Replace('\0', '\uFFFD').Where(c => !char.IsWhiteSpace(c)));
-
         // The parser replaces U+0000, and removes the spaces and the tabs that start or end a line, and the empty lines. The
         // converter removes the whitespace that ends a block.
         static string[] GetLines(string text) => text.Replace('\0', '\uFFFD').Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')
@@ -395,7 +393,8 @@ public static partial class AtlassianDataFormatFuzzTargets
     /// Writes a text (after 1 option byte) in text nodes with marks, converts the document to Markdown, and reads the Markdown
     /// back: each character that is not whitespace must have the marks of its node, in a paragraph and in a cell of a pipe table.
     /// In the text, U+0001 is a hard break, and U+0002 to U+0008 start or end a mark: strong, emphasis, strikethrough, code,
-    /// subscript, superscript and link.
+    /// subscript, superscript and link. The text is also the name of the cards and of the media in a link, which must be written
+    /// in this link only.
     /// </summary>
     [FuzzTarget("adf-marks")]
     [FuzzSeedSource(nameof(GetMarkSeeds))]
@@ -460,6 +459,8 @@ public static partial class AtlassianDataFormatFuzzTargets
                 FuzzAssert.True(expected.SequenceEqual(actual), $"The Markdown does not read back as the text with its marks.\nMarkdown: {FuzzText.Escape(markdown)}\nHTML: {FuzzText.Escape(html)}\nExpected: {Format(expected)}\nActual: {Format(actual)}");
             }
         }
+
+        CheckNodesInALink(string.Concat(input.Where(c => c is not (>= '\u0001' and <= '\u0008'))), options);
 
         static AdfMark[] CreateMarks(Marks marks)
         {
@@ -559,6 +560,58 @@ public static partial class AtlassianDataFormatFuzzTargets
         static string Format(List<(char Character, Marks Marks)> characters) => string.Join(' ', characters.Select(item => FuzzText.Escape(item.Character.ToString()) + ":" + item.Marks));
     }
 
+    /// <summary>
+    /// Writes the nodes that are links themselves, with a link mark: the Markdown must have one link, the one of the mark, whose
+    /// text is the name of the node.
+    /// </summary>
+    private static void CheckNodesInALink(string text, AdfToMarkdownOptions options)
+    {
+        const string NodeUrl = "https://example.com/node";
+
+        // A blank line ends the paragraph, and the link
+        text = text.Replace('\r', ' ').Replace('\n', ' ');
+        var expectedText = RemoveWhitespace(text);
+        if (expectedText.Length == 0)
+            return;
+
+        AdfMark[] marks = [new AdfLinkMark { Href = LinkDestination }];
+        var data = JsonSerializer.SerializeToElement(new Dictionary<string, string>(StringComparer.Ordinal) { ["name"] = text });
+        AdfNode[] blocks =
+        [
+            new AdfParagraph { Content = [new AdfInlineCard { Url = NodeUrl, Data = data, Marks = marks }] },
+            new AdfParagraph { Content = [new AdfMediaInline { Type = AdfMediaType.Link, Id = "id", Alt = text, Marks = marks }] },
+            new AdfParagraph { Content = [new AdfMedia { Type = AdfMediaType.Link, Id = "id", Alt = text, Marks = marks }] },
+            new AdfParagraph { Content = [new AdfBlockCard { Url = NodeUrl, Data = data, Marks = marks }] },
+            new AdfMediaSingle { Content = [new AdfMedia { Type = AdfMediaType.Link, Id = "id", Alt = text, Marks = marks }] },
+            new AdfMediaSingle { Content = [new AdfMedia { Type = AdfMediaType.Link, Id = "id", Alt = text }], Marks = marks },
+        ];
+
+        options.MediaUrlResolver = _ => NodeUrl;
+        foreach (var block in blocks)
+        {
+            foreach (var isInTable in new[] { false, true })
+            {
+                AdfNode content = isInTable ? new AdfTable { Content = [new AdfTableRow { Content = [new AdfTableHeader { Content = [block] }] }] } : block;
+                var markdown = new AdfDocument { Content = [content] }.ToMarkdown(options);
+                foreach (var parseOptions in TextParseOptions)
+                {
+                    if (isInTable && parseOptions == MarkdownParseOptions.Default)
+                        continue;
+
+                    var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
+                    FuzzAssert.True(
+                        tree.GetRoot().DescendantNodes().OfType<MarkdownLinkSyntax>().ToArray() is [{ IsImage: false, Destination: LinkDestination }],
+                        $"The link of the mark is not the only link.\nMarkdown: {FuzzText.Escape(markdown)}");
+
+                    var actualText = RemoveWhitespace(MarkdownPlainTextRenderer.ToPlainText(tree));
+                    FuzzAssert.True(expectedText == actualText, $"The text of the link is not the name of the node.\nMarkdown: {FuzzText.Escape(markdown)}\nExpected: {FuzzText.Escape(expectedText)}\nActual: {FuzzText.Escape(actualText)}");
+                }
+            }
+        }
+    }
+
+    private static string RemoveWhitespace(string text) => string.Concat(text.Replace('\0', '\uFFFD').Where(c => !char.IsWhiteSpace(c)));
+
     [Flags]
     private enum Marks
     {
@@ -601,6 +654,7 @@ public static partial class AtlassianDataFormatFuzzTargets
         }
 
         var text = FuzzText.Decode(data);
+        CheckFormats(text);
         options.MediaUrlResolver = media => media.Type is AdfMediaType.External ? null : text;
 
         AdfNode[] attributeInlines =
@@ -701,6 +755,32 @@ public static partial class AtlassianDataFormatFuzzTargets
         ];
     }
 
+    /// <summary>The values of a format are written as text, also when they hold the placeholders of the format.</summary>
+    private static void CheckFormats(string text)
+    {
+        // Another value than the text, with the same characters
+        var other = "1" + text;
+        var name = text.TrimStart('@');
+        var options = new AdfToMarkdownOptions { MentionFormat = "¦{id}¦{text}¦{id}¦", StatusFormat = "¦{color}¦{text}¦{color}¦" };
+        Check(new AdfMention { Id = other, Text = text }, $"¦{other}¦{name}¦{other}¦");
+
+        // A status is one line
+        var line = ToLine(text);
+        var otherLine = ToLine(other);
+        Check(new AdfStatus { Text = text, Color = other }, $"¦{otherLine}¦{line}¦{otherLine}¦");
+
+        void Check(AdfNode node, string expectedText)
+        {
+            var actual = ToMarkdown(node);
+            var expected = ToMarkdown(new AdfText { Text = expectedText });
+            FuzzAssert.Equal(expected, actual, $"The values of the format of a {node.Kind} are not written as text");
+        }
+
+        string ToMarkdown(AdfNode node) => new AdfDocument { Content = [new AdfParagraph { Content = [node] }] }.ToMarkdown(options);
+
+        static string ToLine(string value) => value.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
+    }
+
     [GeneratedRegex("""^[\x00-\x20]*(?<scheme>[a-z][a-z0-9+.\-\t\r\n]*):""", RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex UrlScheme();
 
@@ -780,6 +860,9 @@ public static partial class AtlassianDataFormatFuzzTargets
             "\u0003a\u0002b\u0003c\u0002", "\u0004a\u0004\u0002b\u0002\u0004c\u0004", "\u0002a\u0008b\u0008c\u0002", "\u0008a\u0002b\u0008\u0002c", "Look!\u0008here\u0008",
             "\u0002*\u0002\u0003a\u0003", "\u0002€5\u0002x", "\u0002日本（語）\u0002です", "a\u0005\u0003`\u0003\u0005b", "\u0006a\u0006\u0007b\u0007\u0006\u0003c\u0003\u0006",
             "\u0002a\u0001b\u0002", "\u0002a\u0001\u0001b\u0001\u0002", "\u0002 a \u0002b", "\u0002a\n\nb\u0002", "\u0005a|b\u0005", "\u0005a\\|b\u0005", "\u0002a*b_c~d\u0002",
+
+            // The names of the cards and of the media in a link
+            "card", "a*b", "https://example.com/[a]", "[a](https://example.com/)", "![a](b)", "<https://example.com/>", "a@example.com", "Look!", "a|b",
         ];
 
         for (var i = 0; i < texts.Length; i++)
@@ -807,6 +890,7 @@ public static partial class AtlassianDataFormatFuzzTargets
             "ww <img src=x onerror=alert(1)>", "https://example.com/x y <img src=x onerror=alert(1)>", "<img src=x onerror=alert(1)> www.example.com",
             "<img src=x onerror=alert(1)> https://example.com", "<img src=x onerror=alert(1)> whttps://example.com", "`<img src=x onerror=alert(1)>",
             "javascript:alert(1)", " java\nscript:alert(1)", "java&#115;cript:alert(1)", "javascript&colon;alert(1)", "a@example.com",
+            "{text}", "{id}", "{color}", "{id}{text}{color}", "{te{id}xt}", "@{text}",
         ];
 
         // The option bytes (see ReadOptions): the default options; the HTML expands and panels, pipe tables, a tilde fence,

@@ -526,6 +526,101 @@ public sealed class GeoPackageTests
         Assert.Throws<FormatException>(() => GeoPackage.Read(file.Path));
     }
 
+    [Theory]
+    [InlineData("UPDATE sqlite_master SET type = 'View' WHERE name = 'v2'")]
+    [InlineData("UPDATE sqlite_master SET type = 'VIEW' WHERE name = 'layer'")]
+    [InlineData("UPDATE sqlite_master SET type = CAST('view' AS BLOB) WHERE name = 'v2'")]
+    [InlineData("UPDATE sqlite_master SET type = CAST('view' AS BLOB) WHERE name = 'layer'")]
+    [InlineData("UPDATE sqlite_master SET type = 'view' || char(0) || 'x' WHERE name = 'v2'")]
+    [InlineData("UPDATE sqlite_master SET name = CAST(name AS BLOB) WHERE name = 'layer'")]
+    [InlineData("UPDATE sqlite_master SET name = name || char(0) || 'x' WHERE name IN ('v2', 'layer')")]
+    [InlineData("UPDATE sqlite_master SET sql = CAST(sql AS BLOB) WHERE name IN ('v2', 'layer')")]
+    [InlineData("UPDATE sqlite_master SET sql = replace(sql, 'FROM ', 'FROM ' || char(65279)) WHERE name = 'v2'")]
+    [InlineData("UPDATE sqlite_master SET sql = replace(sql, 'FROM v1', 'FROM ( ' || char(11) || 'SELECT * FROM v1)') WHERE name = 'v2'")]
+    [InlineData("INSERT INTO sqlite_master SELECT type, name, tbl_name, rootpage, 'CREATE VIEW IF NOT EXISTS v2 AS SELECT 1 AS fid, NULL AS geom' FROM sqlite_master WHERE name = 'v2'")]
+    [InlineData("INSERT INTO sqlite_master SELECT 'table', name, tbl_name, rootpage, 'CREATE TABLE IF NOT EXISTS layer(fid, geom)' FROM sqlite_master WHERE name = 'layer'")]
+    public async Task Read_NestedViews_UnusualSchemaRows(string update)
+    {
+        // SQLite accepts these rows as views. Without the check of the reader, it processes the 17 views in a short time.
+        const string View = "SELECT fid + fid AS fid, geom FROM {0}";
+        await using var large = await TestDatabase.CreateAsync(CreateNestedViews(View, 17) + "PRAGMA writable_schema = ON;" + update);
+        AssertViewsAreTooLarge(large.Path);
+
+        await using var small = await TestDatabase.CreateAsync(CreateNestedViews(View, 3) + "PRAGMA writable_schema = ON;" + update);
+        Assert.Equal("8", Assert.Single(GeoPackage.Read(small.Path)).Properties["fid"]?.ToString());
+        Assert.Throws<FormatException>(() => GeoPackage.Read(small.Path, options: new GeoPackageReaderOptions { AllowViews = false }));
+    }
+
+    [Fact]
+    public async Task Read_NestedViews_NamesThatAreNotValidUtf8()
+    {
+        // Two views whose names are the same text once decoded: the first one is large
+        await using var file = await TestDatabase.CreateAsync(CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", 17) + $"""
+            CREATE VIEW other AS SELECT 1;
+            PRAGMA writable_schema = ON;
+            UPDATE sqlite_master SET (name, tbl_name, sql) = ({Text("a", "FE", "")}, {Text("a", "FE", "")}, {Text("CREATE VIEW \"a", "FE", "\" AS SELECT fid, geom FROM v16")}) WHERE name = 'v17';
+            UPDATE sqlite_master SET (name, tbl_name, sql) = ({Text("a", "FF", "")}, {Text("a", "FF", "")}, {Text("CREATE VIEW \"a", "FF", "\" AS SELECT 1 AS fid, NULL AS geom")}) WHERE name = 'other';
+            UPDATE sqlite_master SET sql = {Text("CREATE VIEW layer AS SELECT * FROM \"a", "FE", "\"")} WHERE name = 'layer';
+            """);
+        AssertViewsAreTooLarge(file.Path);
+
+        static string Text(string start, string hexadecimal, string end) => $"CAST(x'{Convert.ToHexString(Encoding.UTF8.GetBytes(start))}{hexadecimal}{Convert.ToHexString(Encoding.UTF8.GetBytes(end))}' AS TEXT)";
+    }
+
+    [Theory]
+    [InlineData("CREATE VIRTUAL TABLE layer USING fts5(geom, content='v{0}', content_rowid='fid'); PRAGMA writable_schema = ON; UPDATE sqlite_master SET sql = replace(sql, 'CREATE VIRTUAL', 'CREATE  VIRTUAL') WHERE name = 'layer'")]
+    [InlineData("CREATE VIRTUAL TABLE layer USING fts5(geom, content='v{0}', content_rowid='fid'); PRAGMA writable_schema = ON; UPDATE sqlite_master SET type = 'Table' WHERE name = 'layer'")]
+    [InlineData("CREATE VIRTUAL TABLE search USING fts5(geom, content='v{0}', content_rowid='fid'); CREATE VIEW layer AS SELECT * FROM search")]
+    [InlineData("CREATE VIRTUAL TABLE search USING fts5(geom, content='v{0}', content_rowid='fid'); CREATE VIEW layer AS SELECT (SELECT count(*) FROM search) AS n, NULL AS geom")]
+    public async Task Read_VirtualTable_ReadsLargeViews(string layer)
+    {
+        await using var large = await TestDatabase.CreateAsync(CreateFile(17));
+        AssertViewsAreTooLarge(large.Path);
+
+        await using var small = await TestDatabase.CreateAsync(CreateFile(3));
+        Assert.Single(GeoPackage.Read(small.Path));
+
+        string CreateFile(int count)
+        {
+            var text = count.ToString(CultureInfo.InvariantCulture);
+            return CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", count)
+                .Replace($"CREATE VIEW layer AS SELECT * FROM v{text};", layer.Replace("{0}", text, StringComparison.Ordinal), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("pragma_table_list", "")]
+    [InlineData("layer", "DROP VIEW layer; CREATE VIEW layer AS SELECT NULL AS geom, name FROM pragma_table_list")]
+    [InlineData("layer", "DROP VIEW layer; CREATE VIEW layer AS SELECT NULL AS geom, name FROM pragma_table_list()")]
+    public void Read_ListOfTables_LargeViews(string table, string sql)
+    {
+        // SQLite prepares a query on each view to list the tables
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        Execute(connection, CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", 17) + $"UPDATE gpkg_contents SET table_name = '{table}'; UPDATE gpkg_geometry_columns SET table_name = '{table}', column_name = '{(table is "layer" ? "geom" : "name")}'; {sql}");
+        Assert.Null(Assert.Throws<FormatException>(() => GeoPackage.Read(connection)).InnerException);
+        if (table is not "layer")
+        {
+            Assert.Contains("too many times", Assert.Throws<FormatException>(() => GeoPackage.Read(connection, options: new GeoPackageReaderOptions { AllowViews = false })).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Read_LargeViewsThatTheLayerDoesNotRead()
+    {
+        await using var file = await TestDatabase.CreateAsync(CreateNestedViews("SELECT fid + fid AS fid, geom FROM {0}", 17)
+            .Replace("CREATE VIEW layer AS SELECT * FROM v17;", "CREATE TABLE t(fid INTEGER PRIMARY KEY, geom BLOB); INSERT INTO t VALUES (1, NULL); CREATE VIEW layer AS SELECT t.* FROM t, json_each('[1]');", StringComparison.Ordinal));
+        Assert.Single(GeoPackage.Read(file.Path));
+    }
+
+    /// <summary>Asserts that the reader rejects the file, and not SQLite, which would have processed the views.</summary>
+    private static void AssertViewsAreTooLarge(string path)
+    {
+        var exception = Assert.Throws<FormatException>(() => GeoPackage.Read(path));
+        Assert.Contains("too many times", exception.Message, StringComparison.Ordinal);
+        Assert.Null(exception.InnerException);
+    }
+
     /// <summary>Creates a database in memory whose feature table is "layer", with the geometry column "geom".</summary>
     private static SqliteConnection CreateLayer(string sql)
     {

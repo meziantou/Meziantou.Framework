@@ -241,11 +241,23 @@ public static class GeoPackageFuzzTargets
             {string.Concat(Enumerable.Range(1, 60).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW v{i} AS SELECT {string.Concat(Enumerable.Repeat("-(", 300))}fid{new string(')', 300)} AS fid, geom FROM v{i - 1};")))}
             CREATE VIEW layer AS SELECT * FROM v60;
             """));
-        yield return ("views-using-a-column-twice", CreateFile($"""
-            CREATE VIEW v0 AS SELECT 1 AS fid, NULL AS geom;
-            {string.Concat(Enumerable.Range(1, 40).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW v{i} AS SELECT fid + fid AS fid, geom FROM v{i - 1};")))}
-            CREATE VIEW layer AS SELECT * FROM v40;
-            """));
+        yield return ("views-using-a-column-twice", CreateFile(CreateViewsUsingAColumnTwice(40) + "CREATE VIEW layer AS SELECT * FROM v40;"));
+
+        // SQLite accepts the rows of these views, or reads them for another table
+        foreach (var (name, sql) in new[]
+        {
+            ("type-case", "CREATE VIEW layer AS SELECT * FROM v17; PRAGMA writable_schema = ON; UPDATE sqlite_master SET type = 'View' WHERE type = 'view'"),
+            ("type-blob", "CREATE VIEW layer AS SELECT * FROM v17; PRAGMA writable_schema = ON; UPDATE sqlite_master SET type = CAST(type AS BLOB) WHERE name = 'v9'"),
+            ("name-nul", "CREATE VIEW layer AS SELECT * FROM v17; PRAGMA writable_schema = ON; UPDATE sqlite_master SET name = name || char(0) || 'x' WHERE name = 'layer'"),
+            ("same-name", "CREATE VIEW layer AS SELECT * FROM v17; PRAGMA writable_schema = ON; INSERT INTO sqlite_master SELECT type, name, tbl_name, rootpage, 'CREATE VIEW IF NOT EXISTS v9 AS SELECT 1 AS fid, NULL AS geom' FROM sqlite_master WHERE name = 'v9'"),
+            ("byte-order-mark", "CREATE VIEW layer AS SELECT * FROM v17; PRAGMA writable_schema = ON; UPDATE sqlite_master SET sql = replace(sql, 'FROM ', 'FROM ' || char(65279)) WHERE name = 'v9'"),
+            ("full-text-search", "CREATE VIRTUAL TABLE search USING fts5(geom, content='v17', content_rowid='fid'); CREATE VIEW layer AS SELECT * FROM search"),
+            ("list-of-tables", "UPDATE gpkg_contents SET table_name = 'pragma_table_list'; UPDATE gpkg_geometry_columns SET table_name = 'pragma_table_list', column_name = 'name'"),
+        })
+        {
+            yield return ("large-views-" + name, CreateFile(CreateViewsUsingAColumnTwice(17) + sql));
+        }
+
         yield return ("generated-columns", CreateFile("CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB, base MEDIUMINT, stored MEDIUMINT GENERATED ALWAYS AS (base + 1) STORED, virtual FLOAT AS (base + 0.25), untyped AS (stored + stored)); INSERT INTO layer(base) VALUES (2), (3);"));
         yield return ("generated-columns-used-several-times", CreateFile($"""
             CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB, c0 AS (fid){string.Concat(Enumerable.Range(1, 19).Select(i => string.Create(CultureInfo.InvariantCulture, $", c{i} AS (c{i - 1} + c{i - 1})")))});
@@ -254,6 +266,12 @@ public static class GeoPackageFuzzTargets
         yield return ("floating-point-columns", CreateFile("CREATE TABLE layer(fid INTEGER PRIMARY KEY, geom BLOB, f FLOAT, d DOUBLE, r REAL); INSERT INTO layer(f, d, r) VALUES (1.25, 1.25, 1.25), (3, 3, 3);"));
         yield return ("column-names-with-non-ascii-case", CreateFile("UPDATE gpkg_geometry_columns SET column_name = 'géom'; CREATE TABLE layer(fid INTEGER PRIMARY KEY, \"géom\" BLOB, \"GÉOM\" TEXT); INSERT INTO layer VALUES (1, NULL, 'a');"));
         yield return ("full-text-search-of-a-view", CreateFile("CREATE VIEW v AS SELECT 1 AS id, NULL AS geom, 'a' AS name; CREATE VIRTUAL TABLE layer USING fts5(geom, name, content='v', content_rowid='id');"));
+
+        static string CreateViewsUsingAColumnTwice(int count) => $"""
+            CREATE VIEW v0 AS SELECT 1 AS fid, NULL AS geom;
+            {string.Concat(Enumerable.Range(1, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW v{i} AS SELECT fid + fid AS fid, geom FROM v{i - 1};")))}
+
+            """;
     }
 
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The schemas are constants of the seeds")]

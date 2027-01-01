@@ -14,13 +14,18 @@ namespace Meziantou.Framework.Geo.Internals;
 /// The estimate is an upper bound: a query uses the expressions of its sources at most as many times as the name that it uses the
 /// most. The names are not resolved: the columns of two tables that have the same name are counted together.
 /// </remarks>
-internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string> views)
+/// <param name="views">The statements of the views, by name. The largest one is used when several ones have the same name.</param>
+/// <param name="virtualTables">The names of the virtual tables that can read a view.</param>
+internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, List<string>> views, IReadOnlySet<string> virtualTables)
 {
     /// <summary>The largest estimate, in tokens of SQL. SQLite prepares a query of this size in less than a second, with less than 300 MB.</summary>
     public const int MaxSize = 1_000_000;
 
     /// <summary>The largest number of nested queries in a view, and of views and queries that read each other.</summary>
     private const int MaxDepth = 100;
+
+    /// <summary>The list of the tables, as a table or a function: SQLite prepares a query on each view to return it.</summary>
+    private const string TableList = "pragma_table_list";
 
     // The words that can be before an operand: the name after another word is an alias
     private static readonly FrozenSet<string> Keywords = FrozenSet.Create(
@@ -35,11 +40,21 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
         "TABLE", "TEMP", "TEMPORARY", "THEN", "TIES", "TO", "TRANSACTION", "TRIGGER", "UNBOUNDED", "UNION", "UNIQUE", "UPDATE", "USING", "VACUUM", "VALUES", "VIEW", "VIRTUAL", "WHEN",
         "WHERE", "WINDOW", "WITH", "WITHIN", "WITHOUT");
 
-    private readonly Dictionary<string, Query> _views = new(SqliteNameComparer.Instance);
+    private readonly Dictionary<string, List<Query>> _views = new(SqliteNameComparer.Instance);
 
-    /// <summary>Checks the size of the query that reads a view.</summary>
+    /// <summary>A value indicating whether a view reads a table that runs its own queries on views, which are not known.</summary>
+    private bool _readsAnyView;
+
+    /// <summary>Checks the size of the query that reads a view, and of the ones that the virtual tables it reads can run.</summary>
     /// <exception cref="FormatException">The estimate is larger than <see cref="MaxSize"/>.</exception>
-    public void Check(string view) => _ = Measure(GetView(view), view, depth: 0);
+    public void Check(string view)
+    {
+        _ = MeasureView(view, depth: 0);
+        if (_readsAnyView)
+        {
+            CheckAll();
+        }
+    }
 
     /// <summary>Checks the size of the queries that read each view.</summary>
     /// <exception cref="FormatException">An estimate is larger than <see cref="MaxSize"/>.</exception>
@@ -47,27 +62,41 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
     {
         foreach (var view in views.Keys)
         {
-            Check(view);
+            _ = MeasureView(view, depth: 0);
         }
     }
 
-    /// <summary>Gets the name of the module of a virtual table, or <see langword="null"/> when the statement is not valid.</summary>
+    /// <summary>Gets a value indicating whether a statement creates a virtual table.</summary>
     /// <param name="sql">The statement in <c>sqlite_master</c>: <c>CREATE VIRTUAL TABLE name USING module(...)</c>, where SQLite removed the name of the schema and <c>IF NOT EXISTS</c>.</param>
-    public static string? GetVirtualTableModule(string sql)
+    /// <param name="module">The name of the module, or <see langword="null"/> when the statement does not have this form.</param>
+    public static bool IsVirtualTable(string sql, out string? module)
     {
         var tokens = Parser.Tokenize(sql);
-        return tokens.Count > 5 && tokens[4].IsKeyword("USING") && tokens[5].IsTableName ? tokens[5].Text : null;
+        module = tokens.Count > 5 && tokens[4].IsKeyword("USING") && tokens[5].IsTableName ? tokens[5].Text : null;
+        return tokens[1].IsKeyword("VIRTUAL");
     }
 
-    private Query GetView(string name)
+    private Size MeasureView(string name, int depth)
     {
-        if (!_views.TryGetValue(name, out var query))
+        if (!_views.TryGetValue(name, out var queries))
         {
-            query = new Parser(views[name], name).Parse();
-            _views.Add(name, query);
+            queries = views[name].ConvertAll(sql => new Parser(sql, name).Parse());
+            _views.Add(name, queries);
         }
 
-        return query;
+        return Measure(queries, name, depth);
+    }
+
+    private Size Measure(List<Query> queries, string view, int depth)
+    {
+        var result = new Size(1, 1);
+        foreach (var query in queries)
+        {
+            var size = Measure(query, view, depth);
+            result = new Size(Math.Max(result.Total, size.Total), Math.Max(result.Parts, size.Parts));
+        }
+
+        return result;
     }
 
     private Size Measure(Query query, string view, int depth)
@@ -121,13 +150,11 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
             // A name is the one of a common table expression, or of a view: the scopes are not checked, and the largest one is used
             if (reader.CommonTables.TryGetValue(name, out var commonTables))
             {
-                foreach (var commonTable in commonTables)
-                {
-                    size = Max(size, Measure(commonTable, readerView, readerDepth + 1));
-                }
+                size = Measure(commonTables, readerView, readerDepth + 1);
             }
 
-            return views.ContainsKey(name) ? Max(size, Measure(GetView(name), name, readerDepth + 1)) : size;
+            _readsAnyView |= virtualTables.Contains(name) || name.Equals(TableList, StringComparison.OrdinalIgnoreCase);
+            return views.ContainsKey(name) ? Max(size, MeasureView(name, readerDepth + 1)) : size;
         }
 
         static Size Max(Size a, Size b) => new(Math.Max(a.Total, b.Total), Math.Max(a.Parts, b.Parts));
@@ -149,7 +176,7 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
         public Size? Size { get; set; }
     }
 
-    /// <summary>A table by its name (<see langword="null"/> for a function), or a subquery.</summary>
+    /// <summary>A table by its name (<see langword="null"/> for a function that reads no view), or a subquery.</summary>
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Source(string? Name, Query? Query);
 
@@ -398,14 +425,14 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
             if (scope.ExpectsSource)
             {
                 scope.ExpectsSource = false;
-                part.Sources.Add(new Source(next.IsSymbol("(") ? null : token.Text, Query: null));
+                part.Sources.Add(CreateSource(token, next));
                 return;
             }
 
             if (scope.ExpectsExpressionSource)
             {
                 scope.ExpectsExpressionSource = false;
-                part.ExpressionSources.Add(new Source(next.IsSymbol("(") ? null : token.Text, Query: null));
+                part.ExpressionSources.Add(CreateSource(token, next));
                 return;
             }
 
@@ -419,6 +446,12 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
             else if (token.Kind is not TokenKind.String && !next.IsSymbol("("))
             {
                 part.AddUse(token.Text);
+            }
+
+            static Source CreateSource(Token name, Token next)
+            {
+                var isFunction = next.IsSymbol("(") && !name.Text.Equals(TableList, StringComparison.OrdinalIgnoreCase);
+                return new Source(isFunction ? null : name.Text, Query: null);
             }
         }
 
@@ -517,7 +550,9 @@ internal sealed class GeoPackageViewAnalyzer(IReadOnlyDictionary<string, string>
                 var c = sql[index];
                 var next = index + 1 < sql.Length ? sql[index + 1] : '\0';
                 var start = index;
-                if (c is ' ' or '\t' or '\r' or '\n' or '\f')
+
+                // SQLite also ignores a byte order mark before a token, and a vertical tab after another space
+                if (c is ' ' or '\t' or '\r' or '\n' or '\f' or '\v' or '\uFEFF')
                 {
                     index++;
                 }

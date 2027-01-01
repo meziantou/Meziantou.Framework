@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -20,6 +21,13 @@ internal static class GeoPackageReader
     /// column, also in the expression of another one: the number doubles at each column that uses the previous one twice.
     /// </summary>
     private const int MaxInstructions = 1_000_000;
+
+    /// <summary>
+    /// The tables and the views of the schema. SQLite creates them from their statement, and rejects the schema when the type and
+    /// the name of the row are not the ones of the statement. It compares them without the case of the ASCII letters, as texts that
+    /// end at their first NUL, whatever their storage class: <c>format</c> gives the same text.
+    /// </summary>
+    private const string SchemaQuery = "SELECT format('%s', type) AS type, format('%s', name) AS name, sql FROM sqlite_master WHERE format('%s', type) COLLATE NOCASE IN ('table', 'view') AND sql IS NOT NULL";
 
     // The forms of ISO 8601 that the tools write. The parser of .NET completes a text that has no date with the current one.
     private static readonly string[] DateTimeFormats =
@@ -92,11 +100,7 @@ internal static class GeoPackageReader
 
         var allowViews = options is not { AllowViews: false };
         var tableKind = GetObjectKind(connection, table);
-        if (allowViews)
-        {
-            CheckViews(connection, table, tableKind);
-        }
-        else
+        if (!allowViews)
         {
             switch (tableKind)
             {
@@ -107,6 +111,7 @@ internal static class GeoPackageReader
             }
         }
 
+        CheckViews(connection, table, tableKind);
         if (GetObjectKind(connection, "gpkg_geometry_columns") is not ObjectKind.Table)
             throw new FormatException("The database is not a GeoPackage: it has no gpkg_geometry_columns table.");
 
@@ -187,29 +192,43 @@ internal static class GeoPackageReader
     /// <exception cref="FormatException">The query that reads the views is too large.</exception>
     private static void CheckViews(SqliteConnection connection, string table, ObjectKind? kind)
     {
-        // The view that a virtual table reads is in its arguments, in a form that depends on its module: all the views are checked
-        if (kind is not (ObjectKind.View or ObjectKind.VirtualTable))
+        if (kind is ObjectKind.Table or ObjectKind.RTree)
             return;
 
-        var views = new Dictionary<string, string>(SqliteNameComparer.Instance);
+        // Several views can have the same name: SQLite ignores the ones after the first when they have IF NOT EXISTS, and the
+        // names that are not valid UTF-8 can be the same text in .NET
+        var views = new Dictionary<string, List<string>>(SqliteNameComparer.Instance);
+        var virtualTables = new HashSet<string>(SqliteNameComparer.Instance);
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT name, sql FROM sqlite_master WHERE type = 'view' AND sql IS NOT NULL";
+            command.CommandText = SchemaQuery;
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                views[reader.GetString(0)] = reader.GetString(1);
+                var name = reader.GetString(1);
+                var sql = reader.GetString(2);
+                switch (GetObjectKind(reader.GetString(0), sql))
+                {
+                    case ObjectKind.View:
+                        (CollectionsMarshal.GetValueRefOrAddDefault(views, name, out _) ??= []).Add(sql);
+                        break;
+                    case ObjectKind.VirtualTable:
+                        virtualTables.Add(name);
+                        break;
+                }
             }
         }
 
-        var analyzer = new GeoPackageViewAnalyzer(views);
-        if (kind is ObjectKind.VirtualTable)
+        var analyzer = new GeoPackageViewAnalyzer(views, virtualTables);
+        if (kind is ObjectKind.View)
         {
-            analyzer.CheckAll();
+            analyzer.Check(table);
         }
         else
         {
-            analyzer.Check(table);
+            // The view that a virtual table reads is in its arguments, in a form that depends on its module: all the views are
+            // checked. A table that is not in the schema can be one of SQLite that reads the views, such as pragma_table_list.
+            analyzer.CheckAll();
         }
     }
 
@@ -264,21 +283,29 @@ internal static class GeoPackageReader
     private static ObjectKind? GetObjectKind(SqliteConnection connection, string name)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT type, sql FROM sqlite_master WHERE name = $name COLLATE NOCASE AND type IN ('table', 'view')";
+        command.CommandText = SchemaQuery + " AND format('%s', name) = $name COLLATE NOCASE";
         command.Parameters.AddWithValue("$name", name);
         using var reader = command.ExecuteReader();
-        if (!reader.Read())
-            return null;
+        ObjectKind? result = null;
+        while (reader.Read())
+        {
+            // SQLite ignores some of the rows that have the same name: when their kinds are not the same, the object can read any view
+            var kind = GetObjectKind(reader.GetString(0), reader.GetString(2));
+            result = result is null || result == kind ? kind : ObjectKind.VirtualTable;
+        }
 
-        if (reader.GetString(0) is "view")
+        return result;
+    }
+
+    private static ObjectKind GetObjectKind(string type, string sql)
+    {
+        if (type.Equals("view", StringComparison.OrdinalIgnoreCase))
             return ObjectKind.View;
 
-        // SQLite writes the start of the statement itself, and keeps the text that follows the name
-        var sql = reader.IsDBNull(1) ? "" : reader.GetString(1);
-        if (!sql.StartsWith("CREATE VIRTUAL TABLE", StringComparison.OrdinalIgnoreCase))
+        if (!GeoPackageViewAnalyzer.IsVirtualTable(sql, out var module))
             return ObjectKind.Table;
 
-        return GeoPackageViewAnalyzer.GetVirtualTableModule(sql)?.ToUpperInvariant() is "RTREE" or "RTREE_I32" ? ObjectKind.RTree : ObjectKind.VirtualTable;
+        return module?.ToUpperInvariant() is "RTREE" or "RTREE_I32" ? ObjectKind.RTree : ObjectKind.VirtualTable;
     }
 
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";

@@ -320,6 +320,7 @@ public static partial class Unicode
     /// <item><description>A character whose script is <see cref="UnicodeScript.Common"/> or <see cref="UnicodeScript.Inherited"/>, such as a space, a digit or a punctuation mark, belongs to the run before it, or to the run after it at the start of the text.</description></item>
     /// <item><description>The Script_Extensions of a character are honored: a character that is only used with some scripts does not continue a run of another script.</description></item>
     /// <item><description>A closing bracket has the script of the run of its opening bracket, so that both brackets of a pair are in the same script.</description></item>
+    /// <item><description>A run that only has characters shared between several scripts, such as a CJK bracket before a Latin word, has the last of these scripts that is before it in the text, or else the first one that is after it, or else <see cref="UnicodeScript.Han"/> when it is one of them.</description></item>
     /// </list>
     /// <para>The enumeration does not allocate.</para>
     /// </remarks>

@@ -42,7 +42,7 @@ public static partial class UnicodeFuzzTargets
         "\u1019\u103C\u1014\u103A\u1019\u102C", "\u1005\u102C", "\u1000\u103B\u1031\u1038\u1007\u1030\u1038", "\u1010\u1004\u103A", "\u1015\u102B", "\u1010\u101A\u103A",
     ];
 
-    private static readonly string[] SegmentationTokens = ["\u00E9", "\u2019", "\u00AB", "\u00BB", ";", "+", "\\", "#", "_", "e-mail", "3.14", "1,024"];
+    private static readonly string[] SegmentationTokens = ["\u00E9", "\u2019", "\u00AB", "\u00BB", "\u3008", "\u3009", "\u300E", "\u300F", "\u3042", "\u30A2", "\u6F22", "\u3001", "\u060C", "\u0628", ";", "+", "\\", "#", "_", "e-mail", "3.14", "1,024"];
 
     private static readonly string[] ConfusablesTokens = ["\u0440", "\u0435", "\u043E", "\u0455", "\u217C", "\u0131", "rn", "m", "vv", "w", "paypal", "p\u0430\u0443\u0440\u0430l"];
 

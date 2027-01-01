@@ -13,10 +13,10 @@ public static class DateTimeFormatterFuzzTargets
     private static readonly string[] TimeZoneInputs =
     [
         "UTC", "utc", "Europe/Paris", "europe/paris", "US/Pacific", "Etc/GMT+5", "Asia/Calcutta", "+05:30", "+0530", "-08", "+24:00", "+05:60", "+5", "", "Mars/Base",
-        "−03:00", "Z", "GMT", "America/Argentina/Buenos_Aires", "Antarctica/Troll",
+        "+0\0", "+00\0\0", "+00:0\0", "−03:00", "Z", "GMT", "America/Argentina/Buenos_Aires", "Antarctica/Troll",
     ];
 
-    private static readonly string[] TimeZoneTokens = ["/", "+", "-", ":", "Europe", "America", "Etc", "GMT", "UTC", "00", "30"];
+    private static readonly string[] TimeZoneTokens = ["/", "+", "-", ":", "Europe", "America", "Etc", "GMT", "UTC", "00", "30", "\0"];
 
     // The tags of the unit tests: aliases, likely scripts, other scripts than the one of the data, extensions, and tags that are not well-formed
     private static readonly string[] LocaleTags =
@@ -29,8 +29,9 @@ public static class DateTimeFormatterFuzzTargets
     private static readonly string[] LocaleTokens = ["-", "_", "u", "x", "t", "nu", "ca", "hc", "h23", "latn", "arab", "thai", "en", "UK", "GB", "Latn", "Cyrl", "Hant", "419", "und", "iw", "nb", "gregory"];
 
     /// <summary>
-    /// The input is a byte that picks the locale, three bytes of options (a style or the fields, the time zone), then the ticks of an instant.
-    /// The options are valid or rejected, and the text of an instant is the text of the range from the instant to itself.
+    /// The input is a byte that picks the locale, three bytes of options (a style or the fields, the time zone), the ticks of an instant, then the
+    /// minutes to the end of a range. The options are valid or rejected, the text of an instant is the text of the range from the instant to itself, and a range
+    /// whose difference is not displayed is a single text.
     /// </summary>
     [FuzzTarget("date-format", MaxLength = 64)]
     [FuzzSeedSource(nameof(GetSeeds))]
@@ -45,6 +46,8 @@ public static class DateTimeFormatterFuzzTargets
         {
             ticks = (ticks << 8) | FuzzReader.ReadByte(ref data);
         }
+
+        var minutes = (FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data);
 
         var options = new DateTimeFormatOptions
         {
@@ -84,6 +87,7 @@ public static class DateTimeFormatterFuzzTargets
         FuzzAssert.True(text.Length > 0, "The text is empty");
         FuzzAssert.Equal(text, formatter.FormatRange(value, value), "The range of an instant to itself is not the instant");
         FuzzAssert.Equal(text, formatter.Format(value.UtcDateTime), "The DateTime and the DateTimeOffset differ");
+        CheckRange(formatter, options, locale, value, minutes);
 
         var date = DateOnly.FromDateTime(value.UtcDateTime);
         try
@@ -106,6 +110,29 @@ public static class DateTimeFormatterFuzzTargets
         }
     }
 
+    // Two times of the same day that have the same text: their difference is smaller than the displayed fields, so the range is this text.
+    // It is not the case when a field of the time is displayed without the larger ones ("05:09 – 05:09", an hour later), as in ICU.
+    private static void CheckRange(DateTimeFormatter formatter, DateTimeFormatOptions options, string locale, DateTimeOffset value, int minutes)
+    {
+        if (value > DateTimeOffset.MaxValue.AddMinutes(-minutes))
+            return;
+
+        var end = value.AddMinutes(minutes);
+        var range = formatter.FormatRange(value, end);
+        FuzzAssert.True(range.Length > 0, "The text of the range is empty");
+
+        var hasSecond = options.Second is not null || options.FractionalSecondDigits is not null;
+        if ((options.Hour is null && (options.Minute is not null || hasSecond)) || (options.Minute is null && hasSecond))
+            return;
+
+        var day = DateTimeFormatter.Get(locale, new DateTimeFormatOptions { DateStyle = DateTimeStyle.Full, TimeZone = options.TimeZone });
+        var text = formatter.Format(value);
+        if (day.Format(value) == day.Format(end) && text == formatter.Format(end))
+        {
+            FuzzAssert.Equal(text, range, "A difference that is not displayed changes the text of the range");
+        }
+    }
+
     /// <summary>The input is a time zone: an identifier of the database or an offset is accepted, another text is rejected with an ArgumentException.</summary>
     [FuzzTarget("date-time-zone", MaxLength = 64)]
     [FuzzSeedSource(nameof(GetTimeZoneSeeds))]
@@ -120,6 +147,11 @@ public static class DateTimeFormatterFuzzTargets
         catch (ArgumentException)
         {
             return;
+        }
+
+        if (text[0] is '+' or '-')
+        {
+            FuzzAssert.True(text.Skip(1).All(c => char.IsAsciiDigit(c) || c is ':'), "An offset with another character than digits and a colon is accepted");
         }
 
         var instant = new DateTimeOffset(2026, 1, 3, 12, 0, 0, TimeSpan.Zero);
@@ -174,12 +206,18 @@ public static class DateTimeFormatterFuzzTargets
         [
             [0xFF, 0x00, 0x00], [0x09, 0x00, 0x00], [0x3F, 0xFF, 0x00], [0xFF, 0x1C, 0x00], [0xFF, 0x60, 0x20], [0xFF, 0xE0, 0x10], [0xFF, 0xFF, 0xFF],
             [0x40, 0x00, 0x00], [0x02, 0x20, 0x00], [0xC7, 0x80, 0xA0],
+            [0x3F, 0x1C, 0x20], [0x3F, 0x00, 0x20], [0x3F, 0x20, 0x20], [0x3F, 0x3C, 0xA0], [0x3F, 0x0C, 0x60],
         ];
         for (var i = 0; i < options.Length; i++)
         {
             var tick = ticks[i % ticks.Length];
             byte[] data = [(byte)i, .. options[i], .. BitConverter.GetBytes(tick).Reverse()];
             yield return ($"date-{i}", data);
+
+            foreach (var minutes in new[] { 40, 120, 300, 2880 })
+            {
+                yield return ($"range-{i}-{minutes}", [.. data, (byte)(minutes >> 8), (byte)minutes]);
+            }
         }
     }
 

@@ -242,6 +242,9 @@ public sealed class DateTimeFormatterTests
         Assert.Equal("options", Assert.Throws<ArgumentException>(() => DateTimeFormatter.Get("en", new DateTimeFormatOptions { TimeZone = "Mars/Olympus_Mons" })).ParamName);
         Assert.Throws<ArgumentException>(() => DateTimeFormatter.Get("en", new DateTimeFormatOptions { TimeZone = "+25:00" }));
         Assert.Throws<ArgumentException>(() => DateTimeFormatter.Get("en", new DateTimeFormatOptions { TimeZone = "\u221203:00" })); // the minus sign U+2212, as Intl
+        Assert.Throws<ArgumentException>(() => DateTimeFormatter.Get("en", new DateTimeFormatOptions { TimeZone = "+0\0" }));
+        Assert.Throws<ArgumentException>(() => DateTimeFormatter.Get("en", new DateTimeFormatOptions { TimeZone = "+00\0\0" }));
+        Assert.Throws<ArgumentException>(() => DateTimeFormatter.Get("en", new DateTimeFormatOptions { TimeZone = "+00:0\0" }));
         Assert.Throws<ArgumentOutOfRangeException>(() => DateTimeFormatter.Get("en", new DateTimeFormatOptions { FractionalSecondDigits = 4 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => DateTimeFormatter.Get("en", new DateTimeFormatOptions { Month = (MonthDisplay)42 }));
     }
@@ -345,6 +348,31 @@ public sealed class DateTimeFormatterTests
                 Assert.Equal(values[i], formatter.FormatRange(ranges[i].Start, ranges[i].End));
             }
         }
+    }
+
+    // The expected texts are the ones of Intl.DateTimeFormat in Node.js (ICU 78.2), with a space instead of U+202F
+    [Theory]
+    [InlineData("en", """{"timeZoneName":"long"}""", 40, "1/3/2026, Eastern Standard Time")]
+    [InlineData("en", """{"timeZoneName":"long"}""", 120, "1/3/2026, Eastern Standard Time")]
+    [InlineData("en", """{"timeZoneName":"long"}""", 300, "1/3/2026, Eastern Standard Time")]
+    [InlineData("en", """{"timeZoneName":"long"}""", 2880, "1/3/2026, Eastern Standard Time\u2009–\u20091/5/2026, Eastern Standard Time")]
+    [InlineData("en", """{"year":"numeric","month":"long","day":"numeric","timeZoneName":"long"}""", 120, "January 3, 2026 at Eastern Standard Time")]
+    [InlineData("en", """{"year":"numeric","month":"long","day":"numeric","timeZoneName":"long"}""", 263520, "January 3, 2026 at Eastern Standard Time\u2009–\u2009July 5, 2026 at Eastern Daylight Time")]
+    [InlineData("en", """{"year":"numeric","month":"numeric","timeZoneName":"long"}""", 2880, "1/2026, Eastern Standard Time")]
+    [InlineData("en", """{"timeZoneName":"longGeneric"}""", 300, "1/3/2026, Eastern Time")]
+    [InlineData("en", """{"timeZoneName":"shortOffset"}""", 120, "1/3/2026, GMT-5")]
+    [InlineData("en", """{"year":"numeric","month":"short","day":"numeric","timeZoneName":"longOffset"}""", 300, "Jan 3, 2026, GMT-05:00")]
+    [InlineData("en", """{"hour":"numeric","timeZoneName":"long"}""", 40, "8 AM Eastern Standard Time")]
+    [InlineData("en", """{"hour":"numeric","timeZoneName":"long"}""", 120, "8\u2009–\u200910 AM EST")]
+    [InlineData("en", """{"hour":"numeric","timeZoneName":"long"}""", 2880, "1/3/2026, 8 AM Eastern Standard Time\u2009–\u20091/5/2026, 8 AM Eastern Standard Time")]
+    [InlineData("en", """{"year":"numeric","month":"short","day":"numeric","hour":"numeric","timeZoneName":"long"}""", 40, "Jan 3, 2026, 8 AM Eastern Standard Time")]
+    [InlineData("fr", """{"timeZoneName":"long"}""", 120, "03/01/2026 heure normale de l’Est nord-américain")]
+    [InlineData("ja", """{"hour":"numeric","timeZoneName":"long"}""", 40, "8時 米国東部標準時")]
+    public void FormatRange_TimeZoneName(string locale, string options, int minutes, string expected)
+    {
+        var formatter = DateTimeFormatter.Get(locale, ParseOptions(options) with { TimeZone = "America/New_York" });
+        var start = new DateTimeOffset(2026, 1, 3, 13, 5, 0, TimeSpan.Zero);
+        Assert.Equal(expected, formatter.FormatRange(start, start.AddMinutes(minutes)));
     }
 
     private static DateTimeFormatOptions ParseOptions(string json)

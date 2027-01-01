@@ -95,7 +95,15 @@ public sealed class JsSourceMapper
                 lineEnd = stackTrace.Length;
             }
 
-            AppendFrame(builder, stackTrace.AsSpan(lineStart, lineEnd - lineStart));
+            // The engine writes \n, but another tool can write the stack trace with \r\n
+            var line = stackTrace.AsSpan(lineStart, lineEnd - lineStart);
+            var hasCarriageReturn = line.EndsWith('\r');
+            AppendFrame(builder, hasCarriageReturn ? line[..^1] : line);
+            if (hasCarriageReturn)
+            {
+                builder.Append('\r');
+            }
+
             if (lineEnd == stackTrace.Length)
                 break;
 

@@ -127,6 +127,56 @@ public sealed class MathBuiltinsTests
         Assert.Equal(2, math.Get(new PropertyKey("max")).AsObject().Get(new PropertyKey("length")).AsNumber());
     }
 
+    [Theory]
+    [InlineData(65)]
+    [InlineData(703)]
+    [InlineData(705)]
+    [InlineData(709.78)]
+    public void Expm1_LargeValues(double value)
+    {
+        using var realm = new TestRealm();
+        var result = Call(realm, "expm1", value);
+        Assert.True(double.IsFinite(result));
+        AssertSameValue(Call(realm, "exp", value), result);
+    }
+
+    [Fact]
+    public void Expm1_LimitsOfTheLargeValues()
+    {
+        using var realm = new TestRealm();
+        AssertSameValue(double.PositiveInfinity, Call(realm, "expm1", 710));
+        AssertSameValue(double.PositiveInfinity, Call(realm, "expm1", double.PositiveInfinity));
+
+        // The results are ordered on both sides of the value from which the subtraction of 1 changes nothing
+        Assert.True(Call(realm, "expm1", double.BitDecrement(64)) <= Call(realm, "expm1", 64));
+        Assert.True(Call(realm, "expm1", 64) <= Call(realm, "expm1", double.BitIncrement(64)));
+    }
+
+    [Theory]
+    [InlineData(9007199254740992)]
+    [InlineData(1e305)]
+    [InlineData(1e308)]
+    [InlineData(double.MaxValue)]
+    public void Log1p_LargeValues(double value)
+    {
+        using var realm = new TestRealm();
+        var result = Call(realm, "log1p", value);
+        Assert.True(double.IsFinite(result));
+        AssertSameValue(Call(realm, "log", value), result);
+    }
+
+    [Fact]
+    public void Log1p_LimitsOfTheLargeValues()
+    {
+        using var realm = new TestRealm();
+        AssertSameValue(double.PositiveInfinity, Call(realm, "log1p", double.PositiveInfinity));
+
+        // The results are ordered on both sides of 2^53, from which the addition of 1 changes nothing
+        const double Limit = 9007199254740992;
+        Assert.True(Call(realm, "log1p", double.BitDecrement(Limit)) <= Call(realm, "log1p", Limit));
+        Assert.True(Call(realm, "log1p", Limit) <= Call(realm, "log1p", double.BitIncrement(Limit)));
+    }
+
     [Fact]
     public void SumPrecise()
     {

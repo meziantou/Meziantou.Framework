@@ -235,12 +235,16 @@ internal static class MathBuiltins
         if (double.IsNegativeInfinity(x))
             return -1;
 
+        // The subtraction of 1 changes nothing there, and the product below can overflow
+        if (x > 64)
+            return Math.Exp(x);
+
         var u = Math.Exp(x);
         if (u == 1)
             return x;
 
         var um1 = u - 1;
-        if (um1 == -1 || double.IsPositiveInfinity(u))
+        if (um1 == -1)
             return um1;
 
         return um1 * x / Math.Log(u);
@@ -257,6 +261,10 @@ internal static class MathBuiltins
 
         if (x < -1)
             return double.NaN;
+
+        // The addition of 1 changes nothing from 2^53, and the product below can overflow
+        if (x >= 9007199254740992)
+            return Math.Log(x);
 
         var u = 1 + x;
         if (u == 1)

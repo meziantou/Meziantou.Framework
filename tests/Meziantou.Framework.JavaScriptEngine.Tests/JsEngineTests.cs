@@ -4286,6 +4286,51 @@ public sealed class JsEngineTests
     }
 
     [Theory]
+    [InlineData("""{"version":3,"sources":[null,"a.js"],"mappings":"AAAA,ICAA"}""", null, "a.js")]
+    [InlineData("""{"version":3,"sources":[null,"a.js"],"mappings":"AAAA,ICAA"}""", "https://example.com/dist/app.js.map", "https://example.com/dist/a.js")]
+    [InlineData("""{"version":3,"sourceRoot":"src","sources":[null,"a.js"],"mappings":"AAAA,ICAA"}""", null, "src/a.js")]
+    [InlineData("""{"version":3,"sourceRoot":"src","sources":[null,"a.js"],"mappings":"AAAA,ICAA"}""", "dist/app.js.map", "dist/src/a.js")]
+    [InlineData("""{"version":3,"sourceRoot":"src","sources":[1,"a.js"],"mappings":"AAAA,ICAA"}""", "dist/app.js.map", "dist/src/a.js")]
+    [InlineData("""{"version":3,"sections":[{"offset":{"line":0,"column":0},"map":{"version":3,"sources":[null,"a.js"],"mappings":"AAAA,ICAA"}}]}""", "https://example.com/dist/app.js.map", "https://example.com/dist/a.js")]
+    public void SourceMaps_NullSourceIsNotMapped(string json, string? url, string otherSource)
+    {
+        var sourceMap = JsSourceMap.Parse(json, url);
+
+        // One entry per source: the null source is an empty string
+        Assert.Equal(["", otherSource], sourceMap.Sources);
+        Assert.False(sourceMap.TryGetOriginalLocation(1, 1, out var location));
+        Assert.Equal(default, location);
+        Assert.True(sourceMap.TryGetOriginalLocation(1, 5, out location));
+        Assert.Equal(otherSource, location.Url);
+
+        var mapper = new JsSourceMapper();
+        mapper.Add("bundle.js", sourceMap);
+        Assert.Equal("Error: x\n    at f (bundle.js:1:2)\n    at bundle.js:1:1", mapper.MapStackTrace("Error: x\n    at f (bundle.js:1:2)\n    at bundle.js:1:1"));
+    }
+
+    [Fact]
+    public void SourceMaps_EmptySourceIsResolved()
+    {
+        var sourceMap = JsSourceMap.Parse("""{"version":3,"sources":[""],"mappings":"AAAA"}""", "https://example.com/dist/app.js.map");
+
+        Assert.Equal(["https://example.com/dist/app.js.map"], sourceMap.Sources);
+        Assert.True(sourceMap.TryGetOriginalLocation(1, 1, out var location));
+        Assert.Equal(new JsSourceLocation("https://example.com/dist/app.js.map", 1, 1), location);
+    }
+
+    [Fact]
+    public void SourceMaps_StackTraceWithCrLf()
+    {
+        var mapper = new JsSourceMapper();
+        mapper.Add("bundle.js", JsSourceMap.Parse("""{"version":3,"sources":["src.js"],"mappings":"AAAA"}"""));
+
+        // The line endings are kept: after a frame, after a line that is not a frame, after a frame that is not mapped, and at the end
+        Assert.Equal(
+            "Error\r\n    at check (src.js:1:1)\r\n    at src.js:1:1\r\n    at other.js:1:1\r\n    at run (src.js:1:1)\n    at src.js:1:1\r\n",
+            mapper.MapStackTrace("Error\r\n    at check (bundle.js:1:1)\r\n    at bundle.js:1:1\r\n    at other.js:1:1\r\n    at run (bundle.js:1:1)\n    at bundle.js:1:1\r\n"));
+    }
+
+    [Theory]
     [InlineData("not json")]
     [InlineData("[]")]
     [InlineData("""{"version":2,"sources":[],"mappings":""}""")]

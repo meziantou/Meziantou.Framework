@@ -174,9 +174,11 @@ internal sealed record OutlookTimeZone(TimeSpan StandardOffset, TimeSpan Dayligh
         observance.SetValue("TZOFFSETTO", FormatOffset(offsetTo, ""));
         if (transition is { Year: 0 } yearly)
         {
-            var rule = new RecurrenceRule { Frequency = RecurrenceFrequency.Yearly };
-            rule.ByMonth.Add(yearly.Month);
-            rule.ByDay.Add(new RecurrenceDay((DayOfWeek)yearly.DayOfWeek, yearly.Day == Transition.LastWeek ? -1 : yearly.Day));
+            var rule = new YearlyRecurrenceRule
+            {
+                ByMonths = [yearly.Month],
+                ByWeekDays = [new ByDay((DayOfWeek)yearly.DayOfWeek, yearly.Day == Transition.LastWeek ? -1 : yearly.Day)],
+            };
             observance.SetValue("RRULE", rule.ToString());
         }
 

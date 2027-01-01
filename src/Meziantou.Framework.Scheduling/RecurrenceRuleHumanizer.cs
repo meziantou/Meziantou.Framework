@@ -306,7 +306,7 @@ internal abstract class RecurrenceRuleHumanizer
             Interval = rrule.Interval;
             Occurrences = rrule.Occurrences;
             EndDate = rrule.EndDate;
-            IsEndDateDate = rrule.IsEndDateDate;
+            IsEndDateDateOnly = rrule.IsEndDateDateOnly;
             WeekStart = rrule.WeekStart;
             ByDays = byDays is null ? [] : [.. byDays.Distinct()];
             ByMonthDays = SortPositions(rrule.ByMonthDays);
@@ -328,7 +328,7 @@ internal abstract class RecurrenceRuleHumanizer
         public DateTime? EndDate { get; }
 
         /// <summary>Gets a value indicating whether <see cref="EndDate"/> is a DATE, which has no time of day.</summary>
-        public bool IsEndDateDate { get; }
+        public bool IsEndDateDateOnly { get; }
 
         public DayOfWeek WeekStart { get; }
 

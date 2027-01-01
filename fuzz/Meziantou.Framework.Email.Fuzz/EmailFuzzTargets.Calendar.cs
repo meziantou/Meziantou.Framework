@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Email.Internals;
 
 namespace Meziantou.Framework.Email.Fuzz;
 
@@ -298,11 +299,11 @@ public static partial class EmailFuzzTargets
         FuzzAssert.True(offsets.Contains(timeZone.GetOffsetsAtUtc(utc)?.Offset), "The offset of the time in UTC is not one of the offsets of the time zone");
 
         // The start is the first occurrence, even when it is after the end
-        if (ev.RecurrenceRule?.Until is { IsUtc: true } until)
+        if (ev.RecurrenceRule?.EndDate is { Kind: DateTimeKind.Utc } until)
         {
             foreach (var occurrence in ev.GetRuleOccurrences(start).Skip(1).Take(20))
             {
-                FuzzAssert.True(new CalendarDateTime(occurrence, id).ToUtc(calendar) is not { } occurrenceUtc || occurrenceUtc <= until.Value, "An occurrence is after the end of the rule");
+                FuzzAssert.True(new CalendarDateTime(occurrence, id).ToUtc(calendar) is not { } occurrenceUtc || occurrenceUtc <= until, "An occurrence is after the end of the rule");
             }
         }
     }
@@ -451,24 +452,31 @@ public static partial class EmailFuzzTargets
             start = parsed.Value;
         }
 
-        var rule = RecurrenceRule.Parse(newLine >= 0 ? text[(newLine + 1)..] : text);
+        var ruleText = newLine >= 0 ? text[(newLine + 1)..] : text;
+        var ev = new VEvent { Start = new CalendarDateTime(start) };
+        ev.SetValue("RRULE", ruleText);
+        var rule = ev.RecurrenceRule;
         if (rule is null)
         {
+            CheckOccurrences(ev.GetOccurrences, start, count: 1);
             return;
         }
 
-        FuzzAssert.True(rule.Frequency is RecurrenceFrequency.Monthly or RecurrenceFrequency.Yearly || rule.ByDay.All(day => day.Position == 0), "A rule has a position in BYDAY, which its frequency does not support");
         var written = rule.ToString();
-        FuzzAssert.Equal(written, RecurrenceRule.Parse(written)?.ToString(), "A rule written and read back writes a different text");
-        FuzzAssert.True(rule.Count is null || rule.Until is null, "A rule has both COUNT and UNTIL");
-        CheckOccurrences(() => rule.GetOccurrences(start), start, rule.Count);
+        FuzzAssert.Equal(written, RecurrenceRules.Parse(written)?.ToString(), "A rule written and read back writes a different text");
+        CheckOccurrences(ev.GetOccurrences, start, Math.Max(1, rule.Occurrences ?? int.MaxValue));
+
+        // The occurrences are the start, then the ones of the rule
+        var maxCount = Math.Min(50, Math.Max(1, rule.Occurrences ?? int.MaxValue));
+        var ruleOccurrences = rule.GetNextOccurrences(start).Take(maxCount).Where(occurrence => occurrence != start);
+        FuzzAssert.True(ev.GetOccurrences().Take(maxCount).SequenceEqual(ruleOccurrences.Prepend(start).Take(maxCount)), "The occurrences are not the start and the occurrences of the rule");
 
         // A weekly rule that has only an interval repeats the start until the last date
-        if (rule is { Frequency: RecurrenceFrequency.Weekly, Until: null, ByDay.Count: 0, ByMonth.Count: 0, ByMonthDay.Count: 0, BySetPosition.Count: 0, OtherParts.Count: 0 })
+        if (rule is WeeklyRecurrenceRule { EndDate: null, ByWeekDays.Count: 0, ByMonths.Count: 0, ByHours: null, ByMinutes: null, BySeconds: null })
         {
             var days = 7L * rule.Interval;
-            var expected = Math.Min(200, Math.Min(rule.Count ?? int.MaxValue, ((DateTime.MaxValue.Date - start.Date).Days / days) + 1));
-            var occurrences = rule.GetOccurrences(start).Take(200).ToList();
+            var expected = Math.Min(200, Math.Min(Math.Max(1, rule.Occurrences ?? int.MaxValue), ((DateTime.MaxValue.Date - start.Date).Days / days) + 1));
+            var occurrences = ev.GetOccurrences().Take(200).ToList();
             FuzzAssert.Equal(expected, occurrences.Count, "A weekly rule does not have all its occurrences");
             for (var i = 0; i < occurrences.Count; i++)
             {
@@ -740,6 +748,12 @@ public static partial class EmailFuzzTargets
             "99991126T090000\nFREQ=MONTHLY;BYDAY=-1FR;COUNT=2",
             "00010101T000000\nFREQ=WEEKLY;WKST=SU;COUNT=3",
             "20260115T090000\nFREQ=DAILY;COUNT=5;UNTIL=20260201",
+            "20260115T090000\nFREQ=DAILY;BYHOUR=9,17;BYMINUTE=30;COUNT=5",
+            "20260115T090000\nFREQ=HOURLY;INTERVAL=5;COUNT=5",
+            "20260115T090000\nFREQ=YEARLY;BYWEEKNO=20;BYDAY=MO",
+            "20260115T090000\nFREQ=YEARLY;BYYEARDAY=-1,100",
+            "20260115T090000\nFREQ=WEEKLY;BYMONTHDAY=13",
+            "20260115T090000\nFREQ=DAILY; BYDAY=MO, TU;UNTIL=20260201T235960Z;X-A=1",
         ];
 
         for (var i = 0; i < rules.Length; i++)

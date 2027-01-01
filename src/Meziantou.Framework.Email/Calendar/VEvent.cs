@@ -1,3 +1,5 @@
+using Meziantou.Framework.Email.Internals;
+
 namespace Meziantou.Framework.Email.Calendar;
 
 /// <summary>An event of an iCalendar object (<c>VEVENT</c>): a meeting, an appointment or an all-day event, with its recurrence.</summary>
@@ -63,10 +65,10 @@ public sealed class VEvent : CalendarComponent
     /// <summary>Gets whether the event lasts whole days: its start is a date.</summary>
     public bool IsAllDay => Start?.IsDate ?? false;
 
-    /// <summary>Gets or sets the recurrence rule (<c>RRULE</c>).</summary>
+    /// <summary>Gets or sets the recurrence rule (<c>RRULE</c>), or <see langword="null"/> when there is none or when it cannot be read. <see cref="GetOccurrences"/> returns the occurrences of the event: the ones of the rule do not include the start of the event when the rule does not give it.</summary>
     public RecurrenceRule? RecurrenceRule
     {
-        get => GetProperty("RRULE") is { } property ? RecurrenceRule.Parse(property.Value) : null;
+        get => RecurrenceRules.Read(this);
         set => SetValue("RRULE", value?.ToString());
     }
 
@@ -176,7 +178,7 @@ public sealed class VEvent : CalendarComponent
 
     /// <summary>Returns the start times of the occurrences of the event: its start, the dates of its recurrence rule and <c>RDATE</c>, without the dates of <c>EXDATE</c>. The times are in the basis of the start (UTC, local in its time zone, or floating): the dates in another time zone are converted to the time zone of the start, and keep their local time when one of the two is floating or when the calendar does not define its time zone. The end of the rule in UTC (<c>UNTIL</c>) is compared with the times of the occurrences in UTC.</summary>
     /// <returns>The start times, in order; infinitely many for a rule without an end.</returns>
-    /// <exception cref="NotSupportedException">The recurrence rule has parts <see cref="RecurrenceRule.GetOccurrences(DateTime)"/> does not support, or the definition of a time zone has such a rule, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
+    /// <exception cref="NotSupportedException">The recurrence rule repeats the event, but cannot be evaluated (<c>RSCALE=CHINESE</c>, <c>BYMONTHDAY</c> in a weekly rule, or a frequency of less than a day for an event whose start is a date), or the definition of a time zone has such a rule, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public IEnumerable<DateTime> GetOccurrences()
     {
         if (Start is not { } start)
@@ -193,30 +195,55 @@ public sealed class VEvent : CalendarComponent
     /// <summary>Returns the start of the event and the occurrences of its rule, without <c>RDATE</c> and <c>EXDATE</c>.</summary>
     internal IEnumerable<DateTime> GetRuleOccurrences(CalendarDateTime start)
     {
-        if (RecurrenceRule is not { } rule)
+        if (GetProperty("RRULE") is not { } property)
         {
             return [start.Value];
         }
 
-        if (rule.Until is not { IsUtc: true } until || start.IsUtc || start.IsDate)
+        if (RecurrenceRules.Parse(property.Value) is not { } rule)
         {
-            return rule.GetOccurrences(start.Value);
+            return RecurrenceRules.IsUnsupported(property.Value) ? throw new NotSupportedException($"The recurrence rule '{property.Value}' is not supported.") : [start.Value];
+        }
+
+        if (start.IsDate)
+        {
+            RemoveTimes(rule);
+        }
+
+        if (rule.EndDate is not { Kind: DateTimeKind.Utc } until || start.IsUtc || start.IsDate)
+        {
+            return RecurrenceRules.GetOccurrences(rule, start.Value);
         }
 
         if (FindTimeZone(start) is not { } timeZone || timeZone.GetUtcOffset(start.Value) is null)
         {
-            rule.Until = new CalendarDateTime(DateTime.SpecifyKind(until.Value, DateTimeKind.Unspecified));
-            return rule.GetOccurrences(start.Value);
+            rule.EndDate = DateTime.SpecifyKind(until, DateTimeKind.Unspecified);
+            return RecurrenceRules.GetOccurrences(rule, start.Value);
         }
 
         // The local times are not in the order of the times in UTC around a transition: the occurrences are compared in UTC.
         // An offset is less than a day: it is needed only for the occurrences less than a day from the end.
-        var untilTicks = until.Value.Ticks;
-        rule.Until = new CalendarDateTime(new DateTime(Math.Min(untilTicks + TimeSpan.TicksPerDay, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified));
-        return rule.GetOccurrences(start.Value).TakeWhile((date, index) =>
+        var untilTicks = until.Ticks;
+        rule.EndDate = new DateTime(Math.Min(untilTicks + TimeSpan.TicksPerDay, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified);
+        return RecurrenceRules.GetOccurrences(rule, start.Value).Where((date, index) =>
             index == 0 ||
             date.Ticks <= untilTicks - TimeSpan.TicksPerDay ||
             (timeZone.GetUtcOffset(date) is { } offset && date.Ticks - offset.Ticks <= untilTicks));
+    }
+
+    /// <summary>Removes the times of the rule of an event whose start is a date: <c>BYHOUR</c>, <c>BYMINUTE</c> and <c>BYSECOND</c> are ignored ([RFC 5545] 3.3.10).</summary>
+    /// <exception cref="NotSupportedException">The rule gives several times a day.</exception>
+    private static void RemoveTimes(RecurrenceRule rule)
+    {
+        var hasTimes = rule.ByHours is not null || rule.ByMinutes is not null || rule.BySeconds is not null;
+        if (rule is HourlyRecurrenceRule or MinutelyRecurrenceRule or SecondlyRecurrenceRule || (hasTimes && rule.BySetPositions is not null))
+        {
+            throw new NotSupportedException($"The recurrence rule '{rule}' is not supported for an event whose start is a date.");
+        }
+
+        rule.ByHours = null;
+        rule.ByMinutes = null;
+        rule.BySeconds = null;
     }
 
     /// <summary>Returns the dates of <c>EXDATE</c>, in the basis of the start.</summary>

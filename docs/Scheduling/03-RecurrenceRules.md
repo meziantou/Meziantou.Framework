@@ -171,6 +171,29 @@ Assert.Null(rule.GetNextOccurrences(dtStart).Where(occurrence => occurrence > af
 
 An instant bounds the occurrences of a start date whose `Kind` is `Utc` or `Local`, or of a `DateTimeOffset`, by instant; it bounds the occurrences of an `Unspecified` start date by wall clock. A wall-clock `UNTIL` always bounds them by wall clock. `UNTIL` has a precision of one second, so an occurrence within the second of `UNTIL`, such as one that takes the fraction of a second of the start date, is included.
 
+## Create a rule
+
+A rule can also be created without its text. There is a type per frequency: [SecondlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.SecondlyRecurrenceRule), [MinutelyRecurrenceRule](cref:Meziantou.Framework.Scheduling.MinutelyRecurrenceRule), [HourlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.HourlyRecurrenceRule), [DailyRecurrenceRule](cref:Meziantou.Framework.Scheduling.DailyRecurrenceRule), [WeeklyRecurrenceRule](cref:Meziantou.Framework.Scheduling.WeeklyRecurrenceRule), [MonthlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.MonthlyRecurrenceRule) and [YearlyRecurrenceRule](cref:Meziantou.Framework.Scheduling.YearlyRecurrenceRule). Each one has the rule parts that only its frequency accepts, such as `ByWeekDays` (`BYDAY`), whose days have a position in the month or the year in the monthly and yearly rules ([ByDay](cref:Meziantou.Framework.Scheduling.ByDay)):
+
+<!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_Create;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The first Monday and the last Friday of each month, until the end of March 31
+var rule = new MonthlyRecurrenceRule
+{
+    ByWeekDays = [new ByDay(DayOfWeek.Monday, 1), new ByDay(DayOfWeek.Friday, -1)],
+    EndDate = new DateTime(2024, 03, 31),
+    IsEndDateDateOnly = true,
+};
+Assert.Equal("FREQ=MONTHLY;UNTIL=20240331;BYDAY=1MO,-1FR", rule.Text);
+
+// The type of a parsed rule is its frequency
+var parsed = Assert.IsType<MonthlyRecurrenceRule>(RecurrenceRule.Parse(rule.Text));
+Assert.Equal(new ByDay(DayOfWeek.Friday, -1), parsed.ByWeekDays[1]);
+```
+<!-- endref -->
+
+Parsing a rule gives one of these types, so the type tells the frequency of a rule.
+
 ## Modify a rule
 
 The properties of a parsed rule can be changed, and `Text` writes the rule back:
@@ -198,11 +221,12 @@ Assert.Equal(
 | [Interval](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Interval) | `INTERVAL`; at least 1 |
 | [Occurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Occurrences) | `COUNT`; not negative |
 | [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) | `UNTIL` |
+| [IsEndDateDateOnly](cref:Meziantou.Framework.Scheduling.RecurrenceRule.IsEndDateDateOnly) | `UNTIL` is a date (`20240131`), which includes the whole day |
 | [WeekStart](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WeekStart) | `WKST` |
 | [BySeconds](cref:Meziantou.Framework.Scheduling.RecurrenceRule.BySeconds), [ByMinutes](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMinutes), [ByHours](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByHours), [ByMonths](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMonths), [ByMonthDays](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMonthDays), [BySetPositions](cref:Meziantou.Framework.Scheduling.RecurrenceRule.BySetPositions) | The `BY…` rule parts |
 
 - [Occurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Occurrences) and [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) cannot both be set: setting one while the other has a value throws an `InvalidOperationException`.
-- Setting [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) replaces a date with a date-time, which is an exact bound.
+- Setting [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) replaces a date with a date-time, which is an exact bound. Set [IsEndDateDateOnly](cref:Meziantou.Framework.Scheduling.RecurrenceRule.IsEndDateDateOnly) after it to keep a date.
 - The values of the `BY…` lists are checked when the enumeration of the occurrences starts, which throws an `InvalidOperationException` for a value such as `ByHours = [24]`.
 - The rule is read when the enumeration starts: changing it does not change an enumeration in progress.
 - `Text`, and `ToString`, write the rule with the invariant culture. The `X-` rule parts are written at the end.

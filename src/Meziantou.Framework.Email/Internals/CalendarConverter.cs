@@ -709,47 +709,38 @@ internal static class CalendarConverter
         return builder;
     }
 
-    /// <summary>Returns the rule of a pattern, or <see langword="null"/> for a pattern of the Hijri calendar.</summary>
+    /// <summary>Returns the rule of a pattern, or <see langword="null"/> for a pattern of the Hijri calendar, or for the nth day of a pattern without days.</summary>
     private static RecurrenceRule? ToRule(MapiRecurrencePattern pattern, Series series)
     {
-        var rule = new RecurrenceRule { WeekStart = pattern.FirstDayOfWeek };
         var yearly = pattern.Frequency == MapiRecurrenceFrequency.Yearly;
+        RecurrenceRule rule;
         switch (pattern.PatternType)
         {
             case MapiRecurrencePatternType.Day:
-                rule.Frequency = RecurrenceFrequency.Daily;
-                rule.Interval = Math.Max(1, pattern.Period / 1440);
+                rule = new DailyRecurrenceRule { Interval = Math.Max(1, pattern.Period / 1440) };
                 break;
             case MapiRecurrencePatternType.Week:
-                rule.Frequency = RecurrenceFrequency.Weekly;
-                rule.Interval = Math.Max(1, pattern.Period);
-                foreach (var day in GetDays(pattern.DaysOfWeek))
-                {
-                    rule.ByDay.Add(new RecurrenceDay(day));
-                }
-
+                rule = new WeeklyRecurrenceRule { Interval = Math.Max(1, pattern.Period), ByWeekDays = [.. GetDays(pattern.DaysOfWeek)] };
                 break;
             case MapiRecurrencePatternType.Month or MapiRecurrencePatternType.MonthEnd or MapiRecurrencePatternType.MonthNth:
-                rule.Frequency = yearly ? RecurrenceFrequency.Yearly : RecurrenceFrequency.Monthly;
-                rule.Interval = Math.Max(1, yearly ? pattern.Period / 12 : pattern.Period);
-                if (yearly)
+                var isNth = pattern.PatternType == MapiRecurrencePatternType.MonthNth;
+                List<ByDay> days = isNth ? [.. GetDays(pattern.DaysOfWeek).Select(day => new ByDay(day))] : [];
+                if (isNth && days.Count == 0)
                 {
-                    rule.ByMonth.Add(pattern.StartDate.Month);
+                    return null;
                 }
 
-                if (pattern.PatternType == MapiRecurrencePatternType.MonthNth)
+                rule = yearly
+                    ? new YearlyRecurrenceRule { Interval = Math.Max(1, pattern.Period / 12), ByMonths = [pattern.StartDate.Month], ByWeekDays = days }
+                    : new MonthlyRecurrenceRule { Interval = Math.Max(1, pattern.Period), ByWeekDays = days };
+                if (isNth)
                 {
-                    foreach (var day in GetDays(pattern.DaysOfWeek))
-                    {
-                        rule.ByDay.Add(new RecurrenceDay(day));
-                    }
-
-                    rule.BySetPosition.Add(pattern.WeekOfMonth >= 5 ? -1 : Math.Max(1, pattern.WeekOfMonth));
+                    rule.BySetPositions = [pattern.WeekOfMonth >= 5 ? -1 : Math.Max(1, pattern.WeekOfMonth)];
                 }
                 else
                 {
                     // The day 31 is the last day of the shorter months, which a rule skips ([MS-OXCICAL] 2.1.3.2.2.3)
-                    rule.ByMonthDay.Add(pattern.PatternType == MapiRecurrencePatternType.MonthEnd || pattern.DayOfMonth >= 31 ? -1 : Math.Max(1, pattern.DayOfMonth));
+                    rule.ByMonthDays = [pattern.PatternType == MapiRecurrencePatternType.MonthEnd || pattern.DayOfMonth >= 31 ? -1 : Math.Max(1, pattern.DayOfMonth)];
                 }
 
                 break;
@@ -757,13 +748,16 @@ internal static class CalendarConverter
                 return null;
         }
 
+        rule.WeekStart = pattern.FirstDayOfWeek;
         switch (pattern.EndType)
         {
             case MapiRecurrenceEndType.EndAfterOccurrences:
-                rule.Count = Math.Max(1, pattern.OccurrenceCount);
+                rule.Occurrences = Math.Max(1, pattern.OccurrenceCount);
                 break;
             case MapiRecurrenceEndType.EndAfterDate when pattern.EndDate.Year <= MaxYear:
-                rule.Until = series.GetUntil(pattern.EndDate);
+                var until = series.GetUntil(pattern.EndDate);
+                rule.EndDate = until.Value;
+                rule.IsEndDateDateOnly = until.IsDate;
                 break;
         }
 
@@ -775,8 +769,9 @@ internal static class CalendarConverter
     {
         // [MS-OXOCAL] 2.2.1.44.1: the maximum intervals are 999 days, 99 weeks and 99 months, and the dates are from 1601 to 4500
         var start = eventStart.Value;
-        var maxInterval = rule.Frequency switch { RecurrenceFrequency.Daily => 999, RecurrenceFrequency.Yearly => 99 / 12, _ => 99 };
-        if (rule.OtherParts.Count > 0 || rule.BySetPosition.Count > 1 || rule.Interval > maxInterval || start < MapiRecurrencePattern.Origin || start.Year > MaxYear)
+        var maxInterval = rule switch { DailyRecurrenceRule => 999, YearlyRecurrenceRule => 99 / 12, _ => 99 };
+        IList<int> setPositions = rule.BySetPositions ?? [];
+        if (rule.ByHours is not null || rule.ByMinutes is not null || rule.BySeconds is not null || setPositions.Count > 1 || rule.Interval > maxInterval || start < MapiRecurrencePattern.Origin || start.Year > MaxYear)
         {
             return null;
         }
@@ -789,56 +784,62 @@ internal static class CalendarConverter
             FirstDayOfWeek = rule.WeekStart,
         };
 
-        var days = rule.ByDay.Aggregate(MapiDaysOfWeek.None, (current, day) => current | (MapiDaysOfWeek)(1 << (int)day.Day));
-        switch (rule.Frequency)
+        switch (rule)
         {
-            case RecurrenceFrequency.Daily when rule.BySetPosition.Count == 0 && rule.ByDay.Count == 0 && rule.ByMonth.Count == 0 && rule.ByMonthDay.Count == 0:
+            case DailyRecurrenceRule daily when setPositions.Count == 0 && daily.ByWeekDays.Count == 0 && rule.ByMonths.Count == 0 && rule.ByMonthDays.Count == 0:
                 pattern.Frequency = MapiRecurrenceFrequency.Daily;
                 pattern.PatternType = MapiRecurrencePatternType.Day;
                 pattern.Period = rule.Interval * 1440;
                 pattern.FirstDateTime = (int)((long)(start.Date - MapiRecurrencePattern.Origin).TotalMinutes % pattern.Period);
                 break;
-            case RecurrenceFrequency.Weekly when rule.BySetPosition.Count == 0 && rule.ByMonth.Count == 0 && rule.ByMonthDay.Count == 0 && rule.ByDay.All(day => day.Position == 0):
+            case WeeklyRecurrenceRule weekly when setPositions.Count == 0 && rule.ByMonths.Count == 0:
                 pattern.Frequency = MapiRecurrenceFrequency.Weekly;
                 pattern.PatternType = MapiRecurrencePatternType.Week;
                 pattern.Period = rule.Interval;
-                pattern.DaysOfWeek = days == MapiDaysOfWeek.None ? (MapiDaysOfWeek)(1 << (int)start.DayOfWeek) : days;
+                pattern.DaysOfWeek = ToDaysOfWeek(weekly.ByWeekDays is [] ? [start.DayOfWeek] : weekly.ByWeekDays);
 
                 // The first week can start before the origin of the dates
                 var weekStart = start.Date.AddDays(-(((int)start.DayOfWeek - (int)rule.WeekStart + 7) % 7));
                 var period = pattern.Period * 10080L;
                 pattern.FirstDateTime = (int)(((long)(weekStart - MapiRecurrencePattern.Origin).TotalMinutes + period) % period);
                 break;
-            case RecurrenceFrequency.Monthly or RecurrenceFrequency.Yearly:
+            case MonthlyRecurrenceRule or YearlyRecurrenceRule:
                 {
-                    var yearly = rule.Frequency == RecurrenceFrequency.Yearly;
-                    if (yearly && (rule.ByMonth.Count > 1 || (rule.ByMonth.Count == 1 && rule.ByMonth[0] != start.Month)))
+                    var yearlyRule = rule as YearlyRecurrenceRule;
+                    var yearly = yearlyRule is not null;
+                    if (yearlyRule is { ByYearDays.Count: > 0 } or { ByWeekNumbers.Count: > 0 })
                     {
                         return null;
                     }
 
-                    if (!yearly && rule.ByMonth.Count > 0)
+                    var days = (yearlyRule is null ? ((MonthlyRecurrenceRule)rule).ByWeekDays : yearlyRule.ByWeekDays) ?? [];
+                    if (yearly && (rule.ByMonths.Count > 1 || (rule.ByMonths.Count == 1 && rule.ByMonths[0] != start.Month)))
+                    {
+                        return null;
+                    }
+
+                    if (!yearly && rule.ByMonths.Count > 0)
                     {
                         return null;
                     }
 
                     // [RFC 5545] 3.3.10: without BYMONTH, the days of a yearly rule are not in the month of the start. BYMONTHDAY is
                     // a day of each month, and BYDAY is the nth day of the year, which is in January, or in December for the last one
-                    var hasDaysOfYear = yearly && rule.ByMonth.Count == 0;
-                    if (hasDaysOfYear && rule.ByMonthDay.Count > 0)
+                    var hasDaysOfYear = yearly && rule.ByMonths.Count == 0;
+                    if (hasDaysOfYear && rule.ByMonthDays.Count > 0)
                     {
                         return null;
                     }
 
                     pattern.Frequency = yearly ? MapiRecurrenceFrequency.Yearly : MapiRecurrenceFrequency.Monthly;
                     pattern.Period = yearly ? rule.Interval * 12 : rule.Interval;
-                    if (rule.ByDay.Count > 0)
+                    if (days.Count > 0)
                     {
                         // The nth day: BYDAY=2MO, or BYDAY=MO,TU;BYSETPOS=2. BYDAY=1MO,1TU is two days of each month, while Outlook has only
                         // the first of its days
-                        var positions = rule.ByDay.Select(day => day.Position).Distinct().ToList();
-                        var position = positions is [0] && rule.BySetPosition.Count == 1 ? rule.BySetPosition[0] : positions is [var single] && single != 0 && rule.BySetPosition.Count == 0 && rule.ByDay.Select(day => day.Day).Distinct().Count() == 1 ? single : 0;
-                        if (position is 0 or < -1 or > 4 || rule.ByMonthDay.Count > 0)
+                        var positions = days.Select(day => day.Ordinal ?? 0).Distinct().ToList();
+                        var position = positions is [0] && setPositions.Count == 1 ? setPositions[0] : positions is [var single] && single != 0 && setPositions.Count == 0 && days.Select(day => day.DayOfWeek).Distinct().Count() == 1 ? single : 0;
+                        if (position is 0 or < -1 or > 4 || rule.ByMonthDays.Count > 0)
                         {
                             return null;
                         }
@@ -849,17 +850,17 @@ internal static class CalendarConverter
                         }
 
                         pattern.PatternType = MapiRecurrencePatternType.MonthNth;
-                        pattern.DaysOfWeek = days;
+                        pattern.DaysOfWeek = ToDaysOfWeek(days.Select(day => day.DayOfWeek));
                         pattern.WeekOfMonth = position == -1 ? 5 : position;
                     }
-                    else if (rule.ByMonthDay is [-1] && rule.BySetPosition.Count == 0)
+                    else if (rule.ByMonthDays is [-1] && setPositions.Count == 0)
                     {
                         pattern.PatternType = MapiRecurrencePatternType.MonthEnd;
                         pattern.DayOfMonth = 31;
                     }
-                    else if (rule.ByMonthDay.Count <= 1 && rule.BySetPosition.Count == 0)
+                    else if (rule.ByMonthDays.Count <= 1 && setPositions.Count == 0)
                     {
-                        var day = rule.ByMonthDay.Count == 1 ? rule.ByMonthDay[0] : start.Day;
+                        var day = rule.ByMonthDays.Count == 1 ? rule.ByMonthDays[0] : start.Day;
                         if (day < 1)
                         {
                             return null;
@@ -885,6 +886,8 @@ internal static class CalendarConverter
         return AddOccurrences(pattern, rule, eventStart, ev, timeZone, builder) ? pattern : null;
     }
 
+    private static MapiDaysOfWeek ToDaysOfWeek(IEnumerable<DayOfWeek> days) => days.Aggregate(MapiDaysOfWeek.None, (current, day) => current | (MapiDaysOfWeek)(1 << (int)day));
+
     /// <summary>Adds the end of a rule to its pattern, and its deleted and modified occurrences, or returns <see langword="false"/> when the occurrences are not supported.</summary>
     private static bool AddOccurrences(MapiRecurrencePattern pattern, RecurrenceRule rule, CalendarDateTime start, VEvent ev, VTimeZone? timeZone, MapiAppointmentBuilder builder)
     {
@@ -892,7 +895,7 @@ internal static class CalendarConverter
         var exceptions = new List<MapiRecurrenceException>();
         var last = start.Value;
         var count = 0;
-        var hasEnd = rule.Count is not null || rule.Until is not null;
+        var hasEnd = !rule.IsForever;
         try
         {
             // The dates that are not an occurrence of the rule are ignored ([MS-OXCICAL] 2.1.3.1.1.20.13)
@@ -935,7 +938,7 @@ internal static class CalendarConverter
 
         if (hasEnd)
         {
-            pattern.EndType = rule.Count is not null ? MapiRecurrenceEndType.EndAfterOccurrences : MapiRecurrenceEndType.EndAfterDate;
+            pattern.EndType = rule.Occurrences is not null ? MapiRecurrenceEndType.EndAfterOccurrences : MapiRecurrenceEndType.EndAfterDate;
             pattern.OccurrenceCount = count;
             pattern.EndDate = last.Date;
         }

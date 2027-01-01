@@ -17,7 +17,7 @@ namespace Meziantou.Framework.Scheduling;
 ///     nextOccurrences);
 /// </code>
 /// </example>
-internal sealed class WeeklyRecurrenceRule : RecurrenceRule
+public sealed class WeeklyRecurrenceRule : RecurrenceRule
 {
     /// <summary>Limits occurrences to specific days of the week.</summary>
     public IList<DayOfWeek> ByWeekDays { get; set; } = new List<DayOfWeek>();

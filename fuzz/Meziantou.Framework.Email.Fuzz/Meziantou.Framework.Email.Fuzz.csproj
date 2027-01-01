@@ -1,6 +1,8 @@
 <Project Sdk="Meziantou.NET.Sdk.Test">
   <!-- Fuzz targets of Meziantou.Framework.Email. See fuzz/README.md. -->
   <PropertyGroup>
+    <!-- The recurrence rules use Meziantou.Framework.Scheduling, which resolves time zones -->
+    <GlobalizationSensitive>true</GlobalizationSensitive>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
     <RootNamespace>Meziantou.Framework.Email.Fuzz</RootNamespace>
@@ -25,6 +27,7 @@
     <Using Include="Meziantou.Framework.Email.Contacts" />
     <Using Include="Meziantou.Framework.Email.Mapi" />
     <Using Include="Meziantou.Framework.Email.Storage" />
+    <Using Include="Meziantou.Framework.Scheduling" />
   </ItemGroup>
 
   <ItemGroup>

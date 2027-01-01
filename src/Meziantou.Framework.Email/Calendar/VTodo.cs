@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Framework.Email.Internals;
 
 namespace Meziantou.Framework.Email.Calendar;
 
@@ -79,10 +80,10 @@ public sealed class VTodo : CalendarComponent
         set => SetValue("PRIORITY", value?.ToString(CultureInfo.InvariantCulture));
     }
 
-    /// <summary>Gets or sets the recurrence rule (<c>RRULE</c>).</summary>
+    /// <summary>Gets or sets the recurrence rule (<c>RRULE</c>), or <see langword="null"/> when there is none or when it cannot be read.</summary>
     public RecurrenceRule? RecurrenceRule
     {
-        get => GetProperty("RRULE") is { } property ? RecurrenceRule.Parse(property.Value) : null;
+        get => RecurrenceRules.Read(this);
         set => SetValue("RRULE", value?.ToString());
     }
 }

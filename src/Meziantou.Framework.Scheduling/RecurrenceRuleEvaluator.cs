@@ -272,7 +272,7 @@ internal sealed class RecurrenceRuleEvaluator
         var setPositions = rule.BySetPositions;
         if (!IsEmpty(setPositions))
         {
-            _setPositions = [.. setPositions.Where(position => position is not 0)];
+            _setPositions = [.. setPositions.Where(position => position is not 0).Distinct()];
         }
 
         // The Gregorian calendar, week days included, repeats every 400 years, so the instances of a period only depend on
@@ -357,6 +357,10 @@ internal sealed class RecurrenceRuleEvaluator
                 firstPeriodAfterLastInstance = periodIndex;
                 for (var dayIndex = 0; dayIndex < dayCount; dayIndex++)
                 {
+                    // The times of these days are all before the start date, and a year can have millions of them
+                    if (days[dayIndex] < _startDayNumber)
+                        continue;
+
                     foreach (var h in hours)
                     {
                         foreach (var m in minutes)

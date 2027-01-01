@@ -11,7 +11,7 @@ namespace Meziantou.Framework.Scheduling;
 /// Assert.Equal(new DateTime(2024, 01, 01, 09, 15, 00), nextOccurrences[1]);
 /// </code>
 /// </example>
-internal sealed class MinutelyRecurrenceRule : RecurrenceRule
+public sealed class MinutelyRecurrenceRule : RecurrenceRule
 {
     /// <summary>Limits occurrences to specific days of the week.</summary>
     public IList<DayOfWeek> ByWeekDays { get; set; } = [];

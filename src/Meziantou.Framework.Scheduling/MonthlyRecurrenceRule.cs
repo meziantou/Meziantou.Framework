@@ -16,7 +16,7 @@ namespace Meziantou.Framework.Scheduling;
 ///     nextOccurrences);
 /// </code>
 /// </example>
-internal sealed class MonthlyRecurrenceRule : RecurrenceRule
+public sealed class MonthlyRecurrenceRule : RecurrenceRule
 {
     /// <summary>Limits occurrences to specific days of the week with optional ordinal positions.</summary>
     public IList<ByDay> ByWeekDays { get; set; } = [];

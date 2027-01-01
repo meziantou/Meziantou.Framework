@@ -1,13 +1,8 @@
 namespace Meziantou.Framework.Scheduling;
 
 /// <summary>Represents a day of the week with an optional ordinal position for recurrence rules.</summary>
-internal sealed class ByDay : IEquatable<ByDay>
+public sealed class ByDay : IEquatable<ByDay>
 {
-    /// <summary>Initializes a new instance of the <see cref="ByDay"/> class.</summary>
-    public ByDay()
-    {
-    }
-
     /// <summary>Initializes a new instance of the <see cref="ByDay"/> class with the specified day of the week.</summary>
     /// <param name="dayOfWeek">The day of the week.</param>
     public ByDay(DayOfWeek dayOfWeek)
@@ -24,12 +19,13 @@ internal sealed class ByDay : IEquatable<ByDay>
         Ordinal = ordinal;
     }
 
-    /// <summary>Gets or sets the day of the week.</summary>
-    public DayOfWeek DayOfWeek { get; set; }
+    /// <summary>Gets the day of the week.</summary>
+    public DayOfWeek DayOfWeek { get; }
 
-    /// <summary>Gets or sets the ordinal position within the month or year.</summary>
-    public int? Ordinal { get; set; }
+    /// <summary>Gets the ordinal position within the month or year: 2 for the second one, -1 for the last one, or <see langword="null"/> for every one.</summary>
+    public int? Ordinal { get; }
 
+    /// <inheritdoc />
     public bool Equals([NotNullWhen(true)] ByDay? other)
     {
         if (other is null)
@@ -39,6 +35,7 @@ internal sealed class ByDay : IEquatable<ByDay>
         return DayOfWeek == other.DayOfWeek && Ordinal == other.Ordinal;
     }
 
+    /// <inheritdoc />
     public override bool Equals([NotNullWhen(true)] object? obj)
     {
         if (obj is null)
@@ -54,10 +51,10 @@ internal sealed class ByDay : IEquatable<ByDay>
     public override int GetHashCode() => HashCode.Combine(DayOfWeek, Ordinal);
 
     /// <summary>Determines whether two <see cref="ByDay"/> instances are equal.</summary>
-    public static bool operator ==(ByDay left, ByDay right) => Equals(left, right);
+    public static bool operator ==(ByDay? left, ByDay? right) => Equals(left, right);
 
     /// <summary>Determines whether two <see cref="ByDay"/> instances are not equal.</summary>
-    public static bool operator !=(ByDay left, ByDay right) => !Equals(left, right);
+    public static bool operator !=(ByDay? left, ByDay? right) => !Equals(left, right);
 
     /// <inheritdoc />
     public override string ToString()

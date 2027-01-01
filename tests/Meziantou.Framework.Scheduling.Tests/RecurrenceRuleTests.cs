@@ -2873,6 +2873,44 @@ public partial class RecurrenceRuleTests
     }
 
     [Fact]
+    public void RecurrenceRule_Create()
+    {
+        #region RecurrenceRule_Create
+        // The first Monday and the last Friday of each month, until the end of March 31
+        var rule = new MonthlyRecurrenceRule
+        {
+            ByWeekDays = [new ByDay(DayOfWeek.Monday, 1), new ByDay(DayOfWeek.Friday, -1)],
+            EndDate = new DateTime(2024, 03, 31),
+            IsEndDateDateOnly = true,
+        };
+        Assert.Equal("FREQ=MONTHLY;UNTIL=20240331;BYDAY=1MO,-1FR", rule.Text);
+
+        // The type of a parsed rule is its frequency
+        var parsed = Assert.IsType<MonthlyRecurrenceRule>(RecurrenceRule.Parse(rule.Text));
+        Assert.Equal(new ByDay(DayOfWeek.Friday, -1), parsed.ByWeekDays[1]);
+        #endregion
+
+        Assert.True(parsed.IsEndDateDateOnly);
+        Assert.Equal(rule.GetNextOccurrences(new DateTime(2024, 01, 01)), parsed.GetNextOccurrences(new DateTime(2024, 01, 01)));
+    }
+
+    [Theory]
+    [InlineData(DateTimeKind.Unspecified)]
+    [InlineData(DateTimeKind.Utc)]
+    [InlineData(DateTimeKind.Local)]
+    public void IsEndDateDateOnly_IncludesTheWholeDay(DateTimeKind kind)
+    {
+        var rule = new DailyRecurrenceRule { EndDate = new DateTime(2024, 01, 02, 08, 00, 00, kind), IsEndDateDateOnly = true };
+        Assert.Equal("FREQ=DAILY;UNTIL=20240102", rule.Text);
+        Assert.Equal([new DateTime(2024, 01, 01, 23, 00, 00), new DateTime(2024, 01, 02, 23, 00, 00)], rule.GetNextOccurrences(new DateTime(2024, 01, 01, 23, 00, 00)));
+        Assert.HasCount(2, rule.GetNextOccurrences(new DateTime(2024, 01, 01, 23, 00, 00, DateTimeKind.Utc)));
+
+        rule.EndDate = new DateTime(2024, 01, 02, 08, 00, 00);
+        Assert.False(rule.IsEndDateDateOnly);
+        Assert.Single(rule.GetNextOccurrences(new DateTime(2024, 01, 01, 23, 00, 00)));
+    }
+
+    [Fact]
     public void DocumentationExample_ModifyRule()
     {
         #region RecurrenceRule_Modify

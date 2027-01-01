@@ -470,7 +470,7 @@ public sealed class InternetCalendar
         if (recurrenceRule.EndDate is not { } endDate || recurrenceRule.EndDateText is not { } written)
             return text;
 
-        var until = GetUntilValue(endDate, recurrenceRule.IsEndDateDate, @event, timeZone);
+        var until = GetUntilValue(endDate, recurrenceRule.IsEndDateDateOnly, @event, timeZone);
         if (string.Equals(until, written, StringComparison.Ordinal))
             return text;
 

@@ -78,7 +78,7 @@ public static partial class SchedulingFuzzTargets
         FuzzAssert.Equal(rule.Occurrences, reparsed.Occurrences, "COUNT changes when Text is parsed back");
         FuzzAssert.Equal(rule.EndDate, reparsed.EndDate, "UNTIL changes when Text is parsed back");
         FuzzAssert.Equal(rule.EndDate?.Kind, reparsed.EndDate?.Kind, "The kind of UNTIL changes when Text is parsed back");
-        FuzzAssert.Equal(rule.IsEndDateDate, reparsed.IsEndDateDate, "A DATE UNTIL changes when Text is parsed back");
+        FuzzAssert.Equal(rule.IsEndDateDateOnly, reparsed.IsEndDateDateOnly, "A DATE UNTIL changes when Text is parsed back");
         FuzzAssert.Equal(rule.WeekStart, reparsed.WeekStart, "WKST changes when Text is parsed back");
         FuzzAssert.Equal(Describe(rule), Describe(reparsed), "The rule parts change when Text is parsed back");
 

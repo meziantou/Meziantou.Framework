@@ -62,7 +62,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
     /// <para>An instant bounds the occurrences generated from a <see cref="DateTimeKind.Utc"/> or <see cref="DateTimeKind.Local"/>
     /// start date, or from a <see cref="DateTimeOffset"/>, by instant, and a wall-clock reading bounds every occurrence by wall clock.</para>
     /// <para>A parsed date designates the whole day, so it keeps every occurrence on that day, whatever its time. Setting this
-    /// property stores a date-time. UNTIL has a precision of one second, so a date-time bounds the occurrences at that
+    /// property stores a date-time, unless <see cref="IsEndDateDateOnly"/> is set afterwards. UNTIL has a precision of one second, so a date-time bounds the occurrences at that
     /// precision: an occurrence within the second of the value, such as one taking the fractional second of the start date, is kept.</para>
     /// <para>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="Occurrences"/> must be <see langword="null"/> to set a value.</para>
     /// </remarks>
@@ -76,24 +76,25 @@ public abstract class RecurrenceRule : IRecurrenceRule
                 throw new InvalidOperationException($"Cannot set {nameof(EndDate)} when {nameof(Occurrences)} is set: UNTIL and COUNT cannot be used in the same recurrence rule.");
 
             field = value;
-            IsEndDateDate = false;
+            IsEndDateDateOnly = false;
         }
     }
 
-    /// <summary>Gets a value indicating whether <see cref="EndDate"/> was parsed from a DATE value, so it is written back as one and includes the whole day.</summary>
-    internal bool IsEndDateDate { get; private set; }
+    /// <summary>Gets or sets a value indicating whether <see cref="EndDate"/> is a date without a time (<c>UNTIL=20240131</c>), which includes the whole day.</summary>
+    /// <remarks>The parser sets it when UNTIL is a DATE value. Setting <see cref="EndDate"/> resets it, so set this property after <see cref="EndDate"/>. The time and the <see cref="DateTime.Kind"/> of <see cref="EndDate"/> are then ignored.</remarks>
+    public bool IsEndDateDateOnly { get; set; }
 
     /// <summary>Gets the last value an occurrence can take: the last tick of the second of <see cref="EndDate"/>, or of its day when it was parsed from a DATE value.</summary>
     /// <remarks>UNTIL is written with a precision of one second, so an occurrence with a fractional second, which it takes from the start date, is compared at that precision.</remarks>
     internal DateTime? EndBound => EndDate switch
     {
         null => null,
-        { } endDate when IsEndDateDate => new DateTime(endDate.Date.Ticks + TimeSpan.TicksPerDay - 1, endDate.Kind),
+        { } endDate when IsEndDateDateOnly => new DateTime(endDate.Date.Ticks + TimeSpan.TicksPerDay - 1, DateTimeKind.Unspecified),
         { } endDate => new DateTime(Math.Min(endDate.Ticks - (endDate.Ticks % TimeSpan.TicksPerSecond) + TimeSpan.TicksPerSecond - 1, DateTime.MaxValue.Ticks), endDate.Kind),
     };
 
     /// <summary>Gets the UNTIL value as written in <see cref="Text"/>.</summary>
-    internal string? EndDateText => EndDate is { } endDate ? Utilities.EndDateToString(endDate, IsEndDateDate) : null;
+    internal string? EndDateText => EndDate is { } endDate ? Utilities.EndDateToString(endDate, IsEndDateDateOnly) : null;
 
     /// <summary>The number of occurrences before the recurrence ends.</summary>
     /// <remarks>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="EndDate"/> must be <see langword="null"/> to set a value.</remarks>
@@ -426,7 +427,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
                 }
 
                 result.EndDate = endDate;
-                result.IsEndDateDate = until.Length is 8;
+                result.IsEndDateDateOnly = until.Length is 8;
             }
 
             result.BySetPositions = ParseBySetPos(values);

@@ -252,7 +252,7 @@ public abstract class SvgListBase<T> : IReadOnlyList<T>, ISvgValueOwner
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    private void CheckWritable()
+    private protected void CheckWritable()
     {
         if (_binding?.IsReadOnly == true)
             throw DomException.NoModificationAllowed("The list is read only");
@@ -263,6 +263,8 @@ public abstract class SvgListBase<T> : IReadOnlyList<T>, ISvgValueOwner
     // An item that belongs to another list or reflects an attribute is copied
     private T PrepareNewItem(T newItem)
     {
+        // The item has the current value of its attribute, which can also have removed the item from its list
+        GetOwner(newItem)?.Sync();
         if (GetOwner(newItem) is not null)
         {
             newItem = Copy(newItem);
@@ -517,13 +519,11 @@ internal sealed class SvgListPoint(double x, double y) : DomPoint(x, y)
         YValue = y;
     }
 
+    private protected override void OnReading() => Owner?.Sync();
+
     public override double X
     {
-        get
-        {
-            Owner?.Sync();
-            return base.X;
-        }
+        get => base.X;
         set
         {
             Owner.BeginChange();
@@ -534,11 +534,7 @@ internal sealed class SvgListPoint(double x, double y) : DomPoint(x, y)
 
     public override double Y
     {
-        get
-        {
-            Owner?.Sync();
-            return base.Y;
-        }
+        get => base.Y;
         set
         {
             Owner.BeginChange();
@@ -605,12 +601,10 @@ public sealed class SvgTransformList : SvgListBase<SvgTransform>
     [IdlMember("consolidate", "https://w3c.github.io/svgwg/svg2-draft/coords.html#__svg__SVGTransformList__consolidate")]
     public SvgTransform? Consolidate()
     {
-        var count = NumberOfItems;
-        if (count == 0)
+        // A list of one item is consolidated too: the item is replaced with a matrix transform, as in the browsers
+        CheckWritable();
+        if (RawItems.Count == 0)
             return null;
-
-        if (count == 1)
-            return GetItem(0);
 
         var matrix = new DomMatrix();
         foreach (var item in RawItems)

@@ -141,6 +141,17 @@ public class DomMatrixReadOnly : Scripting.IStructuredSerializable
     private protected readonly double[] Values = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     private protected bool Is2DFlag = true;
 
+    /// <summary>Called before the components are read: the objects that reflect an attribute synchronize them with it.</summary>
+    private protected virtual void OnReading()
+    {
+    }
+
+    private protected double Get(int index)
+    {
+        OnReading();
+        return Values[index];
+    }
+
     /// <summary>Creates the 2D identity matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-dommatrixreadonly"/>
     [IdlMember("constructor", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-dommatrixreadonly")]
@@ -151,6 +162,7 @@ public class DomMatrixReadOnly : Scripting.IStructuredSerializable
     /// <summary>https://drafts.fxtf.org/geometry/#structured-serialization: the 2D matrices keep their 6 components.</summary>
     object Scripting.IStructuredSerializable.CloneForStructuredSerialization()
     {
+        OnReading();
         var clone = this is DomMatrix ? new DomMatrix() : new DomMatrixReadOnly();
         if (Is2DFlag)
         {
@@ -323,117 +335,124 @@ public class DomMatrixReadOnly : Scripting.IStructuredSerializable
     /// <summary>Gets the <c>a</c> component of the matrix, an alias of <c>m11</c>.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-a"/>
     [IdlMember("a", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-a")]
-    public double A => Values[0];
+    public double A => Get(0);
 
     /// <summary>Gets the <c>b</c> component of the matrix, an alias of <c>m12</c>.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-b"/>
     [IdlMember("b", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-b")]
-    public double B => Values[1];
+    public double B => Get(1);
 
     /// <summary>Gets the <c>c</c> component of the matrix, an alias of <c>m21</c>.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-c"/>
     [IdlMember("c", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-c")]
-    public double C => Values[4];
+    public double C => Get(4);
 
     /// <summary>Gets the <c>d</c> component of the matrix, an alias of <c>m22</c>.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-d"/>
     [IdlMember("d", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-d")]
-    public double D => Values[5];
+    public double D => Get(5);
 
     /// <summary>Gets the <c>e</c> component of the matrix, an alias of <c>m41</c>.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-e"/>
     [IdlMember("e", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-e")]
-    public double E => Values[12];
+    public double E => Get(12);
 
     /// <summary>Gets the <c>f</c> component of the matrix, an alias of <c>m42</c>.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-f"/>
     [IdlMember("f", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-f")]
-    public double F => Values[13];
+    public double F => Get(13);
 
     /// <summary>Gets the <c>m11</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m11"/>
     [IdlMember("m11", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m11")]
-    public double M11 => Values[0];
+    public double M11 => Get(0);
 
     /// <summary>Gets the <c>m12</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m12"/>
     [IdlMember("m12", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m12")]
-    public double M12 => Values[1];
+    public double M12 => Get(1);
 
     /// <summary>Gets the <c>m13</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m13"/>
     [IdlMember("m13", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m13")]
-    public double M13 => Values[2];
+    public double M13 => Get(2);
 
     /// <summary>Gets the <c>m14</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m14"/>
     [IdlMember("m14", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m14")]
-    public double M14 => Values[3];
+    public double M14 => Get(3);
 
     /// <summary>Gets the <c>m21</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m21"/>
     [IdlMember("m21", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m21")]
-    public double M21 => Values[4];
+    public double M21 => Get(4);
 
     /// <summary>Gets the <c>m22</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m22"/>
     [IdlMember("m22", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m22")]
-    public double M22 => Values[5];
+    public double M22 => Get(5);
 
     /// <summary>Gets the <c>m23</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m23"/>
     [IdlMember("m23", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m23")]
-    public double M23 => Values[6];
+    public double M23 => Get(6);
 
     /// <summary>Gets the <c>m24</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m24"/>
     [IdlMember("m24", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m24")]
-    public double M24 => Values[7];
+    public double M24 => Get(7);
 
     /// <summary>Gets the <c>m31</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m31"/>
     [IdlMember("m31", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m31")]
-    public double M31 => Values[8];
+    public double M31 => Get(8);
 
     /// <summary>Gets the <c>m32</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m32"/>
     [IdlMember("m32", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m32")]
-    public double M32 => Values[9];
+    public double M32 => Get(9);
 
     /// <summary>Gets the <c>m33</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m33"/>
     [IdlMember("m33", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m33")]
-    public double M33 => Values[10];
+    public double M33 => Get(10);
 
     /// <summary>Gets the <c>m34</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m34"/>
     [IdlMember("m34", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m34")]
-    public double M34 => Values[11];
+    public double M34 => Get(11);
 
     /// <summary>Gets the <c>m41</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m41"/>
     [IdlMember("m41", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m41")]
-    public double M41 => Values[12];
+    public double M41 => Get(12);
 
     /// <summary>Gets the <c>m42</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m42"/>
     [IdlMember("m42", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m42")]
-    public double M42 => Values[13];
+    public double M42 => Get(13);
 
     /// <summary>Gets the <c>m43</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m43"/>
     [IdlMember("m43", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m43")]
-    public double M43 => Values[14];
+    public double M43 => Get(14);
 
     /// <summary>Gets the <c>m44</c> component of the matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m44"/>
     [IdlMember("m44", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-m44")]
-    public double M44 => Values[15];
+    public double M44 => Get(15);
 
     /// <summary>Gets a value indicating whether the matrix is a 2D matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-is2d"/>
     [IdlMember("is2D", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-is2d")]
-    public bool Is2D => Is2DFlag;
+    public bool Is2D
+    {
+        get
+        {
+            OnReading();
+            return Is2DFlag;
+        }
+    }
 
     /// <summary>Gets a value indicating whether the matrix is the identity matrix.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-isidentity"/>
@@ -442,6 +461,7 @@ public class DomMatrixReadOnly : Scripting.IStructuredSerializable
     {
         get
         {
+            OnReading();
             for (var i = 0; i < 16; i++)
             {
                 if (Values[i] != (i % 5 == 0 ? 1 : 0))
@@ -454,6 +474,7 @@ public class DomMatrixReadOnly : Scripting.IStructuredSerializable
 
     internal DomMatrix CloneMutable()
     {
+        OnReading();
         var result = new DomMatrix();
         Values.CopyTo(result.Values, 0);
         result.Is2DFlag = Is2DFlag;
@@ -470,10 +491,17 @@ public class DomMatrixReadOnly : Scripting.IStructuredSerializable
     }
 
     /// <summary>Gets the 16 elements in column-major order (m11, m12... m44).</summary>
-    internal ReadOnlySpan<double> Elements => Values;
+    internal ReadOnlySpan<double> Elements
+    {
+        get
+        {
+            OnReading();
+            return Values;
+        }
+    }
 
     /// <summary>Gets whether the matrix is 2D (https://drafts.fxtf.org/geometry/#matrix-is-2d).</summary>
-    internal bool Is2DMatrix => Is2DFlag;
+    internal bool Is2DMatrix => Is2D;
 
     /// <summary>Returns a new matrix translated by the given offsets.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-translate"/>
@@ -556,6 +584,7 @@ public class DomMatrixReadOnly : Scripting.IStructuredSerializable
     public DomPoint TransformPoint(DomPointInit? point = null)
     {
         point ??= new DomPointInit();
+        OnReading();
         return TransformPointCore(point.X, point.Y, point.Z, point.W);
     }
 
@@ -571,12 +600,20 @@ public class DomMatrixReadOnly : Scripting.IStructuredSerializable
     /// <summary>Returns the 16 components of the matrix as single-precision values, in column-major order.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-tofloat32array"/>
     [IdlMember("toFloat32Array", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-tofloat32array")]
-    public float[] ToFloat32Array() => Array.ConvertAll(Values, v => (float)v);
+    public float[] ToFloat32Array()
+    {
+        OnReading();
+        return Array.ConvertAll(Values, v => (float)v);
+    }
 
     /// <summary>Returns the 16 components of the matrix as double-precision values, in column-major order.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-tofloat64array"/>
     [IdlMember("toFloat64Array", "https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-tofloat64array")]
-    public double[] ToFloat64Array() => (double[])Values.Clone();
+    public double[] ToFloat64Array()
+    {
+        OnReading();
+        return (double[])Values.Clone();
+    }
 
     /// <summary>Returns a dictionary representation of the matrix, as used by <c>JSON.stringify()</c>.</summary>
     /// <seealso href="https://drafts.fxtf.org/geometry/#dom-dommatrixreadonly-tojson"/>
@@ -593,6 +630,7 @@ public class DomMatrixReadOnly : Scripting.IStructuredSerializable
     [NotInIdl("The stringifier of DOMMatrixReadOnly")]
     public override string ToString()
     {
+        OnReading();
         foreach (var value in Values)
         {
             if (!double.IsFinite(value))
@@ -720,8 +758,6 @@ public class DomMatrix : DomMatrixReadOnly
         ArgumentNullException.ThrowIfNull(array64);
         return new DomMatrix(array64);
     }
-
-    private double Get(int index) => Values[index];
 
     private void Set(int index, double value, bool breaks2D)
     {

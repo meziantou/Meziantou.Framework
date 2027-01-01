@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Svg;
 using Microsoft.Extensions.Time.Testing;
 
@@ -800,6 +801,210 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal("svg", document.ElementFromPoint(5, 5)!.LocalName);
         Assert.Same(document.GetElementById("u"), document.ElementFromPoint(25, 5));
         Assert.Equal("svg", document.ElementFromPoint(45, 5)!.LocalName);
+    }
+
+    [Theory]
+    [InlineData("AppendItem")]
+    [InlineData("InsertItemBefore")]
+    [InlineData("ReplaceItem")]
+    [InlineData("Initialize")]
+    public void Lists_InsertedItemOfAnotherListHasTheCurrentValueOfItsAttribute(string method)
+    {
+        var document = Parse("<svg><text id=a x=1 rotate=1 transform='rotate(10)'>a</text><text id=b x=100 rotate=100 transform='scale(100)'>b</text><polyline id=c points='1,2' /><polyline id=d points='100,100' /><rect id=r width=1 /></svg>");
+        var source = Get<SvgTextElement>(document, "a");
+        var target = Get<SvgTextElement>(document, "b");
+        var transform = source.Transform.BaseVal[0];
+        var number = source.Rotate.BaseVal[0];
+        var length = source.X.BaseVal[0];
+        var point = Get<SvgPolylineElement>(document, "c").Points[0];
+        var width = Get<SvgRectElement>(document, "r").Width.BaseVal;
+        Assert.Equal((10f, 1f, 1f, 1d, 1f), (transform.Angle, number.Value, length.Value, point.X, width.Value));
+
+        source.SetAttribute("transform", "rotate(30 4 5)");
+        source.SetAttribute("rotate", "7");
+        source.SetAttribute("x", "8");
+        document.GetElementById("c")!.SetAttribute("points", "9,10");
+        document.GetElementById("r")!.SetAttribute("width", "11");
+
+        var insertedTransform = Insert(target.Transform.BaseVal, transform);
+        Assert.NotSame(transform, insertedTransform);
+        Assert.Equal((SvgTransform.SvgTransformRotate, 30f), (insertedTransform.Type, insertedTransform.Angle));
+        Assert.Contains("rotate(30 4 5)", target.GetAttribute("transform")!, StringComparison.Ordinal);
+        Assert.Equal(7, Insert(target.Rotate.BaseVal, number).Value);
+        Assert.Equal(8, Insert(target.X.BaseVal, length).Value);
+        var insertedPoint = Insert(Get<SvgPolylineElement>(document, "d").Points, point);
+        Assert.Equal((9d, 10d), (insertedPoint.X, insertedPoint.Y));
+        Assert.Equal(11, Insert(target.X.BaseVal, width).Value);
+
+        // The sources did not change
+        Assert.Equal(("rotate(30 4 5)", "7", "8"), (source.GetAttribute("transform"), source.GetAttribute("rotate"), source.GetAttribute("x")));
+
+        T Insert<T>(SvgListBase<T> list, T item)
+            where T : notnull
+            => method switch
+            {
+                "AppendItem" => list.AppendItem(item),
+                "InsertItemBefore" => list.InsertItemBefore(item, 0),
+                "ReplaceItem" => list.ReplaceItem(item, 0),
+                _ => list.Initialize(item),
+            };
+    }
+
+    [Fact]
+    public void Lists_InsertedItemThatTheAttributeRemovedFromItsList()
+    {
+        var document = Parse("<svg><g id=a transform='translate(1 2) scale(3)' /><g id=b /></svg>");
+        var removed = Get<SvgGElement>(document, "a").Transform.BaseVal[1];
+        document.GetElementById("a")!.SetAttribute("transform", "translate(1 2)");
+
+        // The item is not in a list anymore: it is inserted itself
+        var target = Get<SvgGElement>(document, "b");
+        Assert.Same(removed, target.Transform.BaseVal.AppendItem(removed));
+        removed.SetScale(4, 4);
+        Assert.Equal("scale(4 4)", target.GetAttribute("transform"));
+        Assert.Equal("translate(1 2)", document.GetElementById("a")!.GetAttribute("transform"));
+    }
+
+    [Theory]
+    [InlineData("1 2 30 40", 1, 2, 30, 40)]
+    [InlineData("1 2 -30 40", 0, 0, 0, 0)]
+    [InlineData("x", 0, 0, 0, 0)]
+    [InlineData(null, 0, 0, 0, 0)]
+    public void ViewBox_HeldRectangleFollowsTheAttribute(string? value, double x, double y, double width, double height)
+    {
+        (string Name, Func<DomRect, object> Read, object Expected)[] members =
+        [
+            ("X", r => r.X, x), ("Y", r => r.Y, y), ("Width", r => r.Width, width), ("Height", r => r.Height, height),
+            ("Top", r => r.Top, y), ("Right", r => r.Right, x + width), ("Bottom", r => r.Bottom, y + height), ("Left", r => r.Left, x),
+            ("ToJson", r => r.ToJson() is var json ? (json.X, json.Y, json.Width, json.Height) : default, (x, y, width, height)),
+            ("structured clone", r => ((IStructuredSerializable)r).CloneForStructuredSerialization() is DomRect clone ? (clone.X, clone.Y, clone.Width, clone.Height) : default, (x, y, width, height)),
+            ("base X", r => ((DomRectReadOnly)r).X, x), ("base Y", r => ((DomRectReadOnly)r).Y, y), ("base Width", r => ((DomRectReadOnly)r).Width, width), ("base Height", r => ((DomRectReadOnly)r).Height, height),
+        ];
+        foreach (var (name, read, expected) in members)
+        {
+            // Each member is the first one that is read after the change
+            var document = Parse("<svg id=s viewBox='5 6 7 8' />");
+            var viewBox = Get<SvgSvgElement>(document, "s").ViewBox;
+            var (baseVal, animVal) = (viewBox.BaseVal, viewBox.AnimVal);
+            if (value is null)
+            {
+                document.GetElementById("s")!.RemoveAttribute("viewBox");
+            }
+            else
+            {
+                document.GetElementById("s")!.SetAttribute("viewBox", value);
+            }
+
+            Assert.True(expected.Equals(read(baseVal)), name + " of baseVal");
+            Assert.True(expected.Equals(read(animVal)), name + " of animVal");
+            Assert.Throws<DomException>(() => animVal.X = 1);
+        }
+    }
+
+    [Fact]
+    public void Transform_HeldMatrixFollowsTheAttribute()
+    {
+        (string Name, Func<DomMatrix, object> Read, object Expected)[] members =
+        [
+            ("A", m => m.A, 2d), ("B", m => m.B, 0d), ("C", m => m.C, 0d), ("D", m => m.D, 3d), ("E", m => m.E, 4d), ("F", m => m.F, 5d),
+            ("M11", m => m.M11, 2d), ("M22", m => m.M22, 3d), ("M41", m => m.M41, 4d), ("M42", m => m.M42, 5d),
+            ("base A", m => ((DomMatrixReadOnly)m).A, 2d), ("base F", m => ((DomMatrixReadOnly)m).F, 5d), ("base M11", m => ((DomMatrixReadOnly)m).M11, 2d), ("base M42", m => ((DomMatrixReadOnly)m).M42, 5d),
+            ("IsIdentity", m => m.IsIdentity, false), ("Is2D", m => m.Is2D, true), ("ToString", m => m.ToString(), "matrix(2, 0, 0, 3, 4, 5)"),
+            ("ToJson", m => m.ToJson().E!, 4d), ("ToFloat32Array", m => m.ToFloat32Array()[12], 4f), ("ToFloat64Array", m => m.ToFloat64Array()[12], 4d),
+            ("TransformPoint", m => m.TransformPoint(new DomPointInit { X = 1, Y = 1 }).X, 6d), ("Translate", m => m.Translate(1, 0).E, 6d), ("Multiply", m => m.Multiply().E, 4d),
+            ("FlipX", m => m.FlipX().A, -2d), ("Inverse", m => m.Inverse().A, 0.5d), ("Elements", m => m.Elements[12], 4d),
+            ("structured clone", m => ((DomMatrix)((IStructuredSerializable)m).CloneForStructuredSerialization()).E, 4d),
+        ];
+        foreach (var (name, read, expected) in members)
+        {
+            var document = Parse("<svg><g id=g transform='translate(0)' /></svg>");
+            var transform = Get<SvgGElement>(document, "g").Transform;
+            var (baseVal, animVal) = (transform.BaseVal[0].Matrix, transform.AnimVal[0].Matrix);
+            document.GetElementById("g")!.SetAttribute("transform", "matrix(2 0 0 3 4 5)");
+            Assert.True(expected.Equals(read(baseVal)), name + " of baseVal");
+            Assert.True(expected.Equals(read(animVal)), name + " of animVal");
+            Assert.Throws<DomException>(() => animVal.A = 1);
+            Assert.Equal("matrix(2 0 0 3 4 5)", document.GetElementById("g")!.GetAttribute("transform"));
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("invalid")]
+    public void Transform_HeldMatrixOfARemovedItemKeepsItsValue(string? value)
+    {
+        var document = Parse("<svg><g id=g transform='translate(7 8)' /></svg>");
+        var group = Get<SvgGElement>(document, "g");
+        var matrix = group.Transform.BaseVal[0].Matrix;
+        if (value is null)
+        {
+            group.RemoveAttribute("transform");
+        }
+        else
+        {
+            group.SetAttribute("transform", value);
+        }
+
+        // The item is not in the list anymore: its changes do not change the attribute
+        Assert.Equal((7d, 8d), (matrix.E, matrix.F));
+        matrix.E = 9;
+        Assert.Equal(value, group.GetAttribute("transform"));
+    }
+
+    [Fact]
+    public void Points_HeldPointFollowsTheAttribute()
+    {
+        (string Name, Func<DomPoint, object> Read, object Expected)[] members =
+        [
+            ("X", p => p.X, 3d), ("Y", p => p.Y, 4d), ("base X", p => ((DomPointReadOnly)p).X, 3d), ("base Y", p => ((DomPointReadOnly)p).Y, 4d),
+            ("ToJson", p => p.ToJson() is var json ? (json.X, json.Y) : default, (3d, 4d)), ("MatrixTransform", p => p.MatrixTransform(new DomMatrixInit { A = 2 }).X, 6d),
+            ("structured clone", p => ((DomPoint)((IStructuredSerializable)p).CloneForStructuredSerialization()).X, 3d),
+        ];
+        foreach (var (name, read, expected) in members)
+        {
+            var document = Parse("<svg><polyline id=p points='1,2' /></svg>");
+            var polyline = Get<SvgPolylineElement>(document, "p");
+            var point = polyline.Points[0];
+            polyline.SetAttribute("points", "3,4");
+            Assert.True(expected.Equals(read(point)), name);
+        }
+    }
+
+    [Fact]
+    public void TransformList_ConsolidateOneItem()
+    {
+        var document = Parse("<svg><g id=g transform='translate(7 8)' /></svg>");
+        var group = Get<SvgGElement>(document, "g");
+        var item = group.Transform.BaseVal[0];
+        var result = group.Transform.BaseVal.Consolidate()!;
+        Assert.NotSame(item, result);
+        Assert.Same(result, group.Transform.BaseVal[0]);
+        Assert.Equal(SvgTransform.SvgTransformMatrix, result.Type);
+        Assert.Equal("matrix(1 0 0 1 7 8)", group.GetAttribute("transform"));
+
+        // The old item is not in the list anymore
+        item.SetTranslate(1, 1);
+        Assert.Equal("matrix(1 0 0 1 7 8)", group.GetAttribute("transform"));
+        result.SetTranslate(2, 3);
+        Assert.Equal("translate(2 3)", group.GetAttribute("transform"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("translate(7 8)")]
+    [InlineData("translate(7 8) scale(2)")]
+    public void TransformList_ConsolidateAReadOnlyList(string? value)
+    {
+        var document = Parse("<svg><g id=g /></svg>");
+        var group = Get<SvgGElement>(document, "g");
+        if (value is not null)
+        {
+            group.SetAttribute("transform", value);
+        }
+
+        Assert.Equal("NoModificationAllowedError", Assert.Throws<DomException>(() => group.Transform.AnimVal.Consolidate()).Name);
+        Assert.Equal(value, group.GetAttribute("transform"));
+        Assert.Equal(value is null, group.Transform.BaseVal.Consolidate() is null);
     }
 
     [Theory]

@@ -1274,10 +1274,11 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
 
     private static void AppendTryParseHelpers(StringBuilder sb, string enumTypeName, string token, bool hasDistinctMetadata, ImmutableEquatableArray<EnumMemberToProcess> members, CancellationToken cancellationToken)
     {
+        var metadataParseTokens = hasDistinctMetadata ? GetParseTokens(members, useMetadata: true) : [];
         AppendTryParseSingleHelperMethod(sb, enumTypeName, token, "TryParseSingle_" + token, GetParseTokens(members, useMetadata: false), cancellationToken);
         if (hasDistinctMetadata)
         {
-            AppendTryParseSingleHelperMethod(sb, enumTypeName, token, "TryParseSingleMetadata_" + token, GetParseTokens(members, useMetadata: true), cancellationToken);
+            AppendTryParseSingleHelperMethod(sb, enumTypeName, token, "TryParseSingleMetadata_" + token, metadataParseTokens, cancellationToken);
         }
 
         // Enum.Parse combines a comma-separated list of names for every enum, not only [Flags] ones.
@@ -1287,10 +1288,10 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
             AppendTryParseListHelperMethod(sb, enumTypeName, token, "TryParseListMetadata_" + token, "TryParseSingleMetadata_" + token);
         }
 
-        AppendTryParseDispatchHelperMethod(sb, enumTypeName, token, "TryParseCore_" + token, "TryParseSingle_" + token, "TryParseList_" + token, isInternal: true);
+        AppendTryParseDispatchHelperMethod(sb, enumTypeName, token, "TryParseCore_" + token, "TryParseSingle_" + token, "TryParseList_" + token, isInternal: true, lookUpWholeText: false);
         if (hasDistinctMetadata)
         {
-            AppendTryParseDispatchHelperMethod(sb, enumTypeName, token, "TryParseMetadataCore_" + token, "TryParseSingleMetadata_" + token, "TryParseListMetadata_" + token, isInternal: false);
+            AppendTryParseDispatchHelperMethod(sb, enumTypeName, token, "TryParseMetadataCore_" + token, "TryParseSingleMetadata_" + token, "TryParseListMetadata_" + token, isInternal: false, lookUpWholeText: metadataParseTokens.Exists(static item => HasCommaOrSurroundingWhiteSpace(item.Token)));
         }
 
         sb.Append("    private static bool IsNumericToken_").Append(token).AppendLine("(global::System.ReadOnlySpan<char> value)");
@@ -1392,14 +1393,32 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         sb.AppendLine();
     }
 
-    private static void AppendTryParseDispatchHelperMethod(StringBuilder sb, string enumTypeName, string token, string methodName, string tryParseSingleMethodName, string tryParseListMethodName, bool isInternal)
+    /// <param name="lookUpWholeText">
+    /// Whether a name can contain a comma or start or end with a white space. Such a name is only found in the text before
+    /// it is trimmed and split.
+    /// </param>
+    private static void AppendTryParseDispatchHelperMethod(StringBuilder sb, string enumTypeName, string token, string methodName, string tryParseSingleMethodName, string tryParseListMethodName, bool isInternal, bool lookUpWholeText)
     {
         // TryParseCore is internal because the interceptors, declared in another class, call it.
         sb.Append(isInternal ? "    internal static bool " : "    private static bool ").Append(methodName).Append("(global::System.ReadOnlySpan<char> value, bool ignoreCase, out ").Append(enumTypeName).AppendLine(" result)");
         sb.AppendLine("    {");
+        if (lookUpWholeText)
+        {
+            sb.Append("        if (").Append(tryParseSingleMethodName).AppendLine("(value, ignoreCase, out result))");
+            sb.AppendLine("            return true;");
+            sb.AppendLine();
+        }
+
         sb.AppendLine("        var trimmed = global::System.MemoryExtensions.Trim(value);");
         sb.AppendLine("        if (global::System.MemoryExtensions.IndexOf(trimmed, ',') >= 0)");
         sb.AppendLine("        {");
+        if (lookUpWholeText)
+        {
+            sb.Append("            if (").Append(tryParseSingleMethodName).AppendLine("(trimmed, ignoreCase, out result))");
+            sb.AppendLine("                return true;");
+            sb.AppendLine();
+        }
+
         sb.Append("            if (").Append(tryParseListMethodName).AppendLine("(trimmed, ignoreCase, out result))");
         sb.AppendLine("                return true;");
         sb.AppendLine("        }");
@@ -1619,6 +1638,11 @@ public sealed class FastEnumSourceGenerator : IIncrementalGenerator
         }
 
         return tokens;
+    }
+
+    private static bool HasCommaOrSurroundingWhiteSpace(string name)
+    {
+        return name.Contains(',', StringComparison.Ordinal) || char.IsWhiteSpace(name[0]) || char.IsWhiteSpace(name[^1]);
     }
 
     private static bool IsDenseMembersAligned(ImmutableEquatableArray<EnumMemberToProcess> members)

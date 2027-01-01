@@ -14,4 +14,10 @@ public enum FuzzPermission : byte
     Execute = 4,
     ReadWrite = 3,
     All = 7,
+
+    [Display(Name = "Yes, please")]
+    Delete = 8,
+
+    [Display(Name = " padded ")]
+    Share = 16,
 }

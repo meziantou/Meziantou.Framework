@@ -467,6 +467,9 @@ public readonly struct ComponentValue : IEquatable<ComponentValue>
     /// <inheritdoc/>
     public override int GetHashCode() => Kind switch
     {
+        // The values that are equal can have different bits: 0 and -0, and the NaN
+        ComponentValueKind.F32 => HashCode.Combine(Kind, AsF32()),
+        ComponentValueKind.F64 => HashCode.Combine(Kind, AsF64()),
         ComponentValueKind.String => HashCode.Combine(Kind, StringComparer.Ordinal.GetHashCode(AsString())),
         ComponentValueKind.List or ComponentValueKind.Record or ComponentValueKind.Flags => HashCode.Combine(Kind, ListLength),
         ComponentValueKind.Case => HashCode.Combine(Kind, StringComparer.Ordinal.GetHashCode(CaseName)),

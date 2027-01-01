@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
@@ -15,7 +16,8 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 /// <item>The addresses of the sockets (<c>ip-socket-address</c>) round-trip through <see cref="IPEndPoint"/>, and a scope id does not hide an address from the checks.</item>
 /// <item>The hosts of <see cref="WasiHostHttpClientOptions.AllowHosts"/> allow their own URI, and no other host. A URI without a valid host is never allowed.</item>
 /// <item>The size of the HTTP fields in the limit is the size of the fields that are not released.</item>
-/// <item>The standard input gives the bytes of the host in order, whatever the reads, the polls and the bytes that are given back.</item>
+/// <item>The standard input gives the bytes of the host in order, whatever the reads, the polls and the bytes that are given
+/// back. <c>fd_read</c> returns as soon as it has a byte, never waits with the flag <c>NONBLOCK</c>, and returns 0 bytes only at the end.</item>
 /// <item>The sockets of a <see cref="WasiInMemoryNetwork"/> only fail with a <see cref="SocketException"/>, never bind two
 /// sockets to the same port of the same address, and deliver the datagrams and the bytes they send.</item>
 /// </list>
@@ -23,6 +25,12 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 public static class WasiNetworkFuzzTargets
 {
     private const int MaxOperations = 64;
+    private const int MaxInputVectors = 4;
+    private const uint InputResultAddress = MaxInputVectors * 8;
+    private const int InputBufferAddress = (MaxInputVectors * 8) + 4;
+
+    /// <summary>The waits of a read of the standard input whose bytes are in the stream of the host: 20 seconds, for a busy machine, and less than the timeout of the fuzzer.</summary>
+    private const int MaxInputWaits = 400;
 
     private static readonly string[] HttpTokens = ["\n", "/", "?", "#", "%20", ":", "@", "[", "]", "::1", "127.0.0.1", "example.com", ":8080", ":99999", "*", "http", "https", "coap+tcp", "content-type", "content-length", "transfer-encoding", "0", "9", "18446744073709551616", "-", "+", "\r\n", "\t", " ", "\u0080", "é", "<", "{", "\""];
 
@@ -243,9 +251,19 @@ public static class WasiNetworkFuzzTargets
         yield return ("read", [0, 10, 1, 4, 1, 100, 1, 1]);
         yield return ("unread", [0, 10, 1, 8, 2, 3, 3, 0, 0, 5, 1, 20]);
         yield return ("unread-during-a-read", [0, 4, 1, 100, 3, 0, 2, 2, 0, 5, 1, 100]);
+
+        // fd_read: the vectors 1+1 and 1+100 with one byte, and 0+2+100 with five bytes
+        yield return ("vectors-filled-by-the-available-bytes", [0, 1, 5, 2, 1, 1, 0, 1, 5, 2, 1, 100, 0, 5, 5, 3, 0, 2, 100]);
+
+        // With NONBLOCK: no byte yet, then the bytes, then vectors without bytes
+        yield return ("non-blocking", [4, 1, 100, 0, 5, 3, 0, 4, 3, 0, 2, 100, 4, 2, 0, 0, 4, 1, 1]);
+        yield return ("non-blocking-then-blocking", [4, 2, 1, 1, 0, 5, 5, 2, 1, 1, 4, 2, 1, 1, 5, 1, 100]);
     }
 
-    /// <summary>The input is a sequence of operations: a byte of the operation, and a byte of the number of bytes.</summary>
+    /// <summary>
+    /// The input is a sequence of operations: a byte of the operation, and a byte of the number of bytes. For <c>fd_read</c>,
+    /// with the flag <c>NONBLOCK</c> (4) or without it (5), it is the number of vectors, followed by a byte for the size of each one.
+    /// </summary>
     [FuzzTarget("wasi-standard-input")]
     [FuzzSeedSource(nameof(GetInputSeeds))]
     internal static void StandardInputTarget(ReadOnlySpan<byte> data)
@@ -253,12 +271,20 @@ public static class WasiNetworkFuzzTargets
         var pipe = new Pipe(new PipeOptions(pauseWriterThreshold: 0));
         using var stream = pipe.Reader.AsStream();
         using var input = (WasiStandardInput)WasiStandardInput.Create(stream)!;
+
+        // fd_read checks the interruption of the store each time that it waits, at most 50 ms
+        var remainingWaits = 0;
+        using var store = WasiFuzzTargets.Runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => FuzzAssert.True(remainingWaits-- > 0, "fd_read waits for bytes") });
+        using var wasi = new WasiImplementation(new WasiOptions { StandardInput = input });
+        wasi.CurrentStore = store;
+        var memory = new byte[InputBufferAddress + (MaxInputVectors * byte.MaxValue)];
+
         var written = new List<byte>();
         var read = new List<byte>();
         var buffer = new byte[256];
         for (var count = 0; count < MaxOperations && !data.IsEmpty; count++)
         {
-            var operation = FuzzReader.ReadByte(ref data) % 4;
+            var operation = FuzzReader.ReadByte(ref data) % 6;
             var length = FuzzReader.ReadByte(ref data);
             switch (operation)
             {
@@ -288,19 +314,65 @@ public static class WasiNetworkFuzzTargets
                     read.RemoveRange(read.Count - unread, unread);
                     break;
 
-                default:
+                case 3:
                     FuzzAssert.False(input.IsReady() && written.Count == read.Count, "The input is ready without bytes");
+                    break;
+
+                default:
+                    var sizes = new byte[length % (MaxInputVectors + 1)];
+                    for (var i = 0; i < sizes.Length; i++)
+                    {
+                        sizes[i] = FuzzReader.ReadByte(ref data);
+                    }
+
+                    // A read without the flag waits for the first byte: the host must have one
+                    var nonBlocking = operation == 4 || written.Count == read.Count;
+                    if (ReadVectors(nonBlocking, sizes) is { } total)
+                    {
+                        FuzzAssert.True(total > 0 || sizes.All(size => size == 0), "The input is not at its end");
+                    }
+
                     break;
             }
         }
 
+        // The end of the input is a read of 0 bytes, with the flag or without it
         pipe.Writer.Complete();
-        while (input.Read(buffer) is > 0 and var received)
+        for (var nonBlocking = true; ReadVectors(nonBlocking, [1, 0, 200]) is not 0; nonBlocking = !nonBlocking)
         {
-            read.AddRange(buffer.AsSpan(0, received));
         }
 
+        FuzzAssert.Equal(0, ReadVectors(nonBlocking: true, [1]) ?? -1, "A read after the end of the input");
         FuzzAssert.True(written.SequenceEqual(read), "The bytes are read in order");
+
+        // Calls fd_read: returns the number of bytes, or null when a non-blocking read has no byte yet
+        int? ReadVectors(bool nonBlocking, byte[] sizes)
+        {
+            var address = InputBufferAddress;
+            for (var i = 0; i < sizes.Length; i++)
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(memory.AsSpan(i * 8), address);
+                BinaryPrimitives.WriteInt32LittleEndian(memory.AsSpan((i * 8) + 4), sizes[i]);
+                address += sizes[i];
+            }
+
+            var requested = address - InputBufferAddress;
+            var available = input.AvailableBytes;
+            FuzzAssert.Equal(WasiErrno.Success, wasi.FdFdstatSetFlags(0, nonBlocking ? WasiRights.FdFlagNonblock : (ushort)0), "fd_fdstat_set_flags");
+            remainingWaits = nonBlocking ? 0 : MaxInputWaits;
+            var errno = wasi.FdRead(memory, 0, 0, (uint)sizes.Length, InputResultAddress);
+            if (errno == WasiErrno.Again)
+            {
+                FuzzAssert.True(nonBlocking && requested > 0 && available == 0, "fd_read has no byte yet");
+                return null;
+            }
+
+            FuzzAssert.Equal(WasiErrno.Success, errno, "fd_read");
+            var received = BinaryPrimitives.ReadInt32LittleEndian(memory.AsSpan((int)InputResultAddress));
+            FuzzAssert.True(received >= Math.Min(available, requested) && received <= requested, "fd_read returns the bytes that are available");
+            read.AddRange(memory.AsSpan(InputBufferAddress, received));
+            return received;
+        }
     }
 
     /// <summary>Checks the parsing of a <c>content-length</c> field against <see cref="long.Parse(string, IFormatProvider)"/>, and its check against the body.</summary>

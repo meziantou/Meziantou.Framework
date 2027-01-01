@@ -476,15 +476,15 @@ public sealed class WasiContextTests
     [Fact]
     public async Task Run_InterruptionActionThatCallsWasi_KeepsTheInterruptionOfTheOuterCall()
     {
-        // The interruption action writes a log with a function of the module, then the read of the standard input fills its
-        // first buffer and waits for the second one
+        // The interruption action writes a log with a function of the module, while the read of the standard input waits. The
+        // read then fills its first buffer, and checks the interruption again before the second one, which is large
         using var runtime = new WasmRuntime();
         var module = runtime.Compile(WasmRuntime.WatToWasm("""
             (module
               (import "wasi_snapshot_preview1" "fd_read" (func $fd_read (param i32 i32 i32 i32) (result i32)))
               (import "wasi_snapshot_preview1" "fd_write" (func $fd_write (param i32 i32 i32 i32) (result i32)))
-              (memory (export "memory") 1)
-              (data (i32.const 0) "\00\01\00\00\04\00\00\00" "\00\02\00\00\04\00\00\00")
+              (memory (export "memory") 2)
+              (data (i32.const 0) "\00\01\00\00\04\00\00\00" "\00\02\00\00\00\00\01\00")
               (func (export "log")
                 (drop (call $fd_write (i32.const 1) (i32.const 0) (i32.const 1) (i32.const 32))))
               (func (export "_start")

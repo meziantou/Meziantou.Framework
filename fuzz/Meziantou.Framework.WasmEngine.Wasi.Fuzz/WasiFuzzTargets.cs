@@ -27,7 +27,7 @@ public static class WasiFuzzTargets
 
     // The segments of the paths: the separators, the parents, the names of the files and links of the targets, and the names reserved by Windows
     /// <summary>The runtime of the stores whose interruption the sleeps check.</summary>
-    private static readonly WasmRuntime Runtime = new();
+    internal static readonly WasmRuntime Runtime = new();
 
     private static readonly string[] PathTokens = ["/", "..", ".", "//", "../", "./", "\\", ":", "\0", "dir", "file.txt", "link", "loop", "escape", "parent", "secret.txt", "jail", "CON", "NUL", "COM1", "a.", "=", "\n", "é", "�"];
 

@@ -286,6 +286,147 @@ public sealed partial class WasiImplementationTests
         Assert.Equal(0, await input.ReadAsync(buffer));
     }
 
+    /// <summary>Reads the standard input on another thread: a read that waits for bytes that never come fails the test instead of blocking it.</summary>
+    private static Task<(WasiErrno Errno, string Text)> ReadInputAsync(WasiHarness harness, params int[] counts)
+    {
+        return Task.Run(() => (harness.TryRead(0, counts, out var text), text)).WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Theory]
+    [InlineData("a", "a", 1, 1)]
+    [InlineData("a", "a", 1, 100)]
+    [InlineData("hello", "hello", 0, 2, 100)]
+    [InlineData("hello", "hello", 2, 0, 3, 0, 100)]
+    [InlineData("hello", "hell", 0, 1, 0, 3)]
+    public async Task StandardInput_AReadOfSeveralVectorsDoesNotWaitForMoreBytes(string written, string expected, params int[] counts)
+    {
+        var pipe = new Pipe();
+        using var harness = new WasiHarness(new WasiOptions { StandardInput = pipe.Reader.AsStream() });
+        try
+        {
+            await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(written));
+            Assert.Equal((WasiErrno.Success, expected), await ReadInputAsync(harness, counts));
+
+            // The bytes that do not fit in the vectors are for the next read
+            if (expected.Length < written.Length)
+            {
+                Assert.Equal((WasiErrno.Success, written[expected.Length..]), await ReadInputAsync(harness, 100, 100));
+            }
+        }
+        finally
+        {
+            await pipe.Writer.CompleteAsync();
+        }
+
+        Assert.Equal((WasiErrno.Success, ""), await ReadInputAsync(harness, counts));
+    }
+
+    [Fact]
+    public async Task StandardInput_AReadOfSeveralVectorsWaitsForTheFirstByte()
+    {
+        var pipe = new Pipe();
+        using var harness = new WasiHarness(new WasiOptions { StandardInput = pipe.Reader.AsStream() });
+        try
+        {
+            // Vectors without bytes have nothing to read, whatever the input
+            Assert.Equal((WasiErrno.Success, ""), await ReadInputAsync(harness, 0, 0));
+
+            var read = ReadInputAsync(harness, 0, 1, 100);
+            await Task.Delay(100);
+            Assert.False(read.IsCompleted);
+            await pipe.Writer.WriteAsync("a"u8.ToArray());
+            Assert.Equal((WasiErrno.Success, "a"), await read);
+        }
+        finally
+        {
+            await pipe.Writer.CompleteAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(0, 2, 100)]
+    public async Task StandardInput_ANonBlockingReadDoesNotWait(params int[] counts)
+    {
+        var pipe = new Pipe();
+        using var harness = new WasiHarness(new WasiOptions { StandardInput = pipe.Reader.AsStream() });
+        try
+        {
+            Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFdstatSetFlags(0, WasiRights.FdFlagNonblock)));
+            Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFdstatGet(harness.Memory, 0, 0)));
+            Assert.Equal((byte)WasiRights.FdFlagNonblock, harness.Memory[2]);
+
+            // No byte yet is not the end of the input
+            Assert.Equal((WasiErrno.Again, ""), await ReadInputAsync(harness, counts));
+            Assert.Equal((WasiErrno.Again, ""), await ReadInputAsync(harness, counts));
+            Assert.Equal((WasiErrno.Success, ""), await ReadInputAsync(harness, 0));
+
+            await pipe.Writer.WriteAsync("hello"u8.ToArray());
+            WaitForInput(expectedBytes: 5);
+            Assert.Equal((WasiErrno.Success, "hello"), await ReadInputAsync(harness, counts));
+            Assert.Equal((WasiErrno.Again, ""), await ReadInputAsync(harness, counts));
+
+            // Without the flag, a read waits again
+            Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFdstatSetFlags(0, 0)));
+            var read = ReadInputAsync(harness, counts);
+            await Task.Delay(100);
+            Assert.False(read.IsCompleted);
+            await pipe.Writer.WriteAsync("world"u8.ToArray());
+            Assert.Equal((WasiErrno.Success, "world"), await read);
+            Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFdstatSetFlags(0, WasiRights.FdFlagNonblock)));
+            Assert.Equal((WasiErrno.Again, ""), await ReadInputAsync(harness, counts));
+        }
+        finally
+        {
+            await pipe.Writer.CompleteAsync();
+        }
+
+        WaitForInput(expectedBytes: 0);
+        Assert.Equal((WasiErrno.Success, ""), await ReadInputAsync(harness, counts));
+        Assert.Equal((WasiErrno.Success, ""), await ReadInputAsync(harness, counts));
+
+        void WaitForInput(ulong expectedBytes)
+        {
+            WriteFdSubscription(harness.Memory, 0, userData: 2, type: 1, fd: 0);
+            Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.PollOneoff(harness.Memory, 0, 512, 1, 1000)));
+            Assert.Equal(expectedBytes, harness.ReadUInt64(512 + 16));
+        }
+    }
+
+    [Fact]
+    public async Task StandardInput_ANonBlockingReadReportsAnErrorOnce()
+    {
+        using var input = new FailingInput();
+        using var harness = new WasiHarness(new WasiOptions { StandardInput = input });
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFdstatSetFlags(0, WasiRights.FdFlagNonblock)));
+        Assert.Equal((WasiErrno.IOError, ""), await ReadWhenReadyAsync());
+        Assert.Equal((WasiErrno.Success, "a"), await ReadWhenReadyAsync());
+
+        async Task<(WasiErrno Errno, string Text)> ReadWhenReadyAsync()
+        {
+            var start = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                var result = await ReadInputAsync(harness, 1, 1);
+                if (result.Errno != WasiErrno.Again || Stopwatch.GetElapsedTime(start) > TimeSpan.FromSeconds(30))
+                    return result;
+
+                await Task.Delay(1);
+            }
+        }
+    }
+
+    [Fact]
+    public void StandardInput_ANonBlockingReadOfAStreamInMemoryReadsIt()
+    {
+        using var input = new MemoryStream("input"u8.ToArray());
+        using var harness = new WasiHarness(new WasiOptions { StandardInput = input });
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFdstatSetFlags(0, WasiRights.FdFlagNonblock)));
+        Assert.Equal(WasiErrno.Success, harness.TryRead(0, [0, 2, 100], out var text));
+        Assert.Equal("input", text);
+        Assert.Equal("", harness.Read(0));
+    }
+
     [Fact]
     public void Prestat_DescribesThePreopenedDirectories()
     {

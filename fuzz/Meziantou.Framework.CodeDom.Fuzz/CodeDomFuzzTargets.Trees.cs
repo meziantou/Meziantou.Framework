@@ -18,7 +18,7 @@ public static partial class CodeDomFuzzTargets
     private static readonly object?[] LiteralValues =
     [
         null, true, 0, 1, -1, int.MinValue, (sbyte)-1, (byte)1, (short)-1, (ushort)1, 1u, 1L, -1L, long.MinValue, 1uL, 1.5f, -1.5f, -0f, float.NaN, float.NegativeInfinity,
-        1.5d, -1.5d, -0d, 1e300d, double.PositiveInfinity, 1.5m, -1.5m, 'a', '\'', '\\', "", "a\"b", "\\", "\n",
+        1.5d, -1.5d, -0d, 1e300d, double.PositiveInfinity, 1.5m, -1.5m, new decimal(0, 0, 0, isNegative: true, scale: 0), new decimal(0, 0, 0, isNegative: true, scale: 2), 'a', '\'', '\\', "", "a\"b", "\\", "\n",
     ];
 
     private static readonly Func<TypeReference>[] Types =

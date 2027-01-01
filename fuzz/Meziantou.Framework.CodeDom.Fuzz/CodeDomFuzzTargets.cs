@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
 using Microsoft.CodeAnalysis;
@@ -11,7 +12,7 @@ namespace Meziantou.Framework.CodeDom.Fuzz;
 /// line or inline comment before or after a code object, XML documentation), Roslyn reads the same tokens in the generated
 /// code as in the code generated without the comment, and no error. A string literal, and a character literal of each
 /// character, is read back by Roslyn as one literal token whose value is the original value, after the code is encoded in
-/// UTF-8. A tree of statements and expressions, a type and a name are read back by Roslyn as the same tree, type and name.
+/// UTF-8, and a number as a number of the same type. A tree of statements and expressions, a type and a name are read back by Roslyn as the same tree, type and name.
 /// </summary>
 public static partial class CodeDomFuzzTargets
 {
@@ -101,6 +102,103 @@ public static partial class CodeDomFuzzTargets
             code = new LiteralExpression(c).ToCsharpString();
             token = ParseLiteral(code, SyntaxKind.CharacterLiteralToken);
             FuzzAssert.True(token.Value is char actual && actual == c, $"The character literal {code} does not read back as {FuzzAssert.Format(c.ToString())}");
+        }
+    }
+
+    /// <summary>The input is a type byte, then the bytes of a number. The literal is read back by Roslyn as a number of the same type and with the same bits.</summary>
+    [FuzzTarget("codedom-number")]
+    [FuzzSeedSource(nameof(GetNumberSeeds))]
+    internal static void Number(ReadOnlySpan<byte> data)
+    {
+        var type = FuzzReader.ReadByte(ref data) % 11;
+        Span<byte> buffer = stackalloc byte[16];
+        buffer.Clear();
+        data[..Math.Min(data.Length, buffer.Length)].CopyTo(buffer);
+        object value = type switch
+        {
+            0 => (sbyte)buffer[0],
+            1 => buffer[0],
+            2 => BinaryPrimitives.ReadInt16LittleEndian(buffer),
+            3 => BinaryPrimitives.ReadUInt16LittleEndian(buffer),
+            4 => BinaryPrimitives.ReadInt32LittleEndian(buffer),
+            5 => BinaryPrimitives.ReadUInt32LittleEndian(buffer),
+            6 => BinaryPrimitives.ReadInt64LittleEndian(buffer),
+            7 => BinaryPrimitives.ReadUInt64LittleEndian(buffer),
+            8 => BinaryPrimitives.ReadSingleLittleEndian(buffer),
+            9 => BinaryPrimitives.ReadDoubleLittleEndian(buffer),
+            _ => new decimal(
+                BinaryPrimitives.ReadInt32LittleEndian(buffer),
+                BinaryPrimitives.ReadInt32LittleEndian(buffer[4..]),
+                BinaryPrimitives.ReadInt32LittleEndian(buffer[8..]),
+                isNegative: (buffer[12] & 0x80) != 0,
+                scale: (byte)((buffer[12] & 0x7F) % 29)),
+        };
+
+        // These values are written as the constants of their type
+        if (value is float single && !float.IsFinite(single) || value is double number && !double.IsFinite(number))
+            return;
+
+        // .NET 10 writes 2 powers of 2, such as 2.9802322387695312E-08, with one digit less than they need. .NET 11 does not.
+        if (value is double power && double.Parse(power.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture) != power)
+            return;
+
+        var code = new LiteralExpression(value).ToCsharpString();
+        var expression = SyntaxFactory.ParseExpression(code);
+        var errors = expression.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).ToList();
+        FuzzAssert.True(errors.Count is 0, $"The literal {code} gives errors: {string.Join("; ", errors)}");
+        FuzzAssert.Equal(code.Length, expression.FullSpan.Length, $"The literal {code} is not read as one expression");
+
+        var actual = Evaluate(expression);
+        FuzzAssert.Equal(value.GetType(), actual.GetType(), $"The literal {code} has another type");
+        FuzzAssert.Equal(GetBits(value), GetBits(actual), $"The literal {code} has another value");
+
+        static object Evaluate(ExpressionSyntax expression)
+        {
+            switch (expression)
+            {
+                case LiteralExpressionSyntax literal:
+                    return literal.Token.Value!;
+
+                case CastExpressionSyntax { Type: PredefinedTypeSyntax type } cast:
+                    var number = (int)Evaluate(cast.Expression);
+                    return type.Keyword.Kind() switch
+                    {
+                        SyntaxKind.SByteKeyword => checked((sbyte)number),
+                        SyntaxKind.ByteKeyword => checked((byte)number),
+                        SyntaxKind.ShortKeyword => checked((short)number),
+                        SyntaxKind.UShortKeyword => checked((ushort)number),
+                        _ => throw new FuzzAssertionException($"The type of the cast {expression} is not expected"),
+                    };
+
+                case PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression } minus:
+                    return Evaluate(minus.Operand) switch
+                    {
+                        int operand => -operand,
+
+                        // -2147483648 is an int and -9223372036854775808L is a long, although their digits are not
+                        uint and 1u + int.MaxValue => int.MinValue,
+                        long operand => -operand,
+                        ulong and 1ul + long.MaxValue => long.MinValue,
+                        float operand => -operand,
+                        double operand => -operand,
+                        decimal operand => -operand,
+                        var operand => throw new FuzzAssertionException($"The operand {operand} of {expression} is not expected"),
+                    };
+
+                default:
+                    throw new FuzzAssertionException($"The expression {expression} is not a number");
+            }
+        }
+
+        static string GetBits(object value)
+        {
+            return value switch
+            {
+                float number => BitConverter.SingleToInt32Bits(number).ToString("X8", CultureInfo.InvariantCulture),
+                double number => BitConverter.DoubleToInt64Bits(number).ToString("X16", CultureInfo.InvariantCulture),
+                decimal number => string.Join(' ', decimal.GetBits(number).Select(part => part.ToString("X8", CultureInfo.InvariantCulture))),
+                _ => ((IFormattable)value).ToString(format: null, CultureInfo.InvariantCulture),
+            };
         }
     }
 
@@ -238,6 +336,27 @@ public static partial class CodeDomFuzzTargets
         {
             yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"literal-{index++}"), text);
         }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetNumberSeeds()
+    {
+        for (byte type = 0; type < 11; type++)
+        {
+            yield return (string.Create(CultureInfo.InvariantCulture, $"zero-{type}"), [type]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"one-{type}"), [type, 1]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"ones-{type}"), [type, .. Enumerable.Repeat((byte)0xFF, 16)]);
+
+            // The smallest integer and the negative zero of each size
+            foreach (var size in new[] { 1, 2, 4, 8, 13 })
+            {
+                yield return (string.Create(CultureInfo.InvariantCulture, $"sign-{type}-{size}"), [type, .. new byte[size - 1], 0x80]);
+            }
+        }
+
+        yield return ("decimal-negative-zero", [10, .. new byte[12], 0x82]);
+        yield return ("float", [8, .. BitConverter.GetBytes(-1.5e-40f)]);
+        yield return ("double-power-of-2", [9, .. BitConverter.GetBytes(2.9802322387695312E-08d)]);
+        yield return ("double", [9, .. BitConverter.GetBytes(1e300d)]);
     }
 
     /// <summary>Gets texts that try to end a comment or a literal and continue with code.</summary>

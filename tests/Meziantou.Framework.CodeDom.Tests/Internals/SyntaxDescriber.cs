@@ -42,6 +42,19 @@ internal static class SyntaxDescriber
             case UnaryExpression o:
                 return $"(pre{GetOperator(o.Operator)} {Describe(o.Expression)})";
 
+            // C# has no literal of these types
+            case LiteralExpression { Value: sbyte value }:
+                return $"(cast sbyte {DescribeInteger(value)})";
+
+            case LiteralExpression { Value: byte value }:
+                return $"(cast byte {DescribeInteger(value)})";
+
+            case LiteralExpression { Value: short value }:
+                return $"(cast short {DescribeInteger(value)})";
+
+            case LiteralExpression { Value: ushort value }:
+                return $"(cast ushort {DescribeInteger(value)})";
+
             case LiteralExpression o:
                 var literal = o.ToCsharpString();
                 return literal.StartsWith('-', StringComparison.Ordinal) ? $"(pre- {literal[1..]})" : DescribeText(literal);
@@ -115,6 +128,12 @@ internal static class SyntaxDescriber
 
             default:
                 throw new NotSupportedException(expression.GetType().FullName);
+        }
+
+        static string DescribeInteger(int value)
+        {
+            var digits = Math.Abs(value).ToString(CultureInfo.InvariantCulture);
+            return value < 0 ? $"(pre- {digits})" : digits;
         }
 
         static string DescribeText(string code) => Describe(SyntaxFactory.ParseExpression(code));

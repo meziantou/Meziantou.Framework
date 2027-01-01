@@ -36,6 +36,8 @@ public class GeneratedCodeTests
         ("string", () => new LiteralExpression("a\"b")),
         ("int", () => new LiteralExpression(1)),
         ("negative int", () => new LiteralExpression(-1)),
+        ("byte", () => new LiteralExpression((byte)1)),
+        ("ushort", () => new LiteralExpression((ushort)1)),
         ("negative sbyte", () => new LiteralExpression((sbyte)-1)),
         ("negative short", () => new LiteralExpression((short)-1)),
         ("negative long", () => new LiteralExpression(-1L)),
@@ -44,6 +46,7 @@ public class GeneratedCodeTests
         ("negative zero", () => new LiteralExpression(-0d)),
         ("negative infinity", () => new LiteralExpression(double.NegativeInfinity)),
         ("negative decimal", () => new LiteralExpression(-1.5m)),
+        ("negative zero decimal", () => new LiteralExpression(new decimal(0, 0, 0, isNegative: true, scale: 2))),
         .. Enum.GetValues<UnaryOperator>().Where(op => op is not UnaryOperator.None).Select(op => ("unary " + op, (Func<Expression>)(() => new UnaryExpression(op, new VariableReferenceExpression("a"))))),
         .. Enum.GetValues<BinaryOperator>().Where(op => op is not BinaryOperator.None).Select(op => ("binary " + op, (Func<Expression>)(() => new BinaryExpression(op, new VariableReferenceExpression("a"), new VariableReferenceExpression("b"))))),
     ];
@@ -110,6 +113,10 @@ public class GeneratedCodeTests
             { "(-(-1))", UnaryExpression.Minus(-1), 1 },
             { "((global::System.DayOfWeek)(-1))", new CastExpression(-1, typeof(DayOfWeek)), (DayOfWeek)(-1) },
             { "((global::System.DayOfWeek)(-5))", (Expression)(DayOfWeek)(-5), (DayOfWeek)(-5) },
+            { "((global::System.Security.SecurityRuleSet)((byte)200))", (Expression)(System.Security.SecurityRuleSet)200, (System.Security.SecurityRuleSet)200 },
+            { "((byte)1).ToString()", new MemberReferenceExpression(new LiteralExpression((byte)1), "ToString").InvokeMethod(), "1" },
+            { "(-((sbyte)-1))", UnaryExpression.Minus((sbyte)-1), 1 },
+            { "((short)2 + (ushort)3)", new BinaryExpression(BinaryOperator.Add, (short)2, (ushort)3), 5 },
             { "(new int[3])[0]", new ArrayIndexerExpression(new NewArrayExpression(typeof(int), 3), 0), 0 },
             { "(new int[3]).Length", new MemberReferenceExpression(new NewArrayExpression(typeof(int), 3), "Length"), 3 },
             { "(new int[3][]).Length", new MemberReferenceExpression(new NewArrayExpression(typeof(int[]), 3), "Length"), 3 },
@@ -162,6 +169,78 @@ public class GeneratedCodeTests
             }
             """, "Program", "Run");
         Assert.Equal(expectedValue, value);
+    }
+
+    public static TheoryData<object> SmallIntegers => [(byte)0, (byte)255, (sbyte)1, (sbyte)-128, (short)1, (short)-32768, (ushort)1, (ushort)65535];
+
+    [Theory]
+    [MemberData(nameof(SmallIntegers))]
+    public void Literal_SmallIntegerKeepsItsType(object value)
+    {
+        var type = value.GetType();
+        var call = new MethodInvokeExpression(new VariableReferenceExpression("GetTypeOfArgument"), new LiteralExpression(value));
+        var receiver = new MemberReferenceExpression(new LiteralExpression(value), "GetType").InvokeMethod();
+        var operand = new CastExpression(new LiteralExpression(value), typeof(object));
+        var argument = new MethodArgumentDeclaration(type, "value") { DefaultValue = new LiteralExpression(value) };
+        var attribute = new CustomAttribute(typeof(System.ComponentModel.DefaultValueAttribute)) { Arguments = { new CustomAttributeArgument(new LiteralExpression(value)) } };
+        var enumeration = new EnumerationDeclaration("E") { BaseType = type, Members = { new EnumerationMember("A", new LiteralExpression(value)) } };
+
+        var result = CSharpCompiler.Run($$"""
+            using System;
+            {{enumeration.ToCsharpString()}}
+            {{attribute.ToCsharpString()}}
+            public static class Program
+            {
+                private static Type GetTypeOfArgument(byte value) => typeof(byte);
+                private static Type GetTypeOfArgument(sbyte value) => typeof(sbyte);
+                private static Type GetTypeOfArgument(short value) => typeof(short);
+                private static Type GetTypeOfArgument(ushort value) => typeof(ushort);
+                private static Type GetTypeOfArgument(int value) => typeof(int);
+                private static Type GetTypeOfArgument(object value) => typeof(object);
+                private static object GetDefaultValue({{argument.ToCsharpString()}}) => value;
+                private static object GetAttributeValue() => ((System.ComponentModel.DefaultValueAttribute)Attribute.GetCustomAttribute(typeof(Program), typeof(System.ComponentModel.DefaultValueAttribute))).Value;
+
+                public static object Run() => new object[]
+                {
+                    {{call.ToCsharpString()}},
+                    {{receiver.ToCsharpString()}},
+                    {{operand.ToCsharpString()}},
+                    GetDefaultValue(),
+                    GetAttributeValue(),
+                    Convert.ChangeType(E.A, typeof(E).GetEnumUnderlyingType()),
+                };
+            }
+            """, "Program", "Run");
+        Assert.Equal<object?>([type, type, value, value, value, value], (object?[])result!);
+    }
+
+    public static TheoryData<decimal> Decimals =>
+    [
+        new decimal(0, 0, 0, isNegative: true, scale: 1),
+        new decimal(0, 0, 0, isNegative: true, scale: 2),
+        new decimal(0, 0, 0, isNegative: true, scale: 28),
+        0.00m,
+        -1.50m,
+        decimal.MinValue,
+    ];
+
+    [Theory]
+    [MemberData(nameof(Decimals))]
+    public void Literal_DecimalKeepsItsBits(decimal value)
+    {
+        var code = new LiteralExpression(value).ToCsharpString();
+        var result = CSharpCompiler.Run($$"""public static class Program { public static object Run() => {{code}}; }""", "Program", "Run");
+        Assert.Equal(decimal.GetBits(value), decimal.GetBits((decimal)result!), code);
+    }
+
+    [Fact]
+    public void Literal_DecimalNegativeZeroHasItsSign()
+    {
+        // The compiler loads decimal.Zero for the first one, so only the text has the sign
+        Assert.Equal("-0m", new LiteralExpression(new decimal(0, 0, 0, isNegative: true, scale: 0)).ToCsharpString());
+        Assert.Equal("-0.00m", new LiteralExpression(new decimal(0, 0, 0, isNegative: true, scale: 2)).ToCsharpString());
+        Assert.Equal("0.00m", new LiteralExpression(0.00m).ToCsharpString());
+        Assert.Equal("(-0.00m).Scale", new MemberReferenceExpression(new LiteralExpression(new decimal(0, 0, 0, isNegative: true, scale: 2)), "Scale").ToCsharpString());
     }
 
     public static TheoryData<string, Statement> Statements()

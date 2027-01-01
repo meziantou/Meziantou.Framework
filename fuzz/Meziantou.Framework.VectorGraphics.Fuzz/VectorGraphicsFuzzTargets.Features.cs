@@ -15,13 +15,14 @@ public static partial class VectorGraphicsFuzzTargets
     /// (<c>href="#id"</c>, <c>url(#id)</c>) is to one of them, and a <c>clipPath</c> has only shapes and texts. A scene where two elements have the same identifier
     /// throws <see cref="InvalidOperationException"/>. The bounds of the scene are computed without looping. The uses that
     /// draw themselves are the same found together (<see cref="SceneGraph"/>) and one by one (<see cref="SceneUse.IsCircular"/>).
+    /// The effects of the root are written as the ones of a group, without its identifier, which is on the <c>svg</c> element.
     /// </summary>
     [FuzzTarget("vectorgraphics-svg-features")]
     [FuzzSeedSource(nameof(GetSvgFeaturesSeeds))]
     [FuzzDictionary(nameof(FeatureTokens))]
     internal static void SvgFeaturesTarget(ReadOnlySpan<byte> data)
     {
-        var scene = FeatureSceneBuilder.Create(data, allowFilters: true, out var hasDuplicateIds);
+        var scene = FeatureSceneBuilder.Create(data, allowFilters: true, out var hasDuplicateIds, out var hasRootEffects);
         var graph = new SceneGraph(followUses: true);
         foreach (var use in SceneTree.GetDescendants(scene.Root).OfType<SceneUse>())
         {
@@ -76,6 +77,10 @@ public static partial class VectorGraphicsFuzzTargets
                 if (attribute.Name is "href" && (element.LocalName is "a" || (element.LocalName is "image" && attribute.Value.StartsWith("data:image/", StringComparison.Ordinal))))
                     continue;
 
+                // The class of the root is any text of the input too
+                if (attribute.Name is "class")
+                    continue;
+
                 if (attribute.Name is "href")
                 {
                     FuzzAssert.True(attribute.Value.StartsWith('#', StringComparison.Ordinal) && ids.Contains(attribute.Value[1..]), $"The {element.LocalName} refers to '{attribute.Value}', which is not an identifier of the SVG");
@@ -99,6 +104,15 @@ public static partial class VectorGraphicsFuzzTargets
 
         _ = scene.Root.GetBounds(_ => null);
         _ = scene.Root.GetBounds(_ => null, applyClips: false);
+
+        if (hasRootEffects)
+        {
+            var wrapped = SvgSceneRenderer.Render(FeatureSceneBuilder.Create(data, allowFilters: true, out _, out _, wrapRoot: true), options);
+            var rootId = document.DocumentElement!.GetAttributeNode("id") is { } attribute ? $" id=\"{attribute.Value}\"" : null;
+            FuzzAssert.Equal(RemoveRootId(wrapped), RemoveRootId(svg), "The effects of the root are not written as the ones of a group");
+
+            string RemoveRootId(string value) => rootId is null ? value : value.Replace(rootId, "", StringComparison.Ordinal);
+        }
     }
 
     [GeneratedRegex(@"url\(#(?<id>[^)]*)\)", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
@@ -264,6 +278,11 @@ public static partial class VectorGraphicsFuzzTargets
             // Texts with paints, outlines, moved and turned spans, baselines, lengths and directions, and texts along reversed paths
             [3, 8 | 16 | 32 | 64 | 128 | 5, .. "Moved and outlined"u8, 0, 3 | 32, 8 | 4 | 2, .. "Shifted"u8, 0, 3 | 16, 128 | 1, .. "Stretched"u8, 0],
             [4 | 32, 32 | 64 | 2, .. "Reversed path"u8, 0, 4, 64 | 128 | 1, .. "Fitted to the path"u8, 0, 3 | 64, 16, .. "Pattern"u8, 0],
+
+            // The effects of the root: each one alone, all of them, and a filter graph that draws the root
+            .. Enumerable.Range(0, 8).Select(i => (byte[])[0, 5, 0, 8, 40, 0, 14 | 0x50, (byte)(1 << i), .. "hello"u8, 0]),
+            [0, 5, 0, 8, 40, 0, 14 | 0x70, 255, .. "https://example.com/"u8, 0],
+            [0, 5, 0, 14 | 0x80, 2 | 128, .. "root"u8, 0, 9, 2 | 32 | 128, 0],
         ];
         for (var i = 0; i < seeds.Length; i++)
         {

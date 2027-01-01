@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.VectorGraphics;
@@ -54,8 +55,8 @@ public static class ImagingVectorGraphicsFuzzTargets
 
     /// <summary>
     /// The image of a scene of patterns, markers, uses, view boxes, texts, context paints and elements with a transform
-    /// (<c>FeatureSceneBuilder</c>), some of whose values are not valid, is drawn, and drawing the scene twice gives the
-    /// same image. The input is the scale, then the elements.
+    /// (<c>FeatureSceneBuilder</c>), some of whose values are not valid, is drawn, and drawing the scene again, with the
+    /// effects of its root on a group that is its only child, gives the same image. The input is the scale, then the elements.
     /// </summary>
     // The limit of the campaigns (eng/run-fuzz.ps1), instead of the 10 s of the tests: a regression takes about a second
     // on an idle machine, and more than 10 s on a CI agent that runs several test projects at once
@@ -64,8 +65,8 @@ public static class ImagingVectorGraphicsFuzzTargets
     internal static void FeaturesTarget(byte options, ReadOnlySpan<byte> data)
     {
         var imageOptions = new SceneImageOptions { Scale = FuzzReader.Pick(Scales, options) / 2 };
-        using var first = Draw([FeatureSceneBuilder.Create(data, allowFilters: false, out _)], imageOptions);
-        using var second = Draw([FeatureSceneBuilder.Create(data, allowFilters: false, out _)], imageOptions);
+        using var first = Draw([FeatureSceneBuilder.Create(data, allowFilters: false, out _, out _)], imageOptions);
+        using var second = Draw([FeatureSceneBuilder.Create(data, allowFilters: false, out _, out _, wrapRoot: true)], imageOptions);
         AssertEqual(first, second);
     }
 
@@ -254,5 +255,13 @@ public static class ImagingVectorGraphicsFuzzTargets
         yield return ("context-paints", [0, 0x0D, 0x0C, 0, 0x2D, 0x0E, 0, 0x2D, 0x14, 0, 0x0D, 0x46, 0]);
         yield return ("invalid-context-paints", [1, 0x2D, 0x1C, 0, 0x2D, 0x1E, 0, 0x2D, 0x3A, 0, 0x0D, 0x4C, 0]);
         yield return ("elements", [2, .. Enumerable.Range(0, 32).SelectMany(i => new byte[] { (byte)i, (byte)(i * 7), (byte)'a', 0 })]);
+
+        // The effects of the root: each one alone, then all of them
+        for (var i = 0; i < 8; i++)
+        {
+            yield return ("root-effect-" + i.ToString(CultureInfo.InvariantCulture), [0, 0, 5, 0, 8, 40, 0, 14 | 0x50, (byte)(1 << i), .. "hello"u8, 0]);
+        }
+
+        yield return ("root-effects", [0, 0, 5, 0, 8, 40, 0, 14 | 0x70, 255, .. "hello"u8, 0]);
     }
 }

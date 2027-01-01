@@ -5,8 +5,8 @@ namespace Meziantou.Framework.VectorGraphics.Fuzz;
 /// <summary>
 /// Builds a scene of the elements that refer to other content (patterns, markers, uses, clipping paths), of the texts with
 /// a spacing, on a path, with paints, outlines, moved spans, baselines, lengths and directions, of the view boxes, of the
-/// paint options (paint orders, context paints, strokes that do not scale, focal radii, aspect ratios of images), and of
-/// the elements with a transform, a hyperlink or an identifier. The SVG, the image and the PDF targets share it (the
+/// paint options (paint orders, context paints, strokes that do not scale, focal radii, aspect ratios of images), of
+/// the elements with a transform, a hyperlink or an identifier, and of the effects of the root. The SVG, the image and the PDF targets share it (the
 /// image and PDF fuzzing projects link this file).
 /// </summary>
 /// <remarks>
@@ -22,13 +22,21 @@ internal static class FeatureSceneBuilder
 
     private static readonly double[] Values = [0, 1, -1, 0.5, 2.5, 10, -10, 50, 100, 1e-9, 1e6, -1e6, double.NaN, double.PositiveInfinity, double.NegativeInfinity, 3.3];
 
-    public static Scene Create(ReadOnlySpan<byte> data, bool allowFilters, out bool hasDuplicateIds)
+    /// <summary>Creates a scene.</summary>
+    /// <param name="data">The input.</param>
+    /// <param name="allowFilters">Whether the elements can have a filter.</param>
+    /// <param name="hasDuplicateIds">Whether two elements have the same identifier.</param>
+    /// <param name="hasRootEffects">Whether the root has a transform, an opacity, a clip...</param>
+    /// <param name="wrapRoot">Whether the elements and the effects of the root are the ones of a group, the only child of the root: the drawing is the same.</param>
+    public static Scene Create(ReadOnlySpan<byte> data, bool allowFilters, out bool hasDuplicateIds, out bool hasRootEffects, bool wrapRoot = false)
     {
         hasDuplicateIds = false;
+        hasRootEffects = false;
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var scene = new Scene(100, 80, "sans-serif") { Background = SceneColor.White };
         var groups = new Stack<SceneGroup>();
-        groups.Push(scene.Root);
+        var root = wrapRoot ? scene.Root.Add(new SceneGroup()) : scene.Root;
+        groups.Push(root);
         var elements = new List<SceneElement>();
         var patterns = new List<PatternPaint>();
         var markers = new List<SceneMarker>();
@@ -233,6 +241,11 @@ internal static class FeatureSceneBuilder
                     });
                     break;
 
+                case 14:
+                    SetRootEffects(kind, option, FuzzReader.Pick(Values, (byte)text.Length), text, color);
+                    hasRootEffects = true;
+                    continue;
+
                 default:
                     element = parent.Add(new SceneText(value, 70, text, new SceneFont(12), color) { Transform = SceneTransform.Translate(option % 20, value), Rotation = value, Hyperlink = (option & 1) != 0 ? text : null });
                     break;
@@ -248,6 +261,25 @@ internal static class FeatureSceneBuilder
         }
 
         return scene;
+
+        // The effects of the root: each bit of the option is one of them, and there is always one at least
+        void SetRootEffects(byte kind, byte option, double value, string text, SceneColor color)
+        {
+            root.Transform = (option & 1) != 0 ? (kind & 128) != 0 ? SceneTransform.Scale(0.5, value) : SceneTransform.Rotate(value, 50, 40).Then(SceneTransform.Translate(5, 3)) : null;
+            root.Opacity = option is 0 || (option & 2) != 0 ? (kind >> 4) / 16.0 : 1;
+            root.Mask = (option & 4) != 0 ? new SceneMask { Mode = (SceneMaskMode)((kind >> 4) % 2) } : null;
+            root.Mask?.Content.Add(new SceneRectangle(value, 0, 60, 60) { Fill = color });
+            root.ClippingPath = (option & 8) != 0 ? GetClipPath(kind, (byte)(option >> 2), value, text) : null;
+            root.Clip = (option & 16) != 0 ? new SceneBounds(5, value, 60, 50) : null;
+            root.ClipPath = (option & 32) != 0 ? new PathBuilder().AddCircle(50, 40, value).AddCircle(50, 40, 20).Build() : null;
+            root.ClipRule = (SceneFillRule)((kind >> 4) % 2);
+            root.ViewBox = (option & 64) != 0 ? new SceneViewBox(new SceneBounds(value, 0, 80, 60), new SceneBounds(5, 5, 70, 70)) { Slice = (kind & 16) != 0 } : null;
+            root.BlendMode = (option & 128) != 0 ? (SceneBlendMode)(1 + ((kind >> 4) % 15)) : SceneBlendMode.Normal;
+            root.Hyperlink = (kind & 16) != 0 ? text : null;
+            root.Tooltip = (kind & 32) != 0 ? text : null;
+            root.CssClass = (kind & 64) != 0 ? text : null;
+            root.Filter = allowFilters && (kind & 128) != 0 ? CreateFilterGraph(option, value, color) : null;
+        }
 
         // A pattern of the pool, or a new one; the content of a new pattern can be painted with the pattern itself
         PatternPaint GetPattern(byte kind, byte option, double value, SceneColor color)

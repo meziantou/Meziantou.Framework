@@ -1294,6 +1294,91 @@ public sealed class SceneRendererTests
     }
 
     [Theory]
+    [InlineData(nameof(SceneGroup.Transform))]
+    [InlineData(nameof(SceneGroup.Opacity))]
+    [InlineData(nameof(SceneGroup.Filter))]
+    [InlineData(nameof(SceneGroup.Mask))]
+    [InlineData(nameof(SceneGroup.ClippingPath))]
+    [InlineData(nameof(SceneGroup.Clip))]
+    [InlineData(nameof(SceneGroup.ClipPath))]
+    [InlineData(nameof(SceneGroup.ViewBox))]
+    [InlineData(nameof(SceneGroup.BlendMode))]
+    public void TheEffectsOfTheRootAreTheOnesOfAGroup(string property)
+    {
+        using var actual = CreateSceneWithEffect(property, onRoot: true).ToImage();
+        using var expected = CreateSceneWithEffect(property, onRoot: false).ToImage();
+        using var plain = CreateSceneWithEffect(property: null, onRoot: true).ToImage();
+        var differences = 0;
+        for (var y = 0; y < 40; y++)
+        {
+            for (var x = 0; x < 40; x++)
+            {
+                Assert.Equal(expected.Frames[0][x, y], actual.Frames[0][x, y]);
+                differences += actual.Frames[0][x, y] != plain.Frames[0][x, y] ? 1 : 0;
+            }
+        }
+
+        Assert.True(differences > 50, $"The effect changes {differences} pixels");
+
+        // The effects do not apply to the background
+        Assert.Equal(new Rgba32(200, 220, 100), actual.Frames[0][39, 0]);
+    }
+
+    private static void SetEffect(SceneGroup group, string property)
+    {
+        switch (property)
+        {
+            case nameof(SceneGroup.Transform):
+                group.Transform = SceneTransform.Translate(6, 3).Then(SceneTransform.Scale(0.8, 1));
+                break;
+            case nameof(SceneGroup.Opacity):
+                group.Opacity = 0.5;
+                break;
+            case nameof(SceneGroup.Filter):
+                group.Filter = new SceneBlurFilter(2);
+                break;
+            case nameof(SceneGroup.Mask):
+                group.Mask = new SceneMask();
+                group.Mask.Content.Add(new SceneRectangle(0, 0, 40, 15) { Fill = SceneColor.White });
+                break;
+            case nameof(SceneGroup.ClippingPath):
+                group.ClippingPath = new SceneClipPath();
+                group.ClippingPath.Content.Add(new SceneCircle(20, 20, 12));
+                break;
+            case nameof(SceneGroup.Clip):
+                group.Clip = new SceneBounds(10, 10, 15, 15);
+                break;
+            case nameof(SceneGroup.ClipPath):
+                group.ClipPath = new PathBuilder().AddRectangle(5, 5, 30, 30).AddRectangle(15, 15, 10, 10).Build();
+                group.ClipRule = SceneFillRule.EvenOdd;
+                break;
+            case nameof(SceneGroup.ViewBox):
+                group.ViewBox = new SceneViewBox(new SceneBounds(0, 0, 40, 40), new SceneBounds(10, 10, 20, 20));
+                break;
+            case nameof(SceneGroup.BlendMode):
+                group.BlendMode = SceneBlendMode.Multiply;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(property));
+        }
+    }
+
+    // A scene whose root, or a group that is the only child of its root, has the children and the effect
+    private static Scene CreateSceneWithEffect(string? property, bool onRoot)
+    {
+        var scene = new Scene(40, 40, "sans-serif") { Background = new SceneColor(200, 220, 100) };
+        var group = onRoot ? scene.Root : scene.Root.Add(new SceneGroup());
+        group.Add(new SceneRectangle(5, 5, 20, 20) { Fill = (SceneColor)"#ff0000" });
+        group.Add(new SceneRectangle(15, 15, 20, 20) { Fill = (SceneColor)"#0000ff" });
+        if (property is not null)
+        {
+            SetEffect(group, property);
+        }
+
+        return scene;
+    }
+
+    [Theory]
     [InlineData("plain")]
     [InlineData("opacity")]
     [InlineData("transform")]

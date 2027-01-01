@@ -21,7 +21,7 @@ internal static class SceneRenderer
                 canvas.FillRectangle(ToBrush(background), ToRectangle(0, 0, state.scene.Width, state.scene.Height));
             }
 
-            DrawChildren(canvas, state.scene.Root, state.context);
+            DrawElement(canvas, state.scene.Root, state.context);
         });
     }
 

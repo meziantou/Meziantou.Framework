@@ -426,6 +426,8 @@ PDF has no filters, not even the color matrices: the PDF renderer throws for a s
 
 A [SceneGroup](cref:Meziantou.Framework.VectorGraphics.SceneGroup) applies a clip rectangle or path, and its transform, opacity and effects, to its children. Every element has a [Transform](cref:Meziantou.Framework.VectorGraphics.SceneElement.Transform) and a [Hyperlink](cref:Meziantou.Framework.VectorGraphics.SceneElement.Hyperlink), which makes it a link in the SVG and in the PDF; the address is written as is, so only set addresses you trust. An element is drawn as if it were the only child of a group with them: its mask and its filter are in the coordinates of its parent.
 
+The [Root](cref:Meziantou.Framework.VectorGraphics.Scene.Root) of a scene is a group too: its transform, its opacity, its clips and its effects apply to the whole drawing, but not to its [Background](cref:Meziantou.Framework.VectorGraphics.Scene.Background).
+
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_ElementTransformAndLink;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var scene = new Scene(width: 200, height: 100, fontFamily: "sans-serif");

@@ -82,9 +82,16 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             Restore();
         }
 
-        foreach (var child in scene.Root.Children)
+        if (SceneValues.HasEffect(scene.Root))
         {
-            DrawElement(child);
+            DrawElement(scene.Root);
+        }
+        else
+        {
+            foreach (var child in scene.Root.Children)
+            {
+                DrawElement(child);
+            }
         }
 
         Restore();

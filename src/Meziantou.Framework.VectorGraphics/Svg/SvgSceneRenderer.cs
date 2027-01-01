@@ -138,7 +138,7 @@ public static class SvgSceneRenderer
                 output.Write(" xmlns=\"http://www.w3.org/2000/svg\"");
             }
 
-            // The root group is the svg element, which has its identifier: an image primitive of a filter can draw it
+            // The svg element has the identifier of the root group: an image primitive of a filter can draw it
             if ((scene.Root.Id ?? _contentIds.GetValueOrDefault(scene.Root)) is { } rootId)
             {
                 Attribute("id", rootId);
@@ -270,9 +270,17 @@ public static class SvgSceneRenderer
                 output.Write("/>\n");
             }
 
-            foreach (var child in scene.Root.Children)
+            // The effects of the root are on a group: the svg element also has the background, and its identifier
+            if (SceneValues.HasEffect(scene.Root))
             {
-                WriteElement(child);
+                WriteElement(scene.Root, id: null);
+            }
+            else
+            {
+                foreach (var child in scene.Root.Children)
+                {
+                    WriteElement(child);
+                }
             }
 
             output.Write("</svg>\n");
@@ -1248,10 +1256,12 @@ public static class SvgSceneRenderer
             }
         }
 
-        private void WriteElement(SceneElement element)
+        private void WriteElement(SceneElement element) => WriteElement(element, element.Id ?? _contentIds.GetValueOrDefault(element));
+
+        private void WriteElement(SceneElement element, string? id)
         {
             RuntimeHelpers.EnsureSufficientExecutionStack();
-            _pendingId = element.Id ?? _contentIds.GetValueOrDefault(element);
+            _pendingId = id;
             if (!string.IsNullOrEmpty(element.Hyperlink))
             {
                 StartTag("a");

@@ -71,6 +71,9 @@ public static partial class SchedulingFuzzTargets
             FuzzAssert.True(reference.Matches(occurrence), $"{what} does not match the fields of the expression");
         }
 
+        // An expression keeps what its first enumeration computes, and the next ones read it
+        FuzzAssert.True(expression.GetNextOccurrences(start).Take(MaxOccurrences).SequenceEqual(occurrences), $"{description}: a second enumeration returns other occurrences");
+
         // No occurrence is skipped: in the first days after the start, the occurrences are those found by scanning every day
         var windowEnd = DateTime.MaxValue.Ticks - start.Ticks > TimeSpan.TicksPerDay * CronReferenceWindowDays ? start.AddDays(CronReferenceWindowDays) : DateTime.MaxValue;
         var expected = reference.GetOccurrences(start, windowEnd).Take(MaxOccurrences).ToList();
@@ -130,6 +133,8 @@ public static partial class SchedulingFuzzTargets
         yield return FuzzSeed.FromText("cron-local-start", [0x40, 0x01], "0 30 2 * * SUN#2");
         yield return FuzzSeed.FromText("cron-built-start", [0xA0, 0x07, 0xE8, 0x01, 0x1C, 0x17, 0x3B, 0x3B, 0x80, 0x04], "0 0 L-3,LW,15W * 5L,1#5");
         yield return FuzzSeed.FromText("cron-never", [0x01, 0x02], "0 0 30 2 *");
+        yield return FuzzSeed.FromText("cron-never-weekday", [0x01, 0x02], "0 0 1 * 1#2");
+        yield return FuzzSeed.FromText("cron-leap-weekday", [0x01, 0x02], "0 0 29 2 MON");
         yield return FuzzSeed.FromText("cron-reversed", [0x01, 0x03], "*/7 22-2/3 30-2 11-2 FRI-MON");
     }
 }

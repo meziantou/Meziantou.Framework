@@ -684,7 +684,8 @@ public sealed class MboxTests
 
         Assert.HasCount(40_000, document.Rows);
         Assert.HasCount(40_000, MorkDocument.Load(stream.ToArray()).Rows);
-        Assert.InRange(stopwatch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+        // Less than a second, and more than a minute when the hash codes are computed each time: the limit accepts a busy machine
+        Assert.InRange(stopwatch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(30));
     }
 
     [Fact]

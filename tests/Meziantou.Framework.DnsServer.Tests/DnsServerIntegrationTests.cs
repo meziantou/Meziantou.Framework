@@ -97,7 +97,7 @@ public sealed class DnsServerIntegrationTests
 
         await using var app = await StartServerAsync(() =>
         {
-            port = GetAvailableUdpPort();
+            port = GetAvailableTcpAndUdpPort();
 
             #region DnsServer_GettingStarted
             var builder = WebApplication.CreateBuilder();
@@ -296,7 +296,7 @@ public sealed class DnsServerIntegrationTests
         var port = 0;
         await using var app = await StartServerAsync(() =>
         {
-            port = GetAvailableUdpPort();
+            port = GetAvailableTcpAndUdpPort();
             var builder = WebApplication.CreateBuilder();
             builder.AddDnsServer(options =>
             {
@@ -2887,6 +2887,30 @@ public sealed class DnsServerIntegrationTests
         socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
 
         return ((IPEndPoint)socket.LocalEndPoint!).Port;
+    }
+
+    // The candidates are random ports of the dynamic range (RFC 6335), not ports that the system assigns. Windows excludes
+    // blocks of ports from this range, which are different for TCP and UDP. The system assigns consecutive ports that are only
+    // known to be usable over one protocol, so all the attempts can fail in the same excluded block of the other protocol.
+    private static int GetAvailableTcpAndUdpPort()
+    {
+        const int MinDynamicPort = 49152;
+        const int MaxAttempts = 100;
+        for (var attempt = 1; ; attempt++)
+        {
+            var endPoint = new IPEndPoint(IPAddress.Loopback, RandomNumberGenerator.GetInt32(MinDynamicPort, IPEndPoint.MaxPort + 1));
+            using var tcpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            using var udpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            try
+            {
+                tcpSocket.Bind(endPoint);
+                udpSocket.Bind(endPoint);
+                return endPoint.Port;
+            }
+            catch (SocketException exception) when (attempt < MaxAttempts && exception.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
+            {
+            }
+        }
     }
 
     private sealed record AllProtocolsServer(WebApplication App, int UdpPort, int TcpPort, int TlsPort, int? QuicPort);

@@ -2023,6 +2023,33 @@ public sealed class DnsClientIntegrationTests
         }
     }
 
+    // The candidates are random ports of the dynamic range (RFC 6335), not ports that the system assigns. Windows
+    // excludes blocks of ports from this range (Hyper-V, WinNAT), often 100 ports or more, and the blocks of TCP and
+    // UDP are different. The system assigns consecutive ports that are only known to be usable over one protocol, so
+    // all the attempts can fail in the same excluded block of the other protocol. With random ports, an attempt that
+    // falls in a block does not make the next one fail.
+    private static (TcpListener TcpListener, UdpClient UdpClient) ListenOverTcpAndUdp()
+    {
+        const int MinDynamicPort = 49152;
+        const int MaxAttempts = 100;
+        for (var attempt = 1; ; attempt++)
+        {
+            var endPoint = new IPEndPoint(IPAddress.Loopback, RandomNumberGenerator.GetInt32(MinDynamicPort, IPEndPoint.MaxPort + 1));
+            var tcpListener = new TcpListener(endPoint);
+            try
+            {
+                tcpListener.Start();
+                return (tcpListener, new UdpClient(endPoint));
+            }
+            catch (SocketException exception)
+            {
+                tcpListener.Dispose();
+                if (attempt >= MaxAttempts || exception.SocketErrorCode is not (SocketError.AddressAlreadyInUse or SocketError.AccessDenied))
+                    throw;
+            }
+        }
+    }
+
     /// <summary>
     /// A server on the loopback interface whose handlers get the raw queries: the UDP handler returns the datagrams to
     /// send, and the TCP handler gets each connection, over TLS when the server has a certificate.
@@ -2044,21 +2071,7 @@ public sealed class DnsClientIntegrationTests
             _respondOverUdp = udp ?? (static _ => []);
             _handleConnection = tcp ?? AnswerEveryQueryAsync;
             _certificate = certificate;
-            for (var attempt = 1; ; attempt++)
-            {
-                _tcpListener = new TcpListener(IPAddress.Loopback, 0);
-                _tcpListener.Start();
-                try
-                {
-                    _udpClient = new UdpClient((IPEndPoint)_tcpListener.LocalEndpoint);
-                    break;
-                }
-                catch (SocketException) when (attempt < 100)
-                {
-                    _tcpListener.Dispose();
-                }
-            }
-
+            (_tcpListener, _udpClient) = ListenOverTcpAndUdp();
             EndPoint = (IPEndPoint)_tcpListener.LocalEndpoint;
             _udpLoop = RunUdpAsync();
             _tcpLoop = RunTcpAsync();
@@ -2401,29 +2414,13 @@ public sealed class DnsClientIntegrationTests
             return response;
         }
 
-        // The candidates are random ports of the dynamic range (RFC 6335), not ports that the system assigns. Windows
-        // excludes blocks of ports from this range (Hyper-V, WinNAT), often 100 ports or more, and the blocks of TCP and
-        // UDP are different. The system assigns consecutive ports that are only known to be usable over one protocol, so
-        // all the attempts can fail in the same excluded block of the other protocol. With random ports, an attempt that
-        // falls in a block does not make the next one fail.
         private static int FindPortAvailableOverTcpAndUdp()
         {
-            const int MinDynamicPort = 49152;
-            const int MaxAttempts = 100;
-            for (var attempt = 1; ; attempt++)
+            var (tcpListener, udpClient) = ListenOverTcpAndUdp();
+            using (tcpListener)
+            using (udpClient)
             {
-                var endPoint = new IPEndPoint(IPAddress.Loopback, RandomNumberGenerator.GetInt32(MinDynamicPort, IPEndPoint.MaxPort + 1));
-                using var tcpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-                using var udpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-                try
-                {
-                    tcpSocket.Bind(endPoint);
-                    udpSocket.Bind(endPoint);
-                    return endPoint.Port;
-                }
-                catch (SocketException exception) when (attempt < MaxAttempts && exception.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
-                {
-                }
+                return ((IPEndPoint)tcpListener.LocalEndpoint).Port;
             }
         }
 

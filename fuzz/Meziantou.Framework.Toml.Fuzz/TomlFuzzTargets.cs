@@ -63,7 +63,24 @@ public static partial class TomlFuzzTargets
         ("deep-nesting", [0x60, .. Encoding.UTF8.GetBytes("a = " + new string('[', 100) + "1, {x = [2]}" + new string(']', 100))]),
     ];
 
-    private static IEnumerable<(string Name, byte[] Data)> GetDocumentSeeds() => GetSeeds(index => [(byte)index]);
+    private static IEnumerable<(string Name, byte[] Data)> GetDocumentSeeds() =>
+    [
+        .. GetSeeds(index => [(byte)index]),
+        FuzzSeed.FromText("arrays-of-tables", [0], "[[a]]\nx = 1\n\n[[a]]\nx = 0x2 # comment\ny.z = 'b'\n[a.t]\n[a.t.u]\nv = 1\n\n[[a]]"),
+        FuzzSeed.FromText("nested-arrays-of-tables", [0], "[[a]]\n[[a.b]]\nx = 1\n[[a.b.c]]\n[[a.b]]\nx = 2\n[[a]]\n[[a.b]]\nx = 3"),
+        FuzzSeed.FromText("array-of-tables-with-toml11-values", [0], "[[a]]\n\"k\\x41\" = \"\\e\"\nt = 07:30\nm = \"\"\"\na\\e\nb\"\"\"\ni = [\n  1, # comment\n  { b = 2, },\n]"),
+    ];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetUtf8WriterSeeds() =>
+    [
+        .. GetDocumentSeeds(),
+        FuzzSeed.FromText("raw-value", [0], "[1, {b = 2}]"),
+        FuzzSeed.FromText("raw-value-duplicate-keys", [0], "{b = 1, b = 2}"),
+        FuzzSeed.FromText("raw-value-two-values", [0], "[1] 2"),
+        FuzzSeed.FromText("raw-value-surrogate-pair", [0], "['é\U0001F600', \"\uFFFD\"]"),
+        FuzzSeed.FromText("raw-value-unpaired-high-surrogate", [0], "'\uD800'"),
+        FuzzSeed.FromText("raw-value-unpaired-low-surrogate", [0], "['a', '\uDC00\uD800']"),
+    ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetDeserializeSeeds() => GetSeeds(index => [(byte)(index * 73), (byte)(index * 29)]);
 
@@ -431,8 +448,8 @@ public static partial class TomlFuzzTargets
     /// <summary>
     /// Byte 0: the options. Then the UTF-8 bytes of a document. A document the reader rejects is rejected, and an accepted
     /// one gives the same values with every overload, its clone, <see cref="TomlTable.Parse(ReadOnlyMemory{byte}, TomlDocumentOptions)"/>
-    /// and the serializer; the elements agree with their nodes, and their source spans are within the text and point to
-    /// their raw text.
+    /// and the serializer; the elements agree with their nodes, their source spans are within the text and point to
+    /// their raw text, and the text of an array of tables reads back to the same values.
     /// </summary>
     [FuzzTarget("toml-document")]
     [FuzzSeedSource(nameof(GetDocumentSeeds))]
@@ -665,6 +682,11 @@ public static partial class TomlFuzzTargets
                 }
 
                 FuzzAssert.Equal(length, index, $"GetArrayLength of {path} is not the number of its elements");
+                if (element.IsArrayOfTables)
+                {
+                    CheckArrayOfTablesText(element, node, path);
+                }
+
                 break;
             }
 
@@ -711,6 +733,19 @@ public static partial class TomlFuzzTargets
     }
 
     // The offsets, lines and columns count UTF-16 code units of the text without its byte order mark, and the end is inclusive
+    // The text of an array of tables is a value: an array of inline tables
+    private static void CheckArrayOfTablesText(TomlElement element, TomlNode node, string path)
+    {
+        var text = "a = " + element.ToString();
+        CheckWrittenToml(text, default, $"ToString of {path}");
+        using var document = ParseWritten(Encoding.UTF8.GetBytes(text), text);
+        var root = document.RootElement;
+        FuzzAssert.Equal(1, root.GetPropertyCount(), $"ToString of {path} is not a single value: {FuzzAssert.Format(text)}");
+        var value = root.GetProperty("a");
+        FuzzAssert.Equal(text[4..], value.GetRawText(), $"ToString of {path} contains more than a value");
+        FuzzAssert.Equal(Canonicalize(node, tableArraysAsArrays: true), Canonicalize(TomlNode.Create(value), tableArraysAsArrays: true), $"ToString of {path} reads back to different values: {FuzzAssert.Format(text)}");
+    }
+
     private static void CheckSpan(TomlElement element, DocumentText text, string path)
     {
         var span = element.GetSourceSpan();
@@ -747,10 +782,10 @@ public static partial class TomlFuzzTargets
     /// Byte 0: the options of the writer. Then the UTF-8 bytes of a document. A document written with
     /// <see cref="TomlDocument.WriteTo"/> reads back to the same values, is TOML 1.0, and writes the same text again. The input
     /// written as a string with every <see cref="TomlStringStyle"/>, as a key, a dotted key and a header, and its first bytes
-    /// written as numbers, read back to the same values.
+    /// written as numbers, read back to the same values. The input written as a raw value is either rejected or copied unchanged.
     /// </summary>
     [FuzzTarget("toml-utf8-writer")]
-    [FuzzSeedSource(nameof(GetDocumentSeeds))]
+    [FuzzSeedSource(nameof(GetUtf8WriterSeeds))]
     [FuzzDictionary(nameof(Tokens))]
     internal static void Utf8Writer(byte flags, ReadOnlySpan<byte> data)
     {
@@ -762,6 +797,7 @@ public static partial class TomlFuzzTargets
 
         WriteDocument(data.ToArray(), options);
         WriteStrings(data, options);
+        WriteRawValues(data, options);
         WriteNumbers(data, options);
     }
 
@@ -947,6 +983,45 @@ public static partial class TomlFuzzTargets
             using var document = ParseWritten(written, text);
             var root = document.RootElement;
             FuzzAssert.True(root.GetPropertyCount() == 1 && root.TryGetProperty(value, out var array) && array.IsArrayOfTables && array.GetArrayLength() == 2 && array[0].GetPropertyCount() == 1 && array[1].GetPropertyCount() == 0, $"An array-of-tables header reads back to a different array: {FuzzAssert.Format(text)}");
+        }
+    }
+
+    private static void WriteRawValues(ReadOnlySpan<byte> data, Utf8TomlWriterOptions options)
+    {
+        var value = FuzzText.Decode(data);
+        if (HasUnpairedSurrogate(value))
+        {
+            AssertWriteThrows<TomlException>(writer => { writer.WritePropertyName("k"); writer.WriteRawValue(value); }, options, "WriteRawValue accepts an unpaired surrogate");
+            AssertWriteThrows<TomlException>(writer => { writer.WritePropertyName("k"); writer.WriteRawValue(value, skipInputValidation: true); }, options, "WriteRawValue accepts an unpaired surrogate when it does not validate the value");
+            return;
+        }
+
+        var expected = "k = " + value + (options.NewLine is TomlNewLineKind.CrLf ? "\r\n" : "\n");
+        var notValidated = WriteToBytes(writer => { writer.WritePropertyName("k"); writer.WriteRawValue(value, skipInputValidation: true); }, options);
+        FuzzAssert.Equal(expected, Encoding.UTF8.GetString(notValidated), "WriteRawValue changes a value that it does not validate");
+
+        byte[] written;
+        try
+        {
+            written = WriteToBytes(writer => { writer.WritePropertyName("k"); writer.WriteRawValue(value); }, options);
+        }
+        catch (TomlException)
+        {
+            AssertWriteThrows<TomlException>(writer => { writer.WritePropertyName("k"); writer.WriteRawValue(value); }, options, "WriteRawValue accepts a value that it rejected");
+            return;
+        }
+
+        var text = Encoding.UTF8.GetString(written);
+        FuzzAssert.Equal(expected, text, "WriteRawValue changes the value");
+        try
+        {
+            using var document = TomlDocument.Parse(written);
+            FuzzAssert.Equal(1, document.RootElement.GetPropertyCount(), $"A raw value reads back to more than a value: {FuzzAssert.Format(text)}");
+            FuzzAssert.Equal(value, document.RootElement.GetProperty("k").GetRawText(), $"A raw value reads back to a different text: {FuzzAssert.Format(text)}");
+        }
+        catch (TomlException ex) when (ex.Message.Contains("is already defined", StringComparison.Ordinal))
+        {
+            // The writer does not check the duplicate keys
         }
     }
 

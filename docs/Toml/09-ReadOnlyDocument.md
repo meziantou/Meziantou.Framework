@@ -75,6 +75,19 @@ An invalid document throws a [TomlException](cref:Meziantou.Framework.Toml.TomlE
 
 [GetSourceSpan](cref:Meziantou.Framework.Toml.TomlElement.GetSourceSpan) returns where an element is in the document, and [GetRawText](cref:Meziantou.Framework.Toml.TomlElement.GetRawText) its text as written. The offsets and columns of the span count UTF-16 code units, and its end is the last code unit of the element: the low surrogate when the element ends with a character outside the BMP, such as an emoji in the comment of a table header. So the span covers the raw text.
 
+## Text of an element
+
+[ToString](cref:Meziantou.Framework.Toml.TomlElement.ToString) returns the text of an element, and [GetRawText](cref:Meziantou.Framework.Toml.TomlElement.GetRawText) its text as written in the document:
+
+| Element | `ToString` | `GetRawText` |
+| --- | --- | --- |
+| String | The value of the string, without quotes | The string as written, with its quotes |
+| Other value, array or inline table | The text as written | The text as written |
+| Table | The keys of the table, then its sub-tables, without the header of the table | The line of the header. It is empty for the root table and for a table created by dotted keys. |
+| Array of tables | An array of inline tables, such as `[{name = "Hammer"}, {name = "Nail"}]` | The line of the first header, such as `[[products]]` |
+
+The text of a table or an array of tables is written as [WriteTo](#write-the-document) does, so it has no comments and only uses the TOML 1.0 syntax.
+
 ## Write the document
 
 [WriteTo](cref:Meziantou.Framework.Toml.TomlDocument.WriteTo) writes the document with a [Utf8TomlWriter](10-Utf8Writer.md). The values are copied as written, and the syntax that TOML 1.1 added is written as TOML 1.0, so TOML 1.0 readers can read the output: the keys of a table defined by dotted keys get a header, and the strings with a `\e` or `\x` escape are encoded again. The comments are not written.

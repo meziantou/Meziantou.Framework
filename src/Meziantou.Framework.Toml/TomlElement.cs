@@ -372,6 +372,10 @@ public readonly partial struct TomlElement : IEquatable<TomlElement>
     }
 
     /// <summary>Gets the text of a string, or the TOML text of other elements.</summary>
+    /// <remarks>
+    /// The text of a table that is not inline is its keys and sub-tables, without its header, and the text of an array of tables is
+    /// an array of inline tables: see <see cref="WriteTo"/>. The other elements give their text as written: see <see cref="GetRawText"/>.
+    /// </remarks>
     public override string ToString()
     {
         return ValueKind switch
@@ -379,6 +383,7 @@ public readonly partial struct TomlElement : IEquatable<TomlElement>
             TomlValueKind.Undefined => string.Empty,
             TomlValueKind.String => GetString(),
             TomlValueKind.Table when !IsInlineTable => GetTableText(),
+            TomlValueKind.Array when IsArrayOfTables => GetArrayOfTablesText(),
             _ => GetRawText(),
         };
     }
@@ -392,6 +397,21 @@ public readonly partial struct TomlElement : IEquatable<TomlElement>
         }
 
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private string GetArrayOfTablesText()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+
+        // A value without a key is not a valid document
+        var options = new Utf8TomlWriterOptions { SkipValidation = true };
+        using (var writer = new Utf8TomlWriter(buffer, options))
+        {
+            WriteTo(writer);
+        }
+
+        // The writer ends the line when it is disposed
+        return Encoding.UTF8.GetString(buffer.WrittenSpan[..^options.NewLineBytes.Length]);
     }
 
     /// <inheritdoc />

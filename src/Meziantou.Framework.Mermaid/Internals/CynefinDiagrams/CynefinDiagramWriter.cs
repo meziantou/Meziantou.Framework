@@ -23,13 +23,7 @@ internal static class CynefinDiagramWriter
             configuration.Add("height: " + MermaidStyle.Number(diagram.Height));
         }
 
-        if (diagram.Padding != 40)
-        {
-            if (diagram.Padding > 1000)
-                throw new ArgumentException("The padding of a Cynefin diagram cannot be greater than 1000 in Mermaid.", nameof(diagram));
-
-            configuration.Add("padding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 40, name: "padding");
 
         if (!diagram.ShowDomainDescriptions)
         {

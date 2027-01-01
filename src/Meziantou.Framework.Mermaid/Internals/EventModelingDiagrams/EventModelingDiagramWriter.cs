@@ -15,10 +15,7 @@ internal static class EventModelingDiagramWriter
             throw new ArgumentException("The event modeling diagrams of Mermaid have no accessible title nor description.", nameof(diagram));
 
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         MermaidWriterHelpers.WriteFrontMatter(builder, diagram, "eventmodeling", configuration);
         builder.Append("eventmodeling\n");

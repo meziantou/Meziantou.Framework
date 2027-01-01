@@ -325,4 +325,52 @@ public sealed class GanttDiagramParserTests
     {
         Assert.Equal(expected, MermaidDocument.Parse($"gantt\naccDescription {text}\nA: 2024-01-01, 1d").Content.CreateScene().Description);
     }
+
+    [Fact]
+    public void WriteDatesRatherThanReferences()
+    {
+        // The dates take precedence over the references: a task has one start and one end in Mermaid
+        var diagram = new GanttDiagram();
+        var first = diagram.AddTask("First");
+        first.Id = "first";
+        first.Start = new DateTime(2024, 1, 1);
+        first.Duration = new GanttDuration(2, GanttTimeUnit.Day);
+        var second = diagram.AddTask("Second");
+        second.Start = new DateTime(2024, 2, 1);
+        second.After.Add("first");
+        second.Duration = new GanttDuration(3, GanttTimeUnit.Day);
+        var third = diagram.AddTask("Third");
+        third.Start = new DateTime(2024, 1, 10);
+        third.End = new DateTime(2024, 1, 20);
+        third.Until.Add("first");
+
+        // A reference without effect is not checked
+        third.After.Add("not an identifier");
+
+        var text = MermaidWriter.Write(diagram);
+        Assert.Contains("Second : 2024-02-01, 3d\n", text, StringComparison.Ordinal);
+        Assert.Contains("Third : 2024-01-10, 2024-01-20\n", text, StringComparison.Ordinal);
+        Assert.Equal(diagram.ToSvg(), Parse(text).ToSvg());
+    }
+
+    [Theory]
+    [InlineData(1e-30, "0.000000000000000000000000000001d")]
+    [InlineData(1.2345678901234566e-7, "0.00000012345678901234566d")]
+    [InlineData(1.2345678901234567e20, "123456789012345670000d")]
+    [InlineData(double.Epsilon, null)]
+    [InlineData(double.MaxValue, null)]
+    public void WriteDurationsWithoutExponent(double value, string? expected)
+    {
+        var diagram = new GanttDiagram();
+        var task = diagram.AddTask("Task");
+        task.Start = new DateTime(2024, 1, 1);
+        task.Duration = new GanttDuration(value, GanttTimeUnit.Day);
+        var text = MermaidWriter.Write(diagram);
+        if (expected is not null)
+        {
+            Assert.Contains(" 2024-01-01, " + expected + "\n", text, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(task.Duration, Assert.Single(Parse(text).Tasks).Duration);
+    }
 }

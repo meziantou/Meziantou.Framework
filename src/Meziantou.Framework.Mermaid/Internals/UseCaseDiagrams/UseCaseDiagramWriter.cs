@@ -11,20 +11,9 @@ internal static class UseCaseDiagramWriter
     public static void Write(StringBuilder builder, UseCaseDiagram diagram)
     {
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
-
-        if (diagram.NodeSpacing != 50)
-        {
-            configuration.Add("nodeSpacing: " + MermaidStyle.Number(diagram.NodeSpacing));
-        }
-
-        if (diagram.RankSpacing != 50)
-        {
-            configuration.Add("rankSpacing: " + MermaidStyle.Number(diagram.RankSpacing));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
+        MermaidWriterHelpers.AddNumber(configuration, "nodeSpacing", diagram.NodeSpacing, 50, 0, MermaidCommon.MaxSpacing);
+        MermaidWriterHelpers.AddNumber(configuration, "rankSpacing", diagram.RankSpacing, 50, 0, MermaidCommon.MaxSpacing);
 
         MermaidWriterHelpers.WriteFrontMatter(builder, diagram, "usecase", configuration);
         builder.Append("usecase-beta\n");

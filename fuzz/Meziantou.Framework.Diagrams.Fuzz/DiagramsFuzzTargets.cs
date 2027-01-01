@@ -369,6 +369,280 @@ public static partial class DiagramsFuzzTargets
     }
 
     /// <summary>
+    /// The input selects the tasks of a Gantt chart, with dates, references and durations of any size, also together: the text
+    /// written reads to the same schedule and the same durations. The references name earlier tasks, so that no task is in a cycle.
+    /// </summary>
+    [FuzzTarget("mermaid-write-gantt", MaxLength = 256)]
+    [FuzzSeedSource(nameof(GetWriteGanttSeeds))]
+    internal static void WriteGanttTarget(ReadOnlySpan<byte> data)
+    {
+        var diagram = new GanttDiagram();
+        var count = 1 + (FuzzReader.ReadByte(ref data) % 8);
+        for (var i = 0; i < count; i++)
+        {
+            var flags = FuzzReader.ReadByte(ref data);
+            var task = diagram.AddTask("task");
+            task.Id = GetId(i);
+
+            // The first task needs a start
+            if (i is 0 || (flags & 1) != 0)
+            {
+                task.Start = ReadDate(ref data);
+            }
+
+            if ((flags & 2) != 0)
+            {
+                task.After.Add(ReadReference(ref data, i));
+                task.After.Add(ReadReference(ref data, i));
+            }
+
+            if ((flags & 4) != 0)
+            {
+                task.End = ReadDate(ref data);
+            }
+
+            if ((flags & 8) != 0)
+            {
+                task.Until.Add(ReadReference(ref data, i));
+                task.Until.Add(ReadReference(ref data, i));
+            }
+
+            if ((flags & 16) != 0)
+            {
+                var value = Math.Abs(ReadDouble(ref data));
+                task.Duration = new GanttDuration(double.IsFinite(value) ? value : 1, (GanttTimeUnit)((flags >> 5) % 8));
+            }
+        }
+
+        var written = MermaidWriter.Write(diagram);
+        if (!MermaidDocument.TryParse(written, options: null, out var document, out var error))
+        {
+            FuzzAssert.Fail($"The text does not read back: {error}\n{written}");
+            return;
+        }
+
+        var result = (GanttDiagram)document.Content;
+        var expectedSchedule = GanttSchedule.Compute(diagram);
+        var actualSchedule = GanttSchedule.Compute(result);
+        FuzzAssert.Equal(expectedSchedule.Count, actualSchedule.Count, $"The number of tasks\n{written}");
+        for (var i = 0; i < expectedSchedule.Count; i++)
+        {
+            FuzzAssert.Equal((expectedSchedule[i].Start, expectedSchedule[i].End), (actualSchedule[i].Start, actualSchedule[i].End), $"The times of the task {i}\n{written}");
+            if (diagram.Tasks[i] is { End: null, Until.Count: 0, Duration: { } duration })
+            {
+                FuzzAssert.Equal(duration, result.Tasks[i].Duration, $"The duration of the task {i}\n{written}");
+            }
+        }
+
+        static string GetId(int index) => "t" + index.ToString(CultureInfo.InvariantCulture);
+
+        static DateTime ReadDate(ref ReadOnlySpan<byte> data) => new DateTime(2024, 1, 1).AddHours(FuzzReader.ReadByte(ref data));
+
+        // An earlier task, or the identifier of no task
+        static string ReadReference(ref ReadOnlySpan<byte> data, int index)
+        {
+            var reference = FuzzReader.ReadByte(ref data) % (index + 1);
+            return reference == index ? "unknown" : GetId(reference);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWriteGanttSeeds()
+    {
+        // The number of tasks minus one, then for each task: its flags (unit, duration, until, end, after, start), its dates, its references and its duration
+        yield return ("start-and-after", [1, 0x90, 0, .. BitConverter.GetBytes(2.0), 0x93, 200, 0, 0, .. BitConverter.GetBytes(3.0)]);
+        yield return ("end-and-until", [1, 0x90, 50, .. BitConverter.GetBytes(2.0), 0x0D, 100, 200, 0, 0]);
+        yield return ("after-and-until", [2, 0x90, 50, .. BitConverter.GetBytes(2.0), 0x90, .. BitConverter.GetBytes(1.5), 0x0A, 0, 1, 1, 2]);
+        yield return ("small-duration", [0, 0x90, 0, .. BitConverter.GetBytes(1e-30)]);
+        yield return ("smallest-duration", [0, 0x90, 0, .. BitConverter.GetBytes(double.Epsilon)]);
+        yield return ("precise-duration", [0, 0x10, 0, .. BitConverter.GetBytes(1.2345678901234567e-7)]);
+        yield return ("large-duration", [0, 0x90, 0, .. BitConverter.GetBytes(1.2345678901234567e20)]);
+    }
+
+    /// <summary>
+    /// The input selects the links of a sankey chart: the writer throws an <see cref="ArgumentException"/> when they form a
+    /// cycle, and only then. The text reads to the same links otherwise.
+    /// </summary>
+    [FuzzTarget("mermaid-write-sankey", MaxLength = 256)]
+    [FuzzSeedSource(nameof(GetWriteSankeySeeds))]
+    internal static void WriteSankeyTarget(ReadOnlySpan<byte> data)
+    {
+        string[] names = ["A", "B", "a, b", "\"", string.Empty, "%", "é\nx", "a"];
+        var chart = new SankeyChart();
+        var isReachable = names.Select(_ => new bool[names.Length]).ToArray();
+        while (!data.IsEmpty && chart.Links.Count < 32)
+        {
+            var nodes = FuzzReader.ReadByte(ref data);
+            var source = nodes % names.Length;
+            var target = (nodes >> 4) % names.Length;
+            var value = (nodes & 0x80) != 0 ? Math.Abs(ReadDouble(ref data)) : FuzzReader.ReadByte(ref data);
+            chart.AddLink(names[source], names[target], value <= 1e300 ? value : 1);
+            isReachable[source][target] = true;
+        }
+
+        for (var middle = 0; middle < names.Length; middle++)
+        {
+            for (var source = 0; source < names.Length; source++)
+            {
+                for (var target = 0; target < names.Length; target++)
+                {
+                    isReachable[source][target] |= isReachable[source][middle] && isReachable[middle][target];
+                }
+            }
+        }
+
+        var hasCycle = Enumerable.Range(0, names.Length).Any(node => isReachable[node][node]);
+        string written;
+        try
+        {
+            written = MermaidWriter.Write(chart);
+        }
+        catch (ArgumentException exception)
+        {
+            FuzzAssert.True(hasCycle, $"The writer rejects links without cycle: {exception.Message} {Describe(chart)}");
+            return;
+        }
+
+        FuzzAssert.False(hasCycle, $"The writer accepts a cycle: {Describe(chart)}");
+        if (!MermaidDocument.TryParse(written, options: null, out var document, out var error))
+        {
+            FuzzAssert.Fail($"The text does not read back: {error}\n{written}");
+            return;
+        }
+
+        FuzzAssert.Equal(Describe(chart), Describe((SankeyChart)document.Content), $"The links are not the same after the round trip\n{written}");
+
+        static string Describe(SankeyChart chart) => string.Join("; ", chart.Links.Select(link => string.Create(CultureInfo.InvariantCulture, $"'{link.Source}' to '{link.Target}': {link.Value:R}")));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWriteSankeySeeds()
+    {
+        // For each link: its target and its source, and its value (8 bytes when the first bit is set)
+        yield return ("no-cycle", [0x10, 1, 0x21, 2, 0x20, 3]);
+        yield return ("cycle", [0x10, 1, 0x01, 1]);
+        yield return ("link-to-itself", [0x00, 1]);
+        yield return ("long-cycle", [0x10, 1, 0x21, 1, 0x32, 1, 0x43, 1, 0x04, 1]);
+        yield return ("same-link-twice", [0x10, 1, 0x10, 2]);
+        yield return ("small-and-large-values", [0xC0, .. BitConverter.GetBytes(double.Epsilon), 0xD1, .. BitConverter.GetBytes(1.2345678901234567e300)]);
+    }
+
+    /// <summary>
+    /// The input is a number, on a setting or a value of a model: the writer throws an <see cref="ArgumentException"/> when
+    /// the number is out of the range that the parser reads, and only then. The text reads to the same number otherwise.
+    /// </summary>
+    [FuzzTarget("mermaid-write-numbers", MaxLength = 9)]
+    [FuzzSeedSource(nameof(GetWriteNumbersSeeds))]
+    internal static void WriteNumbersTarget(ReadOnlySpan<byte> data)
+    {
+        var model = FuzzReader.Pick(NumberModels, FuzzReader.ReadByte(ref data));
+        var value = ReadDouble(ref data);
+        ISceneSource content;
+        try
+        {
+            content = model.Create(value);
+        }
+        catch (ArgumentException)
+        {
+            // The model rejects the number
+            return;
+        }
+
+        var isInRange = value >= model.Minimum && value <= model.Maximum;
+        string written;
+        try
+        {
+            written = MermaidWriter.Write(content);
+        }
+        catch (ArgumentException exception)
+        {
+            FuzzAssert.False(isInRange, $"{model.Name}: the writer rejects {value:R}: {exception.Message}");
+            return;
+        }
+
+        FuzzAssert.True(isInRange, $"{model.Name}: the writer accepts {value:R}\n{written}");
+        if (!MermaidDocument.TryParse(written, options: null, out var document, out var error))
+        {
+            FuzzAssert.Fail($"{model.Name}: the text of {value:R} does not read back: {error}\n{written}");
+            return;
+        }
+
+        FuzzAssert.Equal(value, model.Read(document.Content), $"{model.Name}: the number is not the same after the round trip\n{written}");
+        if (model.Name is "quadrant point")
+        {
+            FuzzAssert.False(written.Contains('E', StringComparison.Ordinal), $"The coordinate has an exponent\n{written}");
+        }
+    }
+
+    private static readonly (string Name, double Minimum, double Maximum, Func<double, ISceneSource> Create, Func<ISceneSource, double> Read)[] NumberModels =
+    [
+        ("quadrant point", 0, 1, value =>
+        {
+            var chart = new QuadrantChart();
+            chart.AddPoint("a", value, value);
+            return chart;
+        }, content => ((QuadrantChart)content).Points[0].X),
+        ("flowchart padding", 0, 1000, value => new FlowchartDiagram { Padding = value }, ReadPadding),
+        ("class padding", 0, 1000, value => new ClassDiagram { Padding = value }, ReadPadding),
+        ("state padding", 0, 1000, value => new StateDiagram { Padding = value }, ReadPadding),
+        ("entity padding", 0, 1000, value => new ErDiagram { Padding = value }, ReadPadding),
+        ("requirement padding", 0, 1000, value => new RequirementDiagram { Padding = value }, ReadPadding),
+        ("use case padding", 0, 1000, value => new UseCaseDiagram { Padding = value }, ReadPadding),
+        ("C4 padding", 0, 1000, value => new C4Diagram { Padding = value }, ReadPadding),
+        ("block padding", 0, 1000, value => new BlockDiagram { Padding = value }, ReadPadding),
+        ("architecture padding", 0, 1000, value => new ArchitectureDiagram { Padding = value }, ReadPadding),
+        ("sequence padding", 0, 1000, value => new SequenceDiagram { Padding = value }, ReadPadding),
+        ("git graph padding", 0, 1000, value => new GitGraphDiagram { Padding = value }, ReadPadding),
+        ("kanban padding", 0, 1000, value => new KanbanDiagram { Padding = value }, ReadPadding),
+        ("packet padding", 0, 1000, value => new PacketDiagram { Padding = value }, ReadPadding),
+        ("gantt padding", 0, 1000, value => new GanttDiagram { Padding = value }, ReadPadding),
+        ("timeline padding", 0, 1000, value => new TimelineDiagram { Padding = value }, ReadPadding),
+        ("journey padding", 0, 1000, value => new UserJourneyDiagram { Padding = value }, ReadPadding),
+        ("mind map padding", 0, 1000, value => new MindmapDiagram { Root = new MindmapNode("a"), Padding = value }, ReadPadding),
+        ("wardley padding", 0, 1000, value => new WardleyDiagram { Padding = value }, ReadPadding),
+        ("cynefin padding", 0, 1000, value => new CynefinDiagram { Padding = value }, ReadPadding),
+        ("venn padding", 0, 1000, value => new VennDiagram { Padding = value }, ReadPadding),
+        ("venn width", 1, 100_000, value => new VennDiagram { Width = value }, content => ((VennDiagram)content).Width),
+        ("venn height", 1, 100_000, value => new VennDiagram { Height = value }, content => ((VennDiagram)content).Height),
+        ("flowchart node spacing", 0, 10_000, value => new FlowchartDiagram { NodeSpacing = value }, content => ((FlowchartDiagram)content).NodeSpacing),
+        ("flowchart rank spacing", 0, 10_000, value => new FlowchartDiagram { RankSpacing = value }, content => ((FlowchartDiagram)content).RankSpacing),
+        ("flowchart wrapping width", 0, 100_000, value => new FlowchartDiagram { WrappingWidth = value }, content => ((FlowchartDiagram)content).WrappingWidth ?? double.NaN),
+        ("entity node spacing", 0, 10_000, value => new ErDiagram { NodeSpacing = value }, content => ((ErDiagram)content).NodeSpacing),
+        ("entity rank spacing", 0, 10_000, value => new ErDiagram { RankSpacing = value }, content => ((ErDiagram)content).RankSpacing),
+        ("use case node spacing", 0, 10_000, value => new UseCaseDiagram { NodeSpacing = value }, content => ((UseCaseDiagram)content).NodeSpacing),
+        ("use case rank spacing", 0, 10_000, value => new UseCaseDiagram { RankSpacing = value }, content => ((UseCaseDiagram)content).RankSpacing),
+    ];
+
+    private static double ReadPadding(ISceneSource content) => ((Diagram)content).Padding;
+
+    /// <summary>Reads the 8 bytes of a number. The missing ones are 0.</summary>
+    private static double ReadDouble(ref ReadOnlySpan<byte> data)
+    {
+        Span<byte> buffer = stackalloc byte[sizeof(double)];
+        buffer.Clear();
+        var length = Math.Min(data.Length, buffer.Length);
+        data[..length].CopyTo(buffer);
+        data = data[length..];
+        return BitConverter.ToDouble(buffer);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWriteNumbersSeeds()
+    {
+        double[] coordinates = [0, 1, 0.5, 1e-30, double.Epsilon, 1.2345678901234567e-7, 1.0 / (1 << 25), 0.99999999999999989];
+        foreach (var value in coordinates)
+        {
+            yield return ("quadrant-point-" + value.ToString("R", CultureInfo.InvariantCulture), [0, .. BitConverter.GetBytes(value)]);
+        }
+
+        for (var i = 1; i < NumberModels.Length; i++)
+        {
+            var (name, minimum, maximum, _, _) = NumberModels[i];
+            foreach (var value in new[] { minimum - 1, minimum, maximum, maximum + 1 })
+            {
+                yield return (name.Replace(' ', '-') + "-" + value.ToString("R", CultureInfo.InvariantCulture), [(byte)i, .. BitConverter.GetBytes(value)]);
+            }
+        }
+    }
+
+    /// <summary>
     /// Drawing a diagram gives finite coordinates, and a well-formed SVG that is the same each time. All the shapes and the
     /// texts are inside of the view box, the nodes do not hide the arrowheads, and the links do not run a script.
     /// </summary>

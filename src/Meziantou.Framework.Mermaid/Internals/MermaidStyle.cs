@@ -323,7 +323,13 @@ internal static class MermaidStyle
         return Number(value);
     }
 
-    public static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+    /// <summary>Writes the shortest text that reads back as the same number.</summary>
+    public static string Number(double value)
+    {
+        // .NET 10 writes two powers of two (2^-25 and 2^-958) with one digit too few
+        var text = value.ToString("R", CultureInfo.InvariantCulture);
+        return double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture).Equals(value) ? text : value.ToString("G17", CultureInfo.InvariantCulture);
+    }
 
     public static bool IsEmpty(DiagramStyle? style) => style is null || Format(style).Length is 0;
 

@@ -13,10 +13,7 @@ internal static class TreeViewDiagramWriter
     public static void Write(StringBuilder builder, TreeViewDiagram diagram)
     {
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         AddNumber("rowIndent", diagram.RowIndent, 10);
         AddNumber("paddingX", diagram.PaddingX, 5);

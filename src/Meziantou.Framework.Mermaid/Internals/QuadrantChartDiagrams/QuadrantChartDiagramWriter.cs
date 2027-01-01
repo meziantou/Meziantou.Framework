@@ -185,20 +185,7 @@ internal static class QuadrantChartDiagramWriter
         if (value <= 0)
             return "0";
 
-        if (value >= 1)
-            return "1";
-
-        var text = value.ToString("R", CultureInfo.InvariantCulture);
-        if (text.Contains('E', StringComparison.Ordinal))
-        {
-            text = decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
-            if (text.Contains('.', StringComparison.Ordinal))
-            {
-                text = text.TrimEnd('0').TrimEnd('.');
-            }
-        }
-
-        return text is "0" or "" ? "0" : text;
+        return value >= 1 ? "1" : MermaidWriterHelpers.FormatDecimal(value);
     }
 
     /// <summary>Writes a text: as is when it reads back as the same text, between quotes or as a markdown string otherwise.</summary>

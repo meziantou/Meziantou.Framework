@@ -9,10 +9,7 @@ internal static class TimelineDiagramWriter
     public static void Write(StringBuilder builder, TimelineDiagram diagram)
     {
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         if (diagram.DisableMulticolor)
         {

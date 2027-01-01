@@ -46,12 +46,12 @@ internal sealed class ErDiagramParser
 
         _scanner.ExpectStatementEnd();
         MermaidCommon.ApplyCommonConfiguration(_diagram, _context, "er");
-        if (_context.Configuration.GetNumber("er", "nodeSpacing") is >= 0 and <= 10_000 and var nodeSpacing)
+        if (_context.Configuration.GetNumber("er", "nodeSpacing") is >= 0 and <= MermaidCommon.MaxSpacing and var nodeSpacing)
         {
             _diagram.NodeSpacing = nodeSpacing;
         }
 
-        if (_context.Configuration.GetNumber("er", "rankSpacing") is >= 0 and <= 10_000 and var rankSpacing)
+        if (_context.Configuration.GetNumber("er", "rankSpacing") is >= 0 and <= MermaidCommon.MaxSpacing and var rankSpacing)
         {
             _diagram.RankSpacing = rankSpacing;
         }

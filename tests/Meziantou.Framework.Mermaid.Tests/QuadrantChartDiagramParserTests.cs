@@ -205,10 +205,25 @@ public sealed class QuadrantChartDiagramParserTests
     [InlineData(1.0, "1")]
     [InlineData(0.5, "0.5")]
     [InlineData(1e-7, "0.0000001")]
-    [InlineData(1e-30, "0")]
+    [InlineData(1e-30, "0.000000000000000000000000000001")]
+    [InlineData(1.2345678901234566e-7, "0.00000012345678901234566")]
     public void FormatCoordinate(double value, string expected)
     {
         Assert.Equal(expected, QuadrantChartDiagramWriter.FormatCoordinate(value));
+    }
+
+    [Theory]
+    [InlineData(1e-30)]
+    [InlineData(double.Epsilon)]
+    [InlineData(1.2345678901234567e-7)]
+    [InlineData(1.0 / (1 << 25))]
+    [InlineData(0.99999999999999989)]
+    public void SmallCoordinatesReadBack(double value)
+    {
+        var diagram = new QuadrantChart();
+        diagram.AddPoint("A", value, 1);
+        var point = Assert.Single(Parse(MermaidWriter.Write(diagram)).Points);
+        Assert.Equal((value, 1.0), (point.X, point.Y));
     }
 
     [Theory]

@@ -50,6 +50,44 @@ internal static class MermaidWriterHelpers
         builder.Append("---\n");
     }
 
+    /// <summary>Adds the padding of a diagram to its configuration, when it is not the default one.</summary>
+    /// <exception cref="ArgumentException">The padding is greater than <see cref="MermaidCommon.MaxPadding"/>: the parser would ignore it.</exception>
+    public static void AddPadding(List<string> configuration, Diagram diagram, double defaultValue, string name = "diagramPadding") => AddNumber(configuration, name, diagram.Padding, defaultValue, 0, MermaidCommon.MaxPadding);
+
+    /// <summary>Adds a number to the configuration of a diagram, when it is not the default one.</summary>
+    /// <exception cref="ArgumentException">The number is out of the range that the parser reads.</exception>
+    public static void AddNumber(List<string> configuration, string name, double value, double defaultValue, double minimum, double maximum)
+    {
+        if (value == defaultValue)
+            return;
+
+        if (!(value >= minimum && value <= maximum))
+            throw new ArgumentException($"The setting '{name}' cannot be written as Mermaid: {MermaidStyle.Number(value)} is not between {MermaidStyle.Number(minimum)} and {MermaidStyle.Number(maximum)}.", nameof(value));
+
+        configuration.Add(name + ": " + MermaidStyle.Number(value));
+    }
+
+    /// <summary>Writes a number, positive or zero, with digits and a point only. Reading it gives the same number, as the exponent of its shortest text is expanded.</summary>
+    public static string FormatDecimal(double value)
+    {
+        if (value is 0)
+            return "0";
+
+        var text = MermaidStyle.Number(value);
+        var exponentIndex = text.IndexOf('E', StringComparison.Ordinal);
+        if (exponentIndex < 0)
+            return text;
+
+        // 1.5E-07 is 0.00000015, 1.5E+20 is 150000000000000000000
+        var digits = text[..exponentIndex].Replace(".", string.Empty, StringComparison.Ordinal);
+        var integerLength = 1 + int.Parse(text.AsSpan(exponentIndex + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        if (integerLength <= 0)
+            return "0." + new string('0', -integerLength) + digits;
+
+        // The exponent of a large number is at least 15, but its shortest text can have 17 digits
+        return integerLength >= digits.Length ? digits.PadRight(integerLength, '0') : digits[..integerLength] + "." + digits[integerLength..];
+    }
+
     public static void WriteAccessibility(StringBuilder builder, ISceneSource diagram, int indent)
     {
         var content = new MermaidContent(diagram);

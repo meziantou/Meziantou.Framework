@@ -8,10 +8,7 @@ internal static class ArchitectureDiagramWriter
     public static void Write(StringBuilder builder, ArchitectureDiagram diagram)
     {
         var configuration = new List<string>();
-        if (diagram.Padding != 8)
-        {
-            configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
-        }
+        MermaidWriterHelpers.AddPadding(configuration, diagram, defaultValue: 8);
 
         if (diagram.IconSize != 80)
         {

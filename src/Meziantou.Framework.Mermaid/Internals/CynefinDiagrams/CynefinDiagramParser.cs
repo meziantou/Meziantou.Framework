@@ -202,7 +202,7 @@ internal sealed class CynefinDiagramParser
         var configuration = _context.Configuration;
         ReadNumber("width", 1, 10_000, value => _diagram.Width = value);
         ReadNumber("height", 1, 10_000, value => _diagram.Height = value);
-        ReadNumber("padding", 0, 1_000, value => _diagram.Padding = value);
+        ReadNumber("padding", 0, MermaidCommon.MaxPadding, value => _diagram.Padding = value);
         ReadNumber("boundaryAmplitude", 0, 50, value => _diagram.BoundaryAmplitude = value);
         if (configuration.GetBoolean("cynefin", "showDomainDescriptions") is { } showDescriptions)
         {

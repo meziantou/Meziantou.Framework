@@ -300,7 +300,7 @@ internal abstract class RecurrenceRuleHumanizer
     /// <summary>A frequency-independent view of the parts of a recurrence rule.</summary>
     protected sealed class RuleParts
     {
-        private RuleParts(Frequency frequency, RecurrenceRule rrule, IEnumerable<ByDay>? byDays, IList<int>? byYearDays, IList<int>? byWeekNumbers)
+        private RuleParts(Frequency frequency, RecurrenceRule rrule, IEnumerable<ByDay>? byDays, IEnumerable<int>? byYearDays, IEnumerable<int>? byWeekNumbers)
         {
             Frequency = frequency;
             Interval = rrule.Interval;
@@ -370,7 +370,7 @@ internal abstract class RecurrenceRuleHumanizer
             };
         }
 
-        private static IEnumerable<ByDay>? ToByDays(IList<DayOfWeek>? daysOfWeek)
+        private static IEnumerable<ByDay>? ToByDays(IEnumerable<DayOfWeek>? daysOfWeek)
         {
             return daysOfWeek?.Select(day => new ByDay(day));
         }

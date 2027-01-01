@@ -19,7 +19,7 @@ namespace Meziantou.Framework.Scheduling;
 public sealed class MonthlyRecurrenceRule : RecurrenceRule
 {
     /// <summary>Limits occurrences to specific days of the week with optional ordinal positions.</summary>
-    public IList<ByDay> ByWeekDays { get; set; } = [];
+    public IReadOnlyList<ByDay> ByWeekDays { get; set; } = [];
 
     protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
     {

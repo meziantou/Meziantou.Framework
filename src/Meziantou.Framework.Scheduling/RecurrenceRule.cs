@@ -756,6 +756,11 @@ public abstract class RecurrenceRule : IRecurrenceRule
         return list is null || list.Count is 0;
     }
 
+    private protected static bool IsEmpty<T>([NotNullWhen(false)] IReadOnlyList<T>? list)
+    {
+        return list is null || list.Count is 0;
+    }
+
     /// <summary>Appends a comma-separated list of integers as the RFC 5545 grammar writes them, whatever the current culture.</summary>
     private protected static void AppendValues(StringBuilder sb, IEnumerable<int> values)
     {
@@ -799,10 +804,10 @@ public abstract class RecurrenceRule : IRecurrenceRule
     private string? GetValidationError()
     {
         var frequency = Frequency.None;
-        IList<DayOfWeek>? weekDays = null;
-        IList<ByDay>? byDays = null;
-        IList<int>? yearDays = null;
-        IList<int>? weekNumbers = null;
+        IReadOnlyList<DayOfWeek>? weekDays = null;
+        IReadOnlyList<ByDay>? byDays = null;
+        IReadOnlyList<int>? yearDays = null;
+        IReadOnlyList<int>? weekNumbers = null;
         switch (this)
         {
             case SecondlyRecurrenceRule rule:
@@ -876,7 +881,7 @@ public abstract class RecurrenceRule : IRecurrenceRule
 
         return null;
 
-        static string? GetRangeError(IList<int>? values, string partName, int min, int max, bool allowNegative)
+        static string? GetRangeError(IEnumerable<int>? values, string partName, int min, int max, bool allowNegative)
         {
             if (values is null)
                 return null;

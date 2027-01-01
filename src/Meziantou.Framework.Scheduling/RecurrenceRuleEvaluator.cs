@@ -79,12 +79,12 @@ internal sealed class RecurrenceRuleEvaluator
         RecurrenceRule rule,
         DateTime startDate,
         DateTime? endBound,
-        IList<DayOfWeek>? weekDays,
-        IList<ByDay>? byDays,
+        IReadOnlyList<DayOfWeek>? weekDays,
+        IReadOnlyList<ByDay>? byDays,
         IList<int>? months,
         IList<int>? monthDays,
-        IList<int>? yearDays,
-        IList<int>? weekNumbers)
+        IReadOnlyList<int>? yearDays,
+        IReadOnlyList<int>? weekNumbers)
     {
         _frequency = frequency;
         _interval = rule.Interval;
@@ -295,12 +295,12 @@ internal sealed class RecurrenceRuleEvaluator
         RecurrenceRule rule,
         DateTime startDate,
         DateTime? endBound,
-        IList<DayOfWeek>? weekDays = null,
-        IList<ByDay>? byDays = null,
+        IReadOnlyList<DayOfWeek>? weekDays = null,
+        IReadOnlyList<ByDay>? byDays = null,
         IList<int>? months = null,
         IList<int>? monthDays = null,
-        IList<int>? yearDays = null,
-        IList<int>? weekNumbers = null)
+        IReadOnlyList<int>? yearDays = null,
+        IReadOnlyList<int>? weekNumbers = null)
     {
         var evaluator = new RecurrenceRuleEvaluator(frequency, rule, startDate, endBound, weekDays, byDays, months, monthDays, yearDays, weekNumbers);
         return evaluator.Enumerate();
@@ -948,6 +948,8 @@ internal sealed class RecurrenceRuleEvaluator
     }
 
     private static bool IsEmpty<T>([NotNullWhen(false)] IList<T>? list) => list is null || list.Count is 0;
+
+    private static bool IsEmpty<T>([NotNullWhen(false)] IReadOnlyList<T>? list) => list is null || list.Count is 0;
 
     private static ulong CreateMask(IList<int>? values, int max, bool normalizeLeapSecond)
     {

@@ -293,7 +293,7 @@ public static partial class SchedulingFuzzTargets
         FuzzAssert.True(periods % interval is 0, $"{what} is not in a period aligned on the start every {interval.ToString(CultureInfo.InvariantCulture)} periods");
     }
 
-    private static bool IsEmpty<T>(ICollection<T>? values) => values is null || values.Count is 0;
+    private static bool IsEmpty<T>(IEnumerable<T>? values) => values is null || !values.Any();
 
     private static long GetStartOfWeek(DateTime value, DayOfWeek weekStart)
     {
@@ -327,7 +327,7 @@ public static partial class SchedulingFuzzTargets
     }
 
     /// <summary>Checks the week number of a date, in its week-numbering year: week 1 is the first week with at least 4 days of the year, weeks starting on <paramref name="weekStart"/>.</summary>
-    private static bool MatchesWeekNumber(IList<int> weekNumbers, DayOfWeek weekStart, DateTime occurrence)
+    private static bool MatchesWeekNumber(IReadOnlyList<int> weekNumbers, DayOfWeek weekStart, DateTime occurrence)
     {
         var year = occurrence.Year;
         if (year is <= 1 or >= 9999)
@@ -363,7 +363,7 @@ public static partial class SchedulingFuzzTargets
         _ => throw new FuzzAssertionException($"Unexpected rule type {rule.GetType()}"),
     };
 
-    private static (IList<DayOfWeek>? WeekDays, IList<ByDay>? ByDays, IList<int>? YearDays, IList<int>? WeekNumbers) GetDayParts(RecurrenceRule rule) => rule switch
+    private static (IReadOnlyList<DayOfWeek>? WeekDays, IReadOnlyList<ByDay>? ByDays, IReadOnlyList<int>? YearDays, IReadOnlyList<int>? WeekNumbers) GetDayParts(RecurrenceRule rule) => rule switch
     {
         SecondlyRecurrenceRule value => (value.ByWeekDays, null, value.ByYearDays, null),
         MinutelyRecurrenceRule value => (value.ByWeekDays, null, value.ByYearDays, null),

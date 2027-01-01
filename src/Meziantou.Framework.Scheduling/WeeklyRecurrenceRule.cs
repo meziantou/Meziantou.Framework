@@ -20,7 +20,7 @@ namespace Meziantou.Framework.Scheduling;
 public sealed class WeeklyRecurrenceRule : RecurrenceRule
 {
     /// <summary>Limits occurrences to specific days of the week.</summary>
-    public IList<DayOfWeek> ByWeekDays { get; set; } = new List<DayOfWeek>();
+    public IReadOnlyList<DayOfWeek> ByWeekDays { get; set; } = [];
 
     protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
     {

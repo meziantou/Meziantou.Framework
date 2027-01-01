@@ -18,13 +18,13 @@ namespace Meziantou.Framework.Scheduling;
 public sealed class YearlyRecurrenceRule : RecurrenceRule
 {
     /// <summary>Limits occurrences to specific days of the week with optional ordinal positions.</summary>
-    public IList<ByDay>? ByWeekDays { get; set; }
+    public IReadOnlyList<ByDay>? ByWeekDays { get; set; }
 
     /// <summary>Limits occurrences to specific weeks of the year (1-53, -53 to -1), numbered as RFC 5545 defines using <see cref="RecurrenceRule.WeekStart"/>.</summary>
-    public IList<int>? ByWeekNumbers { get; set; }
+    public IReadOnlyList<int>? ByWeekNumbers { get; set; }
 
     /// <summary>Limits occurrences to specific days of the year (1-366).</summary>
-    public IList<int>? ByYearDays { get; set; }
+    public IReadOnlyList<int>? ByYearDays { get; set; }
 
     protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate)
     {

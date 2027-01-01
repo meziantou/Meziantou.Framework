@@ -215,7 +215,7 @@ Assert.Equal(new ByDay(DayOfWeek.Friday, -1), parsed.ByWeekDays[1]);
 ```
 <!-- endref -->
 
-Parsing a rule gives one of these types, so the type tells the frequency of a rule.
+Parsing a rule gives one of these types, so the type tells the frequency of a rule. The lists of the days, the weeks and the days of the year are read-only: assign a new list to change them.
 
 ## Modify a rule
 

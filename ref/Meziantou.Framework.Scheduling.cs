@@ -58,7 +58,7 @@ namespace Meziantou.Framework.Scheduling
 
     public sealed class DailyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
-        public System.Collections.Generic.IList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
         public override string Text { get => throw null; }
         protected override System.Collections.Generic.IEnumerable<System.DateTime> GetNextOccurrencesInternal(System.DateTime startDate) => throw null;
     }
@@ -102,8 +102,8 @@ namespace Meziantou.Framework.Scheduling
 
     public sealed class HourlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
-        public System.Collections.Generic.IList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
-        public System.Collections.Generic.IList<int> ByYearDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int> ByYearDays { get => throw null; set { } }
         public override string Text { get => throw null; }
         protected override System.Collections.Generic.IEnumerable<System.DateTime> GetNextOccurrencesInternal(System.DateTime startDate) => throw null;
     }
@@ -152,15 +152,15 @@ namespace Meziantou.Framework.Scheduling
 
     public sealed class MinutelyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
-        public System.Collections.Generic.IList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
-        public System.Collections.Generic.IList<int> ByYearDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int> ByYearDays { get => throw null; set { } }
         public override string Text { get => throw null; }
         protected override System.Collections.Generic.IEnumerable<System.DateTime> GetNextOccurrencesInternal(System.DateTime startDate) => throw null;
     }
 
     public sealed class MonthlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
-        public System.Collections.Generic.IList<Meziantou.Framework.Scheduling.ByDay> ByWeekDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Scheduling.ByDay> ByWeekDays { get => throw null; set { } }
         public override string Text { get => throw null; }
         protected override System.Collections.Generic.IEnumerable<System.DateTime> GetNextOccurrencesInternal(System.DateTime startDate) => throw null;
     }
@@ -224,24 +224,24 @@ namespace Meziantou.Framework.Scheduling
 
     public sealed class SecondlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
-        public System.Collections.Generic.IList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
-        public System.Collections.Generic.IList<int> ByYearDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int> ByYearDays { get => throw null; set { } }
         public override string Text { get => throw null; }
         protected override System.Collections.Generic.IEnumerable<System.DateTime> GetNextOccurrencesInternal(System.DateTime startDate) => throw null;
     }
 
     public sealed class WeeklyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
-        public System.Collections.Generic.IList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; set { } }
         public override string Text { get => throw null; }
         protected override System.Collections.Generic.IEnumerable<System.DateTime> GetNextOccurrencesInternal(System.DateTime startDate) => throw null;
     }
 
     public sealed class YearlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
-        public System.Collections.Generic.IList<Meziantou.Framework.Scheduling.ByDay>? ByWeekDays { get => throw null; set { } }
-        public System.Collections.Generic.IList<int>? ByWeekNumbers { get => throw null; set { } }
-        public System.Collections.Generic.IList<int>? ByYearDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Scheduling.ByDay>? ByWeekDays { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int>? ByWeekNumbers { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<int>? ByYearDays { get => throw null; set { } }
         public override string Text { get => throw null; }
         protected override System.Collections.Generic.IEnumerable<System.DateTime> GetNextOccurrencesInternal(System.DateTime startDate) => throw null;
     }

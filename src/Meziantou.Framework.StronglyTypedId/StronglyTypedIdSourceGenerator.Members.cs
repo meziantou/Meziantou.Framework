@@ -302,7 +302,7 @@ public partial class StronglyTypedIdSourceGenerator
                     XmlReturns("A new instance that contains the value that was parsed"));
                 using (writer.BeginBlock($"public static {context.TypeName} Parse(global::System.ReadOnlySpan<char> value)"))
                 {
-                    using (writer.BeginBlock($"if (TryParse(value, out var result))"))
+                    using (writer.BeginBlock($"if (TryParse(value, out {context.CSharpNullableTypeName} result))"))
                     {
                         writer.WriteLine($"return result;");
                     }
@@ -321,7 +321,7 @@ public partial class StronglyTypedIdSourceGenerator
                 XmlReturns("A new instance that contains the value that was parsed"));
             using (writer.BeginBlock($"public static {context.TypeName} Parse(string value)"))
             {
-                using (writer.BeginBlock($"if (TryParse(value, out var result))"))
+                using (writer.BeginBlock($"if (TryParse(value, out {context.CSharpNullableTypeName} result))"))
                 {
                     if (!context.SupportNotNullWhenAttribute)
                     {

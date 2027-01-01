@@ -580,6 +580,95 @@ public sealed class StronglyTypedIdSourceGeneratorTests
         });
     }
 
+    [Theory]
+    [InlineData("public static Test Parse(string value, System.IFormatProvider? provider) => throw new System.NotSupportedException();")]
+    [InlineData("public static Test Parse(string value, bool trim) => throw new System.NotSupportedException();")]
+    [InlineData("public static Test Parse(string value, bool trim, int radix = 10) => throw new System.NotSupportedException();")]
+    [InlineData("public static Test Parse(System.ReadOnlySpan<char> value, System.IFormatProvider? provider) => throw new System.NotSupportedException();")]
+    [InlineData("public static Test Parse(string value, int radix) => throw new System.NotSupportedException(); public static Test Parse(System.ReadOnlySpan<char> value, int radix) => throw new System.NotSupportedException();")]
+    [InlineData("public static T Parse<T>(string value) => throw new System.NotSupportedException();")]
+    [InlineData("public static T Parse<T>(System.ReadOnlySpan<char> value) => throw new System.NotSupportedException();")]
+    [InlineData("public static Test Parse(ref string value) => throw new System.NotSupportedException();")]
+    [InlineData("public static bool TryParse(string? value, System.IFormatProvider? provider, out Test result) => throw new System.NotSupportedException();")]
+    [InlineData("public static bool TryParse(string? value, out Test result, int radix) => throw new System.NotSupportedException();")]
+    [InlineData("public static bool TryParse(string? value, out int result) => throw new System.NotSupportedException();")]
+    [InlineData("public static bool TryParse(string? value) => throw new System.NotSupportedException();")]
+    [InlineData("public static bool TryParse<T>(string? value, out T result) => throw new System.NotSupportedException();")]
+    [InlineData("public static bool TryParse(System.ReadOnlySpan<char> value, System.IFormatProvider? provider, out Test result) => throw new System.NotSupportedException();")]
+    [InlineData("public static bool TryParse(System.ReadOnlySpan<char> value, out int result) => throw new System.NotSupportedException();")]
+    [InlineData("public static bool TryParse<T>(System.ReadOnlySpan<char> value, out T result) => throw new System.NotSupportedException();")]
+    public async Task Generate_UserDefinedParsingOverload_DoesNotReplaceGeneratedMember(string members)
+    {
+        foreach (var typeKind in new[] { "struct", "class" })
+        {
+            var sourceCode = $$"""
+                [Meziantou.Framework.Annotations.StronglyTypedIdAttribute(typeof(int))]
+                public partial {{typeKind}} Test
+                {
+                    {{(typeKind is "class" ? members.Replace("out Test ", "out Test? ", StringComparison.Ordinal) : members)}}
+                }
+                """;
+
+            await TestGeneratedAssembly(sourceCode, type =>
+            {
+                Assert.NotNull(type.GetMethod("Parse", genericParameterCount: 0, [typeof(string)]));
+                Assert.NotNull(type.GetMethod("Parse", genericParameterCount: 0, [typeof(ReadOnlySpan<char>)]));
+                Assert.NotNull(type.GetMethod("TryParse", genericParameterCount: 0, [typeof(string), type.MakeByRefType()]));
+                Assert.NotNull(type.GetMethod("TryParse", genericParameterCount: 0, [typeof(ReadOnlySpan<char>), type.MakeByRefType()]));
+                Assert.Equal([21, 21, 21, 21], ParseUsingInterfaces(type));
+            });
+        }
+    }
+
+    // The values are the results of IParsable.Parse, IParsable.TryParse, ISpanParsable.Parse and ISpanParsable.TryParse
+    [Theory]
+    [InlineData("public static Test Parse(string value, System.IFormatProvider? provider = null) => FromInt32(1);", new[] { 1, 21, 21, 21 })]
+    [InlineData("public static Test Parse(string value, bool trim = false, int radix = 10) => FromInt32(1);", new[] { 1, 21, 21, 21 })]
+    [InlineData("public static Test Parse(string value, params int[] values) => FromInt32(1);", new[] { 1, 21, 21, 21 })]
+    [InlineData("public static Test Parse(string value) => FromInt32(1); public static Test Parse(string value, int radix) => FromInt32(2);", new[] { 1, 21, 21, 21 })]
+    [InlineData("public static Test Parse(System.ReadOnlySpan<char> value, int radix = 10) => FromInt32(1);", new[] { 21, 21, 1, 21 })]
+    [InlineData("public static Test Parse(in System.ReadOnlySpan<char> value) => FromInt32(1);", new[] { 21, 21, 1, 21 })]
+    [InlineData("public static bool TryParse(string? value, out Test result, int radix = 10) { result = FromInt32(1); return true; }", new[] { 1, 1, 21, 21 })]
+    [InlineData("public static bool TryParse(string? value, out Test result, params int[] values) { result = FromInt32(1); return true; }", new[] { 1, 1, 21, 21 })]
+    [InlineData("public static bool TryParse(System.ReadOnlySpan<char> value, out Test result, int radix = 10) { result = FromInt32(1); return true; }", new[] { 1, 1, 1, 1 })]
+    public async Task Generate_UserDefinedParsingMemberWithOptionalParameters_ReplacesGeneratedMember(string members, int[] expectedValues)
+    {
+        var sourceCode = $$"""
+            [Meziantou.Framework.Annotations.StronglyTypedIdAttribute(typeof(int))]
+            public partial struct Test
+            {
+                {{members}}
+            }
+            """;
+
+        await TestGeneratedAssembly(sourceCode, type => Assert.Equal(expectedValues, ParseUsingInterfaces(type)));
+    }
+
+    private static int[] ParseUsingInterfaces(Type type)
+    {
+        return [.. Invoke(nameof(ParseString)), .. Invoke(nameof(ParseSpan))];
+
+        IEnumerable<int> Invoke(string methodName)
+        {
+            var method = typeof(StronglyTypedIdSourceGeneratorTests).GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Static)!;
+            var values = (Array)method.MakeGenericMethod(type).Invoke(null, ["21"])!;
+            return values.Cast<object>().Select(value => (int)type.GetProperty("Value")!.GetValue(value)!);
+        }
+    }
+
+    // The constraint must be IParsable: with ISpanParsable, the compiler converts the string and calls the overloads that take a span
+    private static T[] ParseString<T>(string value) where T : IParsable<T>
+    {
+        Assert.True(T.TryParse(value, provider: null, out var result));
+        return [T.Parse(value, provider: null), result];
+    }
+
+    private static T[] ParseSpan<T>(string value) where T : ISpanParsable<T>
+    {
+        Assert.True(T.TryParse(value.AsSpan(), provider: null, out var result));
+        return [T.Parse(value.AsSpan(), provider: null), result];
+    }
+
     [Fact]
     public async Task GenerateStruct_Guid_New_DefaultStrategy()
     {

@@ -1054,6 +1054,94 @@ public sealed class HarEntryExtensionsTests
         Assert.Equal(Body, await message.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("base64")]
+    [InlineData("BASE64")]
+    public async Task ToHttpRequestMessage_Base64Text_IsDecoded(string encoding)
+    {
+        var request = CreateRequestWithEncoding("AAF/gP8=", encoding);
+
+        using var message = request.ToHttpRequestMessage();
+
+        Assert.Equal([0x00, 0x01, 0x7F, 0x80, 0xFF], await message.Content!.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(5, message.Content.Headers.ContentLength);
+        Assert.Equal("text/plain; charset=utf-16", Assert.Single(message.Content.Headers.GetValues("Content-Type")));
+    }
+
+    [Theory]
+    [InlineData("not!valid!base64", "base64")]
+    [InlineData("48656c6c6f", "hex")]
+    public async Task ToHttpRequestMessage_TextThatCannotBeDecoded_IsUsedAsText(string text, string encoding)
+    {
+        var request = CreateRequestWithEncoding(text, encoding);
+
+        using var message = request.ToHttpRequestMessage();
+
+        Assert.Equal(text, await message.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("text/plain; charset=utf-16", Assert.Single(message.Content.Headers.GetValues("Content-Type")));
+    }
+
+    [Theory]
+    [InlineData("application/x-www-form-urlencoded", "a=1&b=2")]
+    [InlineData("Application/X-WWW-Form-Urlencoded", "a=1&b=2")]
+    [InlineData("application/x-www-form-urlencoded; charset=UTF-8", "a=1&b=2")]
+    [InlineData("application/x-www-form-urlencoded ; charset=UTF-8", "a=1&b=2")]
+    [InlineData("application/x-www-form-urlencoded;", "a=1&b=2")]
+    [InlineData("application/x-www-form-urlencoded; =", "a=1&b=2")]
+    [InlineData("application/x-www-form-urlencoded-extra", "")]
+    [InlineData("application/x-www-form-urlencoded-extra; charset=UTF-8", "")]
+    public async Task ToHttpRequestMessage_RebuildsBodyFromParamsOnlyForTheFormMediaType(string mimeType, string expectedBody)
+    {
+        var request = new HarRequest
+        {
+            Method = "POST",
+            Url = "https://example.com/",
+            PostData = new HarPostData
+            {
+                MimeType = mimeType,
+                Params = [new HarPostDataParameter { Name = "a", Value = "1" }, new HarPostDataParameter { Name = "b", Value = "2" }],
+            },
+        };
+
+        using var message = request.ToHttpRequestMessage();
+
+        Assert.Equal(expectedBody, await message.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { (byte)'"', 0xFF, (byte)'"' })]
+    [InlineData(new byte[] { (byte)'"', (byte)'\\', (byte)'u', (byte)'d', (byte)'8', (byte)'0', (byte)'0', (byte)'"' })]
+    public async Task PostData_EncodingThatIsNotAValidText_IsUnknown(byte[] encodingJson)
+    {
+        using var encoding = JsonDocument.Parse(encodingJson);
+        var request = CreateRequestWithEncoding("AAF/gP8=", "base64");
+        request.PostData!.ExtensionData![HarPostDataExtensions.DefaultEncodingExtensionName] = encoding.RootElement;
+
+        Assert.False(request.PostData.TryGetRawData(out _));
+
+        using var message = request.ToHttpRequestMessage();
+        Assert.Equal("AAF/gP8=", await message.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    private static HarRequest CreateRequestWithEncoding(string text, string encoding)
+    {
+        return new HarRequest
+        {
+            Method = "POST",
+            Url = "https://example.com/",
+            Headers = [new HarHeader { Name = "Content-Type", Value = "text/plain; charset=utf-16" }, new HarHeader { Name = "Content-Length", Value = "999" }],
+            PostData = new HarPostData
+            {
+                MimeType = "text/plain",
+                Text = text,
+                ExtensionData = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    [HarPostDataExtensions.DefaultEncodingExtensionName] = JsonSerializer.SerializeToElement(encoding),
+                },
+            },
+        };
+    }
+
     private static HarDocument LoadChromeHar()
     {
         using var stream = typeof(HarEntryExtensionsTests).Assembly.GetManifestResourceStream("files/chrome-devtools.har")!;

@@ -19,7 +19,8 @@ public static class HarPostDataExtensions
     /// </returns>
     /// <remarks>
     /// A text without an encoding is returned as UTF-8, whatever the charset of the <see cref="HarPostData.MimeType"/>.
-    /// The converted <see cref="HttpRequestMessage"/> uses this charset instead.
+    /// The converted <see cref="HttpRequestMessage"/> uses this charset instead. It holds the same bytes as this method for a
+    /// base64 text, when the encoding is in the <see cref="DefaultEncodingExtensionName"/> field.
     /// </remarks>
     public static bool TryGetRawData(this HarPostData? postData, [NotNullWhen(true)] out byte[]? rawData, string encodingExtensionName = DefaultEncodingExtensionName)
     {
@@ -44,13 +45,22 @@ public static class HarPostDataExtensions
         return true;
     }
 
-    private static bool TryGetEncoding(HarPostData postData, string encodingExtensionName, out string? encoding)
+    internal static bool TryGetEncoding(HarPostData postData, string encodingExtensionName, out string? encoding)
     {
         if (postData.ExtensionData is not null &&
             postData.ExtensionData.TryGetValue(encodingExtensionName, out var value) &&
             value.ValueKind is JsonValueKind.String)
         {
-            encoding = value.GetString();
+            try
+            {
+                encoding = value.GetString();
+            }
+            catch (InvalidOperationException)
+            {
+                // The value holds invalid UTF-8 or an unpaired surrogate: this is not a known encoding
+                encoding = null;
+            }
+
             return true;
         }
 

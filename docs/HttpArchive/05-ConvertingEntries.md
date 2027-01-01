@@ -93,7 +93,7 @@ Assert.Equal("user=someone%40example.com&remember=on", await request.Content!.Re
 - [Text](cref:Meziantou.Framework.HttpArchive.HarPostData.Text) wins when the archive has both.
 - A multipart body cannot be rebuilt from its parameters, because the archive does not hold the original boundary: it converts to an empty body.
 - A request without [PostData](cref:Meziantou.Framework.HttpArchive.HarRequest.PostData) has no content, unless the archive recorded entity headers for it; it then gets an empty content that holds them.
-- [ToHttpRequestMessage](cref:Meziantou.Framework.HttpArchive.HarEntryExtensions.ToHttpRequestMessage) does not decode a body stored as base64: call [TryGetRawData](cref:Meziantou.Framework.HttpArchive.HarPostDataExtensions.TryGetRawData) to get its bytes (see below).
+- A body whose `x-meziantou-encoding` custom field is `base64` is decoded, so the content holds its bytes: do not decode it again. When the text is not valid base64, or when the encoding is not `base64`, it is used as text instead. An encoding in another custom field is not read: call [TryGetRawData](cref:Meziantou.Framework.HttpArchive.HarPostDataExtensions.TryGetRawData) with the name of the field to get the bytes (see [Get the bytes of a body](#get-the-bytes-of-a-body)).
 
 ## Responses
 
@@ -190,7 +190,7 @@ Assert.False(unknownEncoding.TryGetRawData(out _));
 - Text without an encoding is returned as UTF-8 bytes, whatever the charset of its MIME type, and text whose encoding is `base64` is decoded.
 - It returns `false` when the archive has no text (many tools leave out the bodies they do not capture), when the base64 is invalid, and when the encoding is not `base64`. It never returns the undecoded text as the body.
 
-The HAR format has no encoding field for request bodies. `HarPostData.TryGetRawData` reads it from the `x-meziantou-encoding` custom field ([HarPostDataExtensions.DefaultEncodingExtensionName](cref:Meziantou.Framework.HttpArchive.HarPostDataExtensions.DefaultEncodingExtensionName)), and you can pass the name of another field:
+The HAR format has no encoding field for request bodies. `HarPostData.TryGetRawData` and `ToHttpRequestMessage` read it from the `x-meziantou-encoding` custom field ([HarPostDataExtensions.DefaultEncodingExtensionName](cref:Meziantou.Framework.HttpArchive.HarPostDataExtensions.DefaultEncodingExtensionName)), which [HarHttpRecordingStore](cref:Meziantou.Framework.Http.Recording.HarHttpRecordingStore) writes for binary bodies. You can pass the name of another field to `TryGetRawData`:
 
 <!-- ref:../../tests/Meziantou.Framework.HttpArchive.Tests/HarEntryExtensionsTests.cs;region=HarPostData_TryGetRawData;format=md-fenced-code-block;dedent=true -->
 ```csharp

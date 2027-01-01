@@ -174,6 +174,9 @@ public sealed class HarHttpRecordingStoreTests
             Assert.NotNull(postData.ExtensionData);
             Assert.True(postData.ExtensionData.TryGetValue("x-meziantou-encoding", out var encoding));
             Assert.Equal("base64", encoding.GetString());
+
+            using var message = harEntry.ToHttpRequestMessage();
+            Assert.Equal(requestBody, await message.Content!.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         }
 
         var loaded = await store.LoadAsync(CancellationToken.None);

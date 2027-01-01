@@ -111,7 +111,7 @@ The images of a page are decoded at their full size, whatever the size of their 
 | [ImagingRenderingBackendOptions](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions) | Default | Effect |
 | --- | --- | --- |
 | [MaxPixelsPerImage](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions.MaxPixelsPerImage) | 268,435,456 pixels (16,384 x 16,384), which is also the largest value | A larger image is a broken image: its `img` element fires the `error` event and shows its alternative text |
-| [MaxImageBytesPerPage](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions.MaxImageBytesPerPage) | 4 GiB (about 90 photos of 12 megapixels) | An image that does not fit with the ones that the same screenshot already uses is not drawn. The `img` element is loaded: no `error` event is fired |
+| [MaxImageBytesPerPage](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions.MaxImageBytesPerPage) | 2 GiB (about 45 photos of 12 megapixels) | An image that does not fit with the ones that the same screenshot already uses is not drawn. The `img` element is loaded: no `error` event is fired |
 
 The rest of the page is drawn in both cases. Lower the limits when the pages come from users, or when the process has little memory:
 

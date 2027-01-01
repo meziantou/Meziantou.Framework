@@ -1777,7 +1777,7 @@ public sealed class ImageDecodingTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => new ImagingRenderingBackendOptions { MaxPixelsPerImage = 268_435_457 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ImagingRenderingBackendOptions { MaxImageBytesPerPage = 0 });
         Assert.Equal(268_435_456, new ImagingRenderingBackendOptions().MaxPixelsPerImage);
-        Assert.Equal(4L * 1024 * 1024 * 1024, new ImagingRenderingBackendOptions().MaxImageBytesPerPage);
+        Assert.Equal(2L * 1024 * 1024 * 1024, new ImagingRenderingBackendOptions().MaxImageBytesPerPage);
     }
 
     [Theory]

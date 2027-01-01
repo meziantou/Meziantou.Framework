@@ -58,7 +58,7 @@ public sealed class ImagingRenderingBackendOptions
 
     /// <summary>
     /// Gets the maximum number of bytes of the decoded images that the rendering of a page uses together, the images of its
-    /// frames included. The default is 4 GiB: about 90 photos of 12 megapixels, or 500 images of 1920 x 1080.
+    /// frames included. The default is 2 GiB: about 45 photos of 12 megapixels, or 250 images of 1920 x 1080.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -82,7 +82,7 @@ public sealed class ImagingRenderingBackendOptions
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             field = value;
         }
-    } = 4L * 1024 * 1024 * 1024;
+    } = 2L * 1024 * 1024 * 1024;
 
     /// <summary>The configuration that holds, and validates, <see cref="MaxDegreeOfParallelism"/>.</summary>
     internal Meziantou.Framework.Imaging.ImageConfiguration ImageConfiguration { get; private set; } = Meziantou.Framework.Imaging.ImageConfiguration.Default;

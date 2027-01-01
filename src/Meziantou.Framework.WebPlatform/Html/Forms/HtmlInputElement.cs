@@ -1211,19 +1211,22 @@ public partial class HtmlInputElement : IEditableTextControl
                 return false;
         }
 
+        // The steps of the standard ignore a negative count, but the browsers step in the direction of its sign: StepUp(-1) is StepDown(1)
+        var count = up ? n : -(double)n;
+        var increases = count > 0 || (count == 0 && up);
+
         var currentValue = ConvertStringToNumber(_value);
         var value = currentValue ?? 0;
         var valueBeforeStepping = value;
         if (!IsIntegralMultiple(value, stepBase, step))
         {
-            value = up
+            value = increases
                 ? stepBase + (Math.Ceiling((value - stepBase) / step) * step)
                 : stepBase + (Math.Floor((value - stepBase) / step) * step);
         }
         else
         {
-            var delta = step * n;
-            value += up ? delta : -delta;
+            value += step * count;
         }
 
         if (minimum is { } minimumValue && value < minimumValue)
@@ -1237,7 +1240,7 @@ public partial class HtmlInputElement : IEditableTextControl
         }
 
         // As in browsers, a control without a value is stepped to the minimum even when it is greater than zero
-        if (currentValue is not null && ((!up && value > valueBeforeStepping) || (up && value < valueBeforeStepping)))
+        if (currentValue is not null && ((!increases && value > valueBeforeStepping) || (increases && value < valueBeforeStepping)))
             return false;
 
         steppedValue = ConvertNumberToString(RoundToStepPrecision(value, stepBase, step));

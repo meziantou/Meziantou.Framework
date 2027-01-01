@@ -45,6 +45,38 @@ public sealed class InputValueTests : IDisposable
             """));
     }
 
+    // The browsers step in the direction of the sign of the count
+    [Theory]
+    [InlineData("type=number value=5", -1, "4", "6")]
+    [InlineData("type=number value=5", -3, "2", "8")]
+    [InlineData("type=number value=5", 3, "8", "2")]
+    [InlineData("type=number", -1, "-1", "1")]
+    [InlineData("type=number value=5", int.MinValue, "-2147483643", "2147483653")]
+    [InlineData("type=number value=5", int.MaxValue, "2147483652", "-2147483642")]
+    [InlineData("type=number value=5 min=4 max=6", -2, "4", "6")] // (limited to the range)
+    [InlineData("type=number value=3 min=4", -1, "3", "4")] // (the minimum is not a step down)
+    [InlineData("type=number value=7 max=6", -1, "6", "7")]
+    [InlineData("type=number value=12 min=0 step=10", -1, "10", "20")] // (the steps after the alignment are not applied)
+    [InlineData("type=number value=12 min=0 step=10", -3, "10", "20")]
+    [InlineData("type=number value=12 min=0 step=10", 1, "20", "10")]
+    [InlineData("type=number value=12 min=0 step=10", 0, "20", "10")]
+    [InlineData("type=number value=5", 0, "5", "5")]
+    [InlineData("type=number value=0.3 step=0.1", -1, "0.2", "0.4")]
+    [InlineData("type=date value=2026-12-31", -1, "2026-12-30", "2027-01-01")]
+    [InlineData("type=range value=50", -1, "49", "51")]
+    public void StepUpAndStepDown_SignOfTheCount(string attributes, int count, string valueAfterStepUp, string valueAfterStepDown)
+    {
+        Assert.Equal(valueAfterStepUp, Step(input => input.StepUp(count)));
+        Assert.Equal(valueAfterStepDown, Step(input => input.StepDown(count)));
+
+        string Step(Action<HtmlInputElement> step)
+        {
+            var input = (HtmlInputElement)HtmlDocumentParser.ParseDocument("<input " + attributes + ">").QuerySelector("input")!;
+            step(input);
+            return input.Value;
+        }
+    }
+
     [Fact]
     public void ValueAsDate_InvalidDates()
     {

@@ -155,12 +155,19 @@ public sealed class ShellSyntaxTree : SyntaxTree
     /// Compares this tree with <paramref name="other"/> structurally, ignoring whitespace and comments. Two scripts
     /// that differ only in formatting are equivalent; two scripts parsed as different dialects never are.
     /// </summary>
-    public bool IsEquivalentTo(ShellSyntaxTree? other)
+    public bool IsEquivalentTo([NotNullWhen(true)] ShellSyntaxTree? other) => IsEquivalentTo((SyntaxTree?)other);
+
+    /// <inheritdoc cref="IsEquivalentTo(ShellSyntaxTree?)"/>
+    public override bool IsEquivalentTo([NotNullWhen(true)] SyntaxTree? other)
     {
-        if (other is null || other.Dialect != Dialect)
+        if (other is not ShellSyntaxTree tree || tree.Dialect != Dialect)
             return false;
 
-        return string.Equals(_text.Text, other._text.Text, StringComparison.Ordinal) || _root.IsEquivalentTo(other._root);
+        // The same text gives the same tree only when it is read with the same options: the nesting limit changes the tree.
+        if (Options.Equals(tree.Options) && string.Equals(_text.Text, tree._text.Text, StringComparison.Ordinal))
+            return true;
+
+        return _root.IsEquivalentTo(tree._root);
     }
 
     protected override SyntaxNode GetRootCore() => _root;

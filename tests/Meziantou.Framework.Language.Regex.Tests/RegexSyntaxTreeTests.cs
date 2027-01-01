@@ -392,7 +392,7 @@ public sealed class RegexSyntaxTreeTests
         var spaced = RegexSyntaxTree.ParseText("a  b   # note\n", options);
         var tight = RegexSyntaxTree.ParseText("ab", options);
 
-        Assert.True(spaced.IsEquivalentTo(tight));
+        Assert.True(AreEquivalent(spaced, tight));
     }
 
     [Fact]
@@ -401,7 +401,37 @@ public sealed class RegexSyntaxTreeTests
         var net = RegexSyntaxTree.ParseText("a", RegexDialect.Net);
         var javaScript = RegexSyntaxTree.ParseText("a", RegexDialect.JavaScript);
 
-        Assert.False(net.IsEquivalentTo(javaScript));
+        Assert.False(AreEquivalent(net, javaScript));
+        Assert.False(AreEquivalent(net, null));
+    }
+
+    [Fact]
+    public void IsEquivalentTo_IsFalseForAnotherLanguage()
+    {
+        var tree = RegexSyntaxTree.ParseText("a", RegexDialect.Net);
+
+        Assert.False(tree.IsEquivalentTo(new OtherLanguageTree(tree)));
+    }
+
+    [Fact]
+    public void IsEquivalentTo_IsFalseAcrossOptions()
+    {
+        var plain = RegexSyntaxTree.ParseText("((a))", RegexDialect.Net);
+
+        Assert.False(AreEquivalent(plain, RegexSyntaxTree.ParseText("((a))", new RegexParseOptions(RegexDialect.Net) { PatternOptions = RegexPatternOptions.IgnoreCase })));
+        Assert.False(AreEquivalent(plain, RegexSyntaxTree.ParseText("((a))", new RegexParseOptions(RegexDialect.Net) { MaxRecursionDepth = 1 })));
+        Assert.True(AreEquivalent(plain, RegexSyntaxTree.ParseText("((a))", new RegexParseOptions(RegexDialect.Net))));
+    }
+
+    [Fact]
+    public void IsEquivalentTo_IsFalseBetweenALiteralAndABarePattern()
+    {
+        var literal = RegexSyntaxTree.ParseJavaScriptLiteral("/a/");
+        var pattern = RegexSyntaxTree.ParseText("/a/", RegexDialect.JavaScript);
+
+        Assert.False(AreEquivalent(literal, pattern));
+        Assert.False(AreEquivalent(pattern, literal));
+        Assert.True(AreEquivalent(literal, RegexSyntaxTree.ParseJavaScriptLiteral("/a/")));
     }
 
     [Fact]
@@ -683,4 +713,27 @@ public sealed class RegexSyntaxTreeTests
         }
     }
     #endregion
+
+    /// <summary>Compares the trees through both overloads, which must agree.</summary>
+    private static bool AreEquivalent(RegexSyntaxTree tree, RegexSyntaxTree? other)
+    {
+        var result = tree.IsEquivalentTo(other);
+        Assert.Equal(result, ((SyntaxTree)tree).IsEquivalentTo(other));
+
+        return result;
+    }
+
+    /// <summary>A tree of another language, with the root of an existing tree.</summary>
+    private sealed class OtherLanguageTree(RegexSyntaxTree tree) : SyntaxTree
+    {
+        public override string? FilePath => null;
+
+        public override SourceText GetText() => tree.GetText();
+
+        protected override SyntaxNode GetRootCore() => tree.GetRoot();
+
+        protected override SyntaxTree WithChangedTextCore(SourceText newText) => throw new NotSupportedException();
+
+        protected override SyntaxTree WithRootCore(SyntaxNode root) => throw new NotSupportedException();
+    }
 }

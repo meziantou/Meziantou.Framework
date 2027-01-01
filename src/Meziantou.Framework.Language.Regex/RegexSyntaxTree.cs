@@ -126,19 +126,23 @@ public sealed class RegexSyntaxTree : SyntaxTree
 
     /// <summary>
     /// Compares this tree with <paramref name="other"/> structurally, ignoring extended-mode whitespace and comments.
-    /// Two patterns parsed as different dialects, or with different options, are never equivalent.
+    /// Two patterns parsed as different dialects, or with different options, are never equivalent. Neither are a JavaScript
+    /// literal and a bare pattern.
     /// </summary>
     /// <remarks>
     /// Identical text is a shortcut only when the options match as well. The same characters read with and without
     /// <see cref="RegexPatternOptions.IgnorePatternWhitespace"/> are different trees -- a space is a term in one and
     /// trivia in the other -- so comparing the text alone would call them equivalent.
     /// </remarks>
-    public bool IsEquivalentTo(RegexSyntaxTree? other)
+    public bool IsEquivalentTo([NotNullWhen(true)] RegexSyntaxTree? other) => IsEquivalentTo((SyntaxTree?)other);
+
+    /// <inheritdoc cref="IsEquivalentTo(RegexSyntaxTree?)"/>
+    public override bool IsEquivalentTo([NotNullWhen(true)] SyntaxTree? other)
     {
-        if (other is null || other.Dialect != Dialect || other.PatternOptions != PatternOptions)
+        if (other is not RegexSyntaxTree tree || !Options.Equals(tree.Options) || tree._root.IsJavaScriptLiteral != _root.IsJavaScriptLiteral)
             return false;
 
-        return string.Equals(_text.Text, other._text.Text, StringComparison.Ordinal) || _root.IsEquivalentTo(other._root);
+        return string.Equals(_text.Text, tree._text.Text, StringComparison.Ordinal) || _root.IsEquivalentTo(tree._root);
     }
 
     protected override SyntaxNode GetRootCore() => _root;

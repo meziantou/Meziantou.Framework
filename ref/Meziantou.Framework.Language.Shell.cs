@@ -1743,7 +1743,8 @@ namespace Meziantou.Framework.Language.Shell
         public new Meziantou.Framework.Language.Shell.ShellScriptSyntax GetRoot() => throw null;
         protected override Meziantou.Framework.Language.SyntaxNode GetRootCore() => throw null;
         public override Meziantou.Framework.Language.SourceText GetText() => throw null;
-        public bool IsEquivalentTo(Meziantou.Framework.Language.Shell.ShellSyntaxTree? other) => throw null;
+        public bool IsEquivalentTo([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Language.Shell.ShellSyntaxTree? other) => throw null;
+        public override bool IsEquivalentTo([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Language.SyntaxTree? other) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellStatementSyntax ParseCommand(string text, Meziantou.Framework.Language.Shell.ShellDialect dialect) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellStatementSyntax ParseCommand(string text, Meziantou.Framework.Language.Shell.ShellParseOptions options) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellSyntaxTree ParseText(string text, Meziantou.Framework.Language.Shell.ShellDialect dialect) => throw null;

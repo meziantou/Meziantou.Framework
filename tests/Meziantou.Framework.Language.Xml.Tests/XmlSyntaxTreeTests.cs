@@ -2859,8 +2859,16 @@ public sealed class XmlSyntaxTreeTests
     [InlineData("<a> <b></a>", "<a>\n<b></a> ")]
     public void IsEquivalentTo_IgnoresTheLayout(string left, string right)
     {
-        Assert.True(XmlSyntaxTree.ParseText(left).IsEquivalentTo(XmlSyntaxTree.ParseText(right)));
-        Assert.True(XmlSyntaxTree.ParseText(right).IsEquivalentTo(XmlSyntaxTree.ParseText(left)));
+        Assert.True(AreEquivalent(XmlSyntaxTree.ParseText(left), XmlSyntaxTree.ParseText(right)));
+        Assert.True(AreEquivalent(XmlSyntaxTree.ParseText(right), XmlSyntaxTree.ParseText(left)));
+    }
+
+    [Fact]
+    public void IsEquivalentTo_IsFalseForAnotherLanguage()
+    {
+        var tree = XmlSyntaxTree.ParseText("<a/>");
+
+        Assert.False(tree.IsEquivalentTo(new OtherLanguageTree(tree)));
     }
 
     [Theory]
@@ -2886,10 +2894,10 @@ public sealed class XmlSyntaxTreeTests
     [InlineData("<a><b/></a>", "<a><b/></a><c>")]
     public void IsEquivalentTo_SeesTheContent(string left, string right)
     {
-        Assert.False(XmlSyntaxTree.ParseText(left).IsEquivalentTo(XmlSyntaxTree.ParseText(right)));
-        Assert.False(XmlSyntaxTree.ParseText(right).IsEquivalentTo(XmlSyntaxTree.ParseText(left)));
-        Assert.True(XmlSyntaxTree.ParseText(left).IsEquivalentTo(XmlSyntaxTree.ParseText(left)));
-        Assert.False(XmlSyntaxTree.ParseText(left).IsEquivalentTo(null));
+        Assert.False(AreEquivalent(XmlSyntaxTree.ParseText(left), XmlSyntaxTree.ParseText(right)));
+        Assert.False(AreEquivalent(XmlSyntaxTree.ParseText(right), XmlSyntaxTree.ParseText(left)));
+        Assert.True(AreEquivalent(XmlSyntaxTree.ParseText(left), XmlSyntaxTree.ParseText(left)));
+        Assert.False(AreEquivalent(XmlSyntaxTree.ParseText(left), null));
     }
 
     /// <summary>Documents and expressions that must give what System.Xml gives.</summary>
@@ -3112,5 +3120,28 @@ public sealed class XmlSyntaxTreeTests
         // The same for a new node
         Assert.Equal("1 &lt; 2", SyntaxFactory.XmlTextValue("1 < 2").ToFullString());
         #endregion
+    }
+
+    /// <summary>Compares the trees through both overloads, which must agree.</summary>
+    private static bool AreEquivalent(XmlSyntaxTree tree, XmlSyntaxTree? other)
+    {
+        var result = tree.IsEquivalentTo(other);
+        Assert.Equal(result, ((SyntaxTree)tree).IsEquivalentTo(other));
+
+        return result;
+    }
+
+    /// <summary>A tree of another language, with the root of an existing tree.</summary>
+    private sealed class OtherLanguageTree(XmlSyntaxTree tree) : SyntaxTree
+    {
+        public override string? FilePath => null;
+
+        public override SourceText GetText() => tree.GetText();
+
+        protected override SyntaxNode GetRootCore() => tree.GetRoot();
+
+        protected override SyntaxTree WithChangedTextCore(SourceText newText) => throw new NotSupportedException();
+
+        protected override SyntaxTree WithRootCore(SyntaxNode root) => throw new NotSupportedException();
     }
 }

@@ -412,7 +412,8 @@ namespace Meziantou.Framework.Language.Xml
         public new Meziantou.Framework.Language.Xml.XmlDocumentSyntax GetRoot() => throw null;
         protected override Meziantou.Framework.Language.SyntaxNode GetRootCore() => throw null;
         public override Meziantou.Framework.Language.SourceText GetText() => throw null;
-        public bool IsEquivalentTo(Meziantou.Framework.Language.Xml.XmlSyntaxTree? other) => throw null;
+        public override bool IsEquivalentTo([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Language.SyntaxTree? other) => throw null;
+        public bool IsEquivalentTo([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Language.Xml.XmlSyntaxTree? other) => throw null;
         public static Meziantou.Framework.Language.Xml.XmlSyntaxTree ParseText(Meziantou.Framework.Language.SourceText text) => throw null;
         public static Meziantou.Framework.Language.Xml.XmlSyntaxTree ParseText([System.Diagnostics.CodeAnalysis.StringSyntax("Xml")] string text) => throw null;
         protected override Meziantou.Framework.Language.SyntaxTree WithChangedTextCore(Meziantou.Framework.Language.SourceText newText) => throw null;

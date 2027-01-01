@@ -41,6 +41,16 @@ internal static class SyntaxTreeInvariants
         return new TreeShape(tokens, triviaCount);
     }
 
+    /// <summary>
+    /// Checks what comparing two trees of a language gives, through the overload of the language and through
+    /// <see cref="SyntaxTree.IsEquivalentTo(SyntaxTree)"/>, whose result must not depend on the type of the variable.
+    /// </summary>
+    public static void CheckEquivalence(bool expected, bool typedResult, SyntaxTree tree, SyntaxTree other, string context)
+    {
+        FuzzAssert.Equal(expected, typedResult, $"IsEquivalentTo is wrong for {context}");
+        FuzzAssert.Equal(expected, tree.IsEquivalentTo(other), $"IsEquivalentTo through SyntaxTree is wrong for {context}");
+    }
+
     /// <summary>Checks that a tree parsed again after an edit has the nodes, the tokens and the diagnostics of a full parse of its text.</summary>
     public static void CheckSameTree(SyntaxTree incremental, SyntaxTree full, string context)
     {

@@ -167,7 +167,7 @@ The changes of a JSON tree cover the tokens that differ. Regular expressions and
 
 ## Compare trees
 
-[IsEquivalentTo](cref:Meziantou.Framework.Language.SyntaxNode.IsEquivalentTo) compares two nodes or two trees by their structure and text, whatever their positions. Regular expressions and shell scripts ignore the trivia when they compare, so two scripts that differ only by their whitespace or comments are equivalent:
+[IsEquivalentTo](cref:Meziantou.Framework.Language.SyntaxNode.IsEquivalentTo) compares two nodes or two trees by their structure and text, whatever their positions. Regular expressions and shell scripts ignore the trivia when they compare, so two scripts that differ only by their whitespace or comments are equivalent. Two XML trees ignore how the documents are laid out. Comparing two trees gives the same result whether their variables have the type of the language or [SyntaxTree](cref:Meziantou.Framework.Language.SyntaxTree):
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/ShellSyntaxTreeTests.cs;region=ShellSyntaxTree_IsEquivalentTo;format=md-fenced-code-block;dedent=true -->
 ```csharp

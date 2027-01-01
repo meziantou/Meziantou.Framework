@@ -80,6 +80,9 @@ public static class XmlFuzzTargets
             }
         }
 
+        var sameTree = XmlSyntaxTree.ParseText(text);
+        SyntaxTreeInvariants.CheckEquivalence(expected: true, tree.IsEquivalentTo(sameTree), tree, sameTree, "the same document");
+
         CheckAgainstSystemXml(tree, text);
         CheckValue(text);
 
@@ -160,7 +163,7 @@ public static class XmlFuzzTargets
             var reparsed = XmlSyntaxTree.ParseText(formattedText);
             FuzzAssert.True(reparsed.GetDiagnostics().Length == 0, $"The formatted document {FuzzAssert.Format(formattedText)} has diagnostics: {Describe(reparsed.GetDiagnostics())}");
             FuzzAssert.True(reparsed.GetRoot().IsEquivalentTo(formatted), $"The formatted tree is not the one its text {FuzzAssert.Format(formattedText)} reads as");
-            FuzzAssert.True(tree.IsEquivalentTo(formattedTree), $"The formatted document {FuzzAssert.Format(formattedText)} is not equivalent to the document");
+            SyntaxTreeInvariants.CheckEquivalence(expected: true, tree.IsEquivalentTo(formattedTree), tree, formattedTree, "the formatted document");
             FuzzAssert.Equal(formattedText, Formatter.Format(formatted, options).ToFullString(), "Formatting the formatted document changes it");
         }
     }

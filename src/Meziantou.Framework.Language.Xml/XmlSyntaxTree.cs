@@ -83,18 +83,21 @@ public sealed class XmlSyntaxTree : SyntaxTree
     /// </para>
     /// <para>When either document has a diagnostic, their texts are compared instead, any run of whitespace being the same as another.</para>
     /// </remarks>
-    public bool IsEquivalentTo(XmlSyntaxTree? other)
+    public bool IsEquivalentTo([NotNullWhen(true)] XmlSyntaxTree? other) => IsEquivalentTo((SyntaxTree?)other);
+
+    /// <inheritdoc cref="IsEquivalentTo(XmlSyntaxTree?)"/>
+    public override bool IsEquivalentTo([NotNullWhen(true)] SyntaxTree? other)
     {
-        if (other is null)
+        if (other is not XmlSyntaxTree tree)
             return false;
 
-        if (string.Equals(_text.Text, other._text.Text, StringComparison.Ordinal))
+        if (string.Equals(_text.Text, tree._text.Text, StringComparison.Ordinal))
             return true;
 
-        if (_root.ContainsDiagnostics || other._root.ContainsDiagnostics)
-            return string.Equals(CollapseWhitespace(_text.Text), CollapseWhitespace(other._text.Text), StringComparison.Ordinal);
+        if (_root.ContainsDiagnostics || tree._root.ContainsDiagnostics)
+            return string.Equals(CollapseWhitespace(_text.Text), CollapseWhitespace(tree._text.Text), StringComparison.Ordinal);
 
-        return XmlDocumentComparer.AreEquivalent(_root.Green, other._root.Green);
+        return XmlDocumentComparer.AreEquivalent(_root.Green, tree._root.Green);
     }
 
     protected override SyntaxNode GetRootCore() => _root;

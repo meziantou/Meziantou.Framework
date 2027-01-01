@@ -189,27 +189,43 @@ internal sealed class WasiStandardInput : Stream
     }
 
     /// <summary>Reads the bytes that are available: returns false when a read has to wait. A read of 0 bytes is the end of the stream.</summary>
-    public bool TryRead(Span<byte> buffer, out int read)
+    public bool TryRead(Span<byte> buffer, out int read) => TryRead(buffer, buffer.Length, out read);
+
+    /// <summary>
+    /// Reads the bytes that are available, as <see cref="TryRead(Span{byte}, out int)"/>. When there are none, the stream of
+    /// the host is read for <paramref name="requested"/> bytes: the module has other buffers after this one.
+    /// </summary>
+    public bool TryRead(Span<byte> buffer, int requested, out int read)
     {
         lock (_lock)
         {
             read = 0;
-            return buffer.IsEmpty || TryReadCore(buffer, out read);
+            return buffer.IsEmpty || TryReadCore(buffer, requested, out read);
         }
     }
 
-    private bool TryReadCore(Span<byte> buffer, out int read)
+    /// <summary>Reads the bytes that were already received, without reading the stream of the host: a read of 0 bytes is not the end of the stream.</summary>
+    public int ReadReceived(Span<byte> buffer)
+    {
+        lock (_lock)
+        {
+            var read = Math.Min(_count, buffer.Length);
+            _buffer.AsSpan(_start, read).CopyTo(buffer);
+            _start += read;
+            _count -= read;
+            return read;
+        }
+    }
+
+    private bool TryReadCore(Span<byte> buffer, int requested, out int read)
     {
         read = 0;
-        if (!IsReadyOrStart(buffer.Length))
+        if (!IsReadyOrStart(requested))
             return false;
 
         if (_count > 0)
         {
-            read = Math.Min(_count, buffer.Length);
-            _buffer.AsSpan(_start, read).CopyTo(buffer);
-            _start += read;
-            _count -= read;
+            read = ReadReceived(buffer);
         }
         else if (_error is { } error)
         {
@@ -224,11 +240,16 @@ internal sealed class WasiStandardInput : Stream
     /// <summary>Reads bytes, and waits for them: the wait checks the interruption of <paramref name="store"/>. A read of 0 bytes is the end of the stream.</summary>
     /// <exception cref="WasiSleep.InterruptedException">The interruption action of the store stopped the wait: no byte is lost.</exception>
     [UnsupportedOSPlatform("browser")]
-    public int Read(Span<byte> buffer, WasmStore? store)
+    public int Read(Span<byte> buffer, WasmStore? store) => Read(buffer, buffer.Length, store);
+
+    /// <summary>Reads bytes, and waits for them, as <see cref="Read(Span{byte}, WasmStore?)"/>. The stream of the host is read for <paramref name="requested"/> bytes.</summary>
+    /// <exception cref="WasiSleep.InterruptedException">The interruption action of the store stopped the wait: no byte is lost.</exception>
+    [UnsupportedOSPlatform("browser")]
+    public int Read(Span<byte> buffer, int requested, WasmStore? store)
     {
         while (true)
         {
-            if (TryRead(buffer, out var read))
+            if (TryRead(buffer, requested, out var read))
                 return read;
 
             WasiSleep.CheckInterrupt(store);
@@ -272,7 +293,7 @@ internal sealed class WasiStandardInput : Stream
                 if (buffer.IsEmpty)
                     return 0;
 
-                if (TryReadCore(buffer.Span, out var read))
+                if (TryReadCore(buffer.Span, buffer.Length, out var read))
                     return read;
 
                 _changed ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

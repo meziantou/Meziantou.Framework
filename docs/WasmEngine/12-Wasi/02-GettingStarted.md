@@ -66,6 +66,12 @@ The components of WASI 0.3 have other limits, for their [sockets](05-Network.md#
 
 A call of `poll_oneoff` has 16,384 subscriptions at most (`inval`). The file systems have their own limits: see [File system](03-FileSystem.md).
 
+### Standard input
+
+A program that reads a standard input that is not seekable, such as a pipe or a console, waits for its first byte. `fd_read` then returns the bytes that are available, even when they do not fill all the buffers of the program.
+
+A program that must not wait sets the `NONBLOCK` flag of the file descriptor 0 (`fd_fdstat_set_flags`, or `fcntl` with `O_NONBLOCK` in C): `fd_read` returns the error `again` (`EAGAIN` in C) while no byte is available, and 0 bytes only at the end of the input. The stream is read in the background, so the first call can return `again` even when the stream has bytes: the program calls `fd_read` again, or waits for the input with `poll_oneoff`.
+
 ## The exit code
 
 `proc_exit` ends the program: it throws a [WasiExitException](cref:Meziantou.Framework.WasmEngine.Wasi.WasiExitException), which the module cannot catch, and which [Run](cref:Meziantou.Framework.WasmEngine.Wasi.WasiContext.Run) converts to the exit code:

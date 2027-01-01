@@ -1,3 +1,5 @@
+using System.Runtime.Versioning;
+
 namespace Meziantou.Framework.WasmEngine.Wasi.Internal;
 
 internal sealed partial class WasiImplementation
@@ -252,7 +254,17 @@ internal sealed partial class WasiImplementation
         // A descriptor that is not open for reading fails as on POSIX (EBADF), before its rights are checked
         var stream = GetReadableStream(entry);
         entry.Require(WasiRights.FdRead);
-        var total = stream is null ? 0 : ReadVectors(memory, iovecs, iovecCount, stream, offset: null);
+        uint total;
+        if (stream is WasiStandardInput input && !OperatingSystem.IsBrowser())
+        {
+            if (!TryReadInput(memory, iovecs, iovecCount, input, canWait: (entry.Flags & WasiRights.FdFlagNonblock) == 0, out total))
+                return WasiErrno.Again;
+        }
+        else
+        {
+            total = stream is null ? 0 : ReadVectors(memory, iovecs, iovecCount, stream, offset: null);
+        }
+
         memory.WriteUInt32(readAddress, total);
         return WasiErrno.Success;
     }
@@ -320,9 +332,11 @@ internal sealed partial class WasiImplementation
             for (var i = 0; i < iovecCount && total < (uint)_maxTransferSize; i++)
             {
                 var buffer = GetVector(memory, vectors, i, total);
-                var read = ReadFully(stream, buffer, CurrentStore);
+                var read = ReadFully(stream, buffer);
                 total += (uint)read;
-                if (read < buffer.Length)
+
+                // A stream that is not seekable can wait for the bytes of the next buffer
+                if (read < buffer.Length || (total > 0 && !stream.CanSeek))
                     break;
             }
 
@@ -337,15 +351,71 @@ internal sealed partial class WasiImplementation
         }
     }
 
+    /// <summary>
+    /// Reads the standard input into the buffers of the vectors. Only the first byte can wait: the next buffers receive the
+    /// bytes that came with it. Returns false when <paramref name="canWait"/> is false and the read would have to wait; a read
+    /// of 0 bytes is the end of the input, or a read into empty buffers.
+    /// </summary>
+    [UnsupportedOSPlatform("browser")]
+    private bool TryReadInput(WasiMemory memory, uint iovecs, uint iovecCount, WasiStandardInput input, bool canWait, out uint total)
+    {
+        var vectors = new WasiMemory(memory.Slice(iovecs, (ulong)iovecCount * IovecSize));
+        total = 0;
+        for (var i = 0; i < iovecCount && total < (uint)_maxTransferSize; i++)
+        {
+            var buffer = GetVector(memory, vectors, i, total);
+            if (buffer.IsEmpty)
+                continue;
+
+            int read;
+            if (total > 0)
+            {
+                read = input.ReadReceived(buffer);
+            }
+            else
+            {
+                var requested = GetRequestedBytes(vectors, i, iovecCount);
+                if (canWait)
+                {
+                    // The wait checks the interruption of the store
+                    read = input.Read(buffer, requested, CurrentStore);
+                }
+                else if (!input.TryRead(buffer, requested, out read))
+                {
+                    return false;
+                }
+            }
+
+            total += (uint)read;
+            if (read < buffer.Length)
+                break;
+        }
+
+        return true;
+    }
+
+    /// <summary>Returns the number of bytes of the vectors from <paramref name="index"/>. The sum stops after some vectors: a module can give millions of them, and a read can return fewer bytes.</summary>
+    private int GetRequestedBytes(WasiMemory vectors, int index, uint count)
+    {
+        const int MaxVectors = 1024;
+        var requested = 0UL;
+        var end = Math.Min((ulong)index + MaxVectors, count);
+        for (var i = (ulong)index; i < end; i++)
+        {
+            requested += vectors.ReadUInt32((i * IovecSize) + 4);
+        }
+
+        return (int)Math.Min(requested, (ulong)_maxTransferSize);
+    }
+
     // A stream can return fewer bytes than available: a short read of a file means the end of the file for the module. A
-    // stream that is not seekable (the standard input) returns what it has, without waiting for more
-    private static int ReadFully(Stream stream, Span<byte> buffer, WasmStore? store)
+    // stream that is not seekable returns what it has, without waiting for more
+    private static int ReadFully(Stream stream, Span<byte> buffer)
     {
         var total = 0;
         while (total < buffer.Length)
         {
-            // The standard input can wait: the wait checks the interruption of the store
-            var read = stream is WasiStandardInput input && !OperatingSystem.IsBrowser() ? input.Read(buffer[total..], store) : stream.Read(buffer[total..]);
+            var read = stream.Read(buffer[total..]);
             if (read == 0)
                 break;
 

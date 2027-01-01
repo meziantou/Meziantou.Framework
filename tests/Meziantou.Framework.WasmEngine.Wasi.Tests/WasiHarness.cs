@@ -121,14 +121,24 @@ internal sealed class WasiHarness : IDisposable
         return written;
     }
 
-    public WasiErrno TryRead(int fd, int count, out string text)
+    public WasiErrno TryRead(int fd, int count, out string text) => TryRead(fd, [count], out text);
+
+    /// <summary>Reads into several vectors, whose sizes are <paramref name="counts"/>.</summary>
+    public WasiErrno TryRead(int fd, int[] counts, out string text)
     {
-        var buffer = Allocate(count);
-        var iovec = Allocate(8);
-        BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((int)iovec), buffer);
-        BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((int)iovec + 4), (uint)count);
+        // The buffers are contiguous: the text is the bytes that follow the address of the first one
+        var buffer = Allocate(counts.Sum());
+        var iovecs = Allocate(8 * counts.Length);
+        var address = buffer;
+        for (var i = 0; i < counts.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((int)iovecs + (i * 8)), address);
+            BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((int)iovecs + (i * 8) + 4), (uint)counts[i]);
+            address += (uint)counts[i];
+        }
+
         var result = Allocate(4);
-        var errno = Call(() => Wasi.FdRead(Memory, fd, iovec, 1, result));
+        var errno = Call(() => Wasi.FdRead(Memory, fd, iovecs, (uint)counts.Length, result));
         text = errno == WasiErrno.Success ? Encoding.UTF8.GetString(Memory, (int)buffer, (int)ReadUInt32(result)) : "";
         return errno;
     }

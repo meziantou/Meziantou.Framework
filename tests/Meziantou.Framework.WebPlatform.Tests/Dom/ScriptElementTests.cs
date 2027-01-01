@@ -142,6 +142,39 @@ public sealed class ScriptElementTests : IDisposable
         Assert.Empty(Executed);
     }
 
+    [Theory]
+    [InlineData("<select><button><selectedcontent></selectedcontent></button><option>a<svg><script>x()</script></svg></option></select>")]
+    [InlineData("<select><button><selectedcontent></selectedcontent></button><option>a<script>x()</script></option></select>")]
+    [InlineData("<select><option>a<svg><script>x()</script></svg></option><button><selectedcontent></selectedcontent></button></select>")]
+    [InlineData("<select><button><selectedcontent></selectedcontent></button><option>a<svg><script>x()")]
+    public void InnerHtmlScriptsOfAnOption_DoNotRunWhenTheOptionIsCopiedIntoSelectedContent(string html)
+    {
+        // The scripts set by innerHTML never run, and the copy of the option omits them
+        var document = Load("<!DOCTYPE html><body>");
+        document.Body!.InnerHtml = html;
+        _contexts.EventLoop.RunUntilIdle();
+
+        var script = document.QuerySelector("option script")!;
+        Assert.True(script is SvgScriptElement svgScript ? svgScript.Core.AlreadyStarted : ((HtmlScriptElement)script).AlreadyStarted);
+
+        var selectedContent = document.QuerySelector("selectedcontent")!;
+        Assert.Equal("a", selectedContent.TextContent);
+        Assert.Null(selectedContent.QuerySelector("script"));
+
+        // Selecting the option again copies it again
+        var select = (HtmlSelectElement)document.QuerySelector("select")!;
+        select.SelectedIndex = -1;
+        Assert.Equal("", selectedContent.TextContent);
+        select.SelectedIndex = 0;
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("a", selectedContent.TextContent);
+        Assert.Null(selectedContent.QuerySelector("script"));
+
+        document.Body.AppendChild(select.CloneNode(subtree: true));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Empty(Executed);
+    }
+
     [Fact]
     public void CreateContextualFragmentScripts_RunWhenInserted()
     {

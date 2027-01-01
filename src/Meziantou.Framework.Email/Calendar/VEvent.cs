@@ -66,11 +66,10 @@ public sealed class VEvent : CalendarComponent
     public bool IsAllDay => Start?.IsDate ?? false;
 
     /// <summary>Gets or sets the recurrence rule (<c>RRULE</c>), or <see langword="null"/> when there is none or when it cannot be read. <see cref="GetOccurrences"/> returns the occurrences of the event: the ones of the rule do not include the start of the event when the rule does not give it.</summary>
-    /// <exception cref="ArgumentException">The rule is not valid: it has parts that cannot be used together.</exception>
     public RecurrenceRule? RecurrenceRule
     {
         get => RecurrenceRules.Read(this);
-        set => SetValue("RRULE", RecurrenceRules.Format(value));
+        set => SetValue("RRULE", value?.ToString());
     }
 
     /// <summary>Gets the dates of the occurrences the recurrence excludes (<c>EXDATE</c>).</summary>
@@ -213,14 +212,14 @@ public sealed class VEvent : CalendarComponent
 
         if (FindTimeZone(start) is not { } timeZone || timeZone.GetUtcOffset(start.Value) is null)
         {
-            rule = rule with { EndDate = DateTime.SpecifyKind(until, DateTimeKind.Unspecified) };
+            rule = rule.WithEndDate(DateTime.SpecifyKind(until, DateTimeKind.Unspecified));
             return rule.GetEventOccurrences(start.Value);
         }
 
         // The local times are not in the order of the times in UTC around a transition: the occurrences are compared in UTC.
         // An offset is less than a day: it is needed only for the occurrences less than a day from the end.
         var untilTicks = until.Ticks;
-        rule = rule with { EndDate = new DateTime(Math.Min(untilTicks + TimeSpan.TicksPerDay, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified) };
+        rule = rule.WithEndDate(new DateTime(Math.Min(untilTicks + TimeSpan.TicksPerDay, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified));
         return rule.GetEventOccurrences(start.Value).Where((date, index) =>
             index == 0 ||
             date.Ticks <= untilTicks - TimeSpan.TicksPerDay ||

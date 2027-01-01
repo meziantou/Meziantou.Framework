@@ -299,7 +299,7 @@ public partial class RecurrenceRuleTests
     public void GetHumanText_en_us_EndDateSetProgrammatically()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY;UNTIL=20260103");
-        rrule = rrule with { EndDate = new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc) };
+        rrule = rrule.WithEndDate(new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc));
 
         Assert.Equal("every day until January 3, 2026 at 0:00 UTC", rrule.GetHumanText(CultureInfo.InvariantCulture));
     }

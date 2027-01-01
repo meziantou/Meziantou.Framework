@@ -83,7 +83,17 @@ public static partial class SchedulingFuzzTargets
         FuzzAssert.Equal(Describe(rule), Describe(reparsed), "The rule parts change when Text is parsed back");
         FuzzAssert.True(rule.Equals(reparsed) && rule.GetHashCode() == reparsed.GetHashCode(), "The rule parsed back from Text is not equal to the rule");
 
-        // A rule changed with other parts is written in a calendar only when its text can be read
+        // The public methods that change a rule always give a valid one, with the value they set
+        foreach (var changed in (RecurrenceRule[])[rule.WithInterval(3), rule.WithOccurrences(2), rule.WithOccurrences(null), rule.WithEndDate(new DateTime(2030, 1, 1, 8, 0, 0)), rule.WithEndDate(new DateTime(2030, 1, 1, 8, 0, 0), isDateOnly: true), rule.WithEndDate(null)])
+        {
+            FuzzAssert.True(RecurrenceRule.TryParse(changed.Text, out var changedReparsed), $"A changed rule is not valid: {FuzzAssert.Format(changed.Text)}");
+            FuzzAssert.Equal(changed.EndDate, changedReparsed?.EndDate, "UNTIL of a changed rule changes when Text is parsed back");
+            FuzzAssert.Equal(Describe(changed), Describe(changedReparsed!), "The rule parts of a changed rule change when Text is parsed back");
+        }
+
+        FuzzAssert.Equal(ruleText, rule.Text, "A method that changes a copy changes the rule");
+
+        // Only the library can create a rule with other parts: it is written in a calendar only when its text can be read
         foreach (var changed in (RecurrenceRule[])[rule with { Occurrences = 2 }, rule with { EndDate = new DateTime(2030, 1, 1) }, rule with { ByMonthDays = [1] }, rule with { BySetPositions = [1] }])
         {
             var calendar = new InternetCalendar { Events = { new Event { RecurrenceRule = changed } } };
@@ -152,7 +162,7 @@ public static partial class SchedulingFuzzTargets
         if (rule.Occurrences is { } count)
         {
             var unbounded = RecurrenceRule.Parse(text);
-            unbounded = unbounded with { Occurrences = null };
+            unbounded = unbounded.WithOccurrences(null);
             var expected = unbounded.GetNextOccurrences(start).Take(Math.Min(count, MaxOccurrences)).ToList();
             FuzzAssert.True(occurrences.SequenceEqual(expected), $"{description}: COUNT does not keep the first occurrences of the rule without it{Environment.NewLine}Expected: {Format(expected)}{Environment.NewLine}Actual:   {Format(occurrences)}");
         }
@@ -160,7 +170,7 @@ public static partial class SchedulingFuzzTargets
         if (rule.EndBound is { } bound)
         {
             var unbounded = RecurrenceRule.Parse(text);
-            unbounded = unbounded with { EndDate = null };
+            unbounded = unbounded.WithEndDate(null);
             var expected = unbounded.GetNextOccurrences(start).Take(MaxOccurrences).TakeWhile(occurrence => occurrence.Ticks <= bound.Ticks).ToList();
             FuzzAssert.True(occurrences.SequenceEqual(expected), $"{description}: UNTIL does not keep the occurrences of the rule without it up to {Format(bound)}{Environment.NewLine}Expected: {Format(expected)}{Environment.NewLine}Actual:   {Format(occurrences)}");
         }

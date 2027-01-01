@@ -35,8 +35,8 @@ namespace Meziantou.Framework.Scheduling;
 /// <para>An RFC 2445 extension rule part, whose name starts with <c>X-</c>, is kept in <see cref="Text"/> and ignored by the evaluation.
 /// Any other unknown rule part makes the rule invalid.</para>
 /// <para>The start date of the enumeration is the DTSTART of the recurrence: COUNT and INTERVAL are counted from it.</para>
-/// <para>A rule is immutable. <see cref="Parse(string)"/> creates it, and a <see langword="with"/> expression copies it with other
-/// values. Two rules are equal when they have the same <see cref="Text"/>.</para>
+/// <para>A rule is immutable. <see cref="Parse(string)"/> creates it, and <see cref="WithInterval"/>,
+/// <see cref="WithOccurrences"/> and <see cref="WithEndDate"/> copy it with another value, so a rule is always valid. Two rules are equal when they have the same <see cref="Text"/>.</para>
 /// </remarks>
 public abstract record RecurrenceRule : IRecurrenceRule
 {
@@ -67,15 +67,14 @@ public abstract record RecurrenceRule : IRecurrenceRule
     /// <see cref="DateTimeKind.Unspecified"/> value, a date being stored as its first instant.</para>
     /// <para>An instant bounds the occurrences generated from a <see cref="DateTimeKind.Utc"/> or <see cref="DateTimeKind.Local"/>
     /// start date, or from a <see cref="DateTimeOffset"/>, by instant, and a wall-clock reading bounds every occurrence by wall clock.</para>
-    /// <para>A parsed date designates the whole day, so it keeps every occurrence on that day, whatever its time. Setting this
-    /// property stores a date-time, unless <see cref="IsEndDateDateOnly"/> is set afterwards. UNTIL has a precision of one second, so a date-time bounds the occurrences at that
+    /// <para>A parsed date designates the whole day, so it keeps every occurrence on that day, whatever its time. UNTIL has a precision of one second, so a date-time bounds the occurrences at that
     /// precision: an occurrence within the second of the value, such as one taking the fractional second of the start date, is kept.</para>
-    /// <para>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="Occurrences"/> must be <see langword="null"/> when this property has a value. It is validated when the occurrences are enumerated.</para>
+    /// <para>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="Occurrences"/> is <see langword="null"/> when this property has a value.</para>
     /// </remarks>
     public DateTime? EndDate
     {
         get => field;
-        init
+        internal init
         {
             field = value;
             IsEndDateDateOnly = false;
@@ -83,8 +82,8 @@ public abstract record RecurrenceRule : IRecurrenceRule
     }
 
     /// <summary>Gets a value indicating whether <see cref="EndDate"/> is a date without a time (<c>UNTIL=20240131</c>), which includes the whole day.</summary>
-    /// <remarks>The parser sets it when UNTIL is a DATE value. Setting <see cref="EndDate"/> resets it, so set this property after <see cref="EndDate"/>. The time and the <see cref="DateTime.Kind"/> of <see cref="EndDate"/> are then ignored.</remarks>
-    public bool IsEndDateDateOnly { get; init; }
+    /// <remarks>The time and the <see cref="DateTime.Kind"/> of <see cref="EndDate"/> are then ignored.</remarks>
+    public bool IsEndDateDateOnly { get; internal init; }
 
     /// <summary>Gets the last value an occurrence can take: the last tick of the second of <see cref="EndDate"/>, or of its day when it was parsed from a DATE value.</summary>
     /// <remarks>UNTIL is written with a precision of one second, so an occurrence with a fractional second, which it takes from the start date, is compared at that precision.</remarks>
@@ -99,12 +98,11 @@ public abstract record RecurrenceRule : IRecurrenceRule
     internal string? EndDateText => EndDate is { } endDate ? Utilities.EndDateToString(endDate, IsEndDateDateOnly) : null;
 
     /// <summary>The number of occurrences before the recurrence ends.</summary>
-    /// <remarks>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="EndDate"/> must be <see langword="null"/> when this property has a value. It is validated when the occurrences are enumerated.</remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    /// <remarks>UNTIL and COUNT cannot be used in the same recurrence rule, so <see cref="EndDate"/> is <see langword="null"/> when this property has a value.</remarks>
     public int? Occurrences
     {
         get => field;
-        init
+        internal init
         {
             if (value.HasValue)
             {
@@ -116,11 +114,10 @@ public abstract record RecurrenceRule : IRecurrenceRule
     }
 
     /// <summary>The interval between occurrences. Must be greater than or equal to 1.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
     public int Interval
     {
         get => field;
-        init
+        internal init
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
             field = value;
@@ -128,11 +125,10 @@ public abstract record RecurrenceRule : IRecurrenceRule
     } = 1;
 
     /// <summary>The first day of the week for the recurrence rule.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a day of the week.</exception>
     public DayOfWeek WeekStart
     {
         get => field;
-        init
+        internal init
         {
             if (value is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The value is not a day of the week.");
@@ -143,51 +139,88 @@ public abstract record RecurrenceRule : IRecurrenceRule
 
     /// <summary>Limits occurrences to specific seconds (0-59). A BYSECOND value of 60 denotes a
     /// leap second, which <see cref="DateTime"/> cannot represent, and is normalized to 59.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<int>? BySeconds
     {
         get;
-        init => field = CopyValues(value, "BYSECOND", min: 0, max: 60, allowNegative: false);
+        internal init => field = CopyValues(value, "BYSECOND", min: 0, max: 60, allowNegative: false);
     }
 
     /// <summary>Limits occurrences to specific minutes (0-59).</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<int>? ByMinutes
     {
         get;
-        init => field = CopyValues(value, "BYMINUTE", min: 0, max: 59, allowNegative: false);
+        internal init => field = CopyValues(value, "BYMINUTE", min: 0, max: 59, allowNegative: false);
     }
 
     /// <summary>Limits occurrences to specific hours (0-23).</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<int>? ByHours
     {
         get;
-        init => field = CopyValues(value, "BYHOUR", min: 0, max: 23, allowNegative: false);
+        internal init => field = CopyValues(value, "BYHOUR", min: 0, max: 23, allowNegative: false);
     }
 
     /// <summary>Limits occurrences to specific months (1-12).</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<int> ByMonths
     {
         get;
-        init => field = CopyValues(value, "BYMONTH", min: 1, max: 12, allowNegative: false);
+        internal init => field = CopyValues(value, "BYMONTH", min: 1, max: 12, allowNegative: false);
     } = [];
 
     /// <summary>Limits occurrences to specific days of the month (1-31, -1 to -31). It cannot be used when the frequency is weekly.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<int> ByMonthDays
     {
         get;
-        init => field = CopyValues(value, "BYMONTHDAY", min: 1, max: 31, allowNegative: true);
+        internal init => field = CopyValues(value, "BYMONTHDAY", min: 1, max: 31, allowNegative: true);
     } = [];
 
     /// <summary>Limits occurrences to specific positions in the recurrence set (1-366, -1 to -366). It can only be used with another BYxxx rule part.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<int>? BySetPositions
     {
         get;
-        init => field = CopyValues(value, "BYSETPOS", min: 1, max: 366, allowNegative: true);
+        internal init => field = CopyValues(value, "BYSETPOS", min: 1, max: 366, allowNegative: true);
+    }
+
+    /// <summary>Returns a copy of the rule with another <see cref="Interval"/>.</summary>
+    /// <param name="interval">The interval between occurrences.</param>
+    /// <returns>The new rule. This rule is not modified.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is less than 1.</exception>
+    public RecurrenceRule WithInterval(int interval)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(interval, 1);
+
+        return this with { Interval = interval };
+    }
+
+    /// <summary>Returns a copy of the rule that ends after a number of occurrences. It replaces <see cref="EndDate"/>, as COUNT and UNTIL cannot be used together.</summary>
+    /// <param name="occurrences">The number of occurrences, or <see langword="null"/> to remove COUNT, which keeps <see cref="EndDate"/>.</param>
+    /// <returns>The new rule. This rule is not modified.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="occurrences"/> is negative.</exception>
+    public RecurrenceRule WithOccurrences(int? occurrences)
+    {
+        if (occurrences is not { } count)
+            return this with { Occurrences = null };
+
+        ArgumentOutOfRangeException.ThrowIfNegative(count, nameof(occurrences));
+
+        return this with { Occurrences = count, EndDate = null };
+    }
+
+    /// <summary>Returns a copy of the rule that ends at a date. It replaces <see cref="Occurrences"/>, as COUNT and UNTIL cannot be used together.</summary>
+    /// <param name="endDate">The end date (inclusive), or <see langword="null"/> to remove UNTIL, which keeps <see cref="Occurrences"/>.</param>
+    /// <param name="isDateOnly"><see langword="true"/> to include the whole day of <paramref name="endDate"/>, whose time and kind are ignored; <see langword="false"/> to end at its exact time.</param>
+    /// <returns>The new rule. This rule is not modified.</returns>
+    public RecurrenceRule WithEndDate(DateTime? endDate, bool isDateOnly = false)
+    {
+        if (endDate is not { } date)
+            return this with { EndDate = null };
+
+        // The same value as the one the parser reads from a date
+        if (isDateOnly)
+        {
+            date = DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified);
+        }
+
+        return this with { EndDate = date, IsEndDateDateOnly = isDateOnly, Occurrences = null };
     }
 
     /// <summary>Gets a value indicating whether the recurrence rule never ends.</summary>
@@ -816,7 +849,7 @@ public abstract record RecurrenceRule : IRecurrenceRule
         }
     }
 
-    /// <summary>Throws when a value of the rule cannot be written as a valid recurrence rule, which setting properties that cannot be used together allows.</summary>
+    /// <summary>Throws when the rule has parts that cannot be used together. Only code of this library can create such a rule.</summary>
     /// <exception cref="InvalidOperationException">The rule is not valid.</exception>
     internal void EnsureValid()
     {
@@ -825,7 +858,7 @@ public abstract record RecurrenceRule : IRecurrenceRule
     }
 
     /// <summary>Gets a description of the first rule parts that RFC 5545 section 3.3.10 does not allow together, or <see langword="null"/> when the rule is valid. The properties check their own values.</summary>
-    /// <remarks>It is shared by the parser and the evaluation, so a rule built by setting properties obeys the same rules as a parsed one.</remarks>
+    /// <remarks>It is shared by the parser and the evaluation, so a rule the library changes obeys the same rules as a parsed one.</remarks>
     private string? GetValidationError()
     {
         var frequency = Frequency.None;

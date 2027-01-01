@@ -188,7 +188,7 @@ internal sealed class TimeZoneOnsets
         if (rule.EndDate is { Kind: DateTimeKind.Utc } until)
         {
             // The end of the rule is in UTC, and the onsets are local times with the offset before the transition
-            rule = rule with { EndDate = new DateTime(Math.Clamp(until.Ticks + offsetFrom.Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified) };
+            rule = rule.WithEndDate(new DateTime(Math.Clamp(until.Ticks + offsetFrom.Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified));
         }
 
         var previous = start;

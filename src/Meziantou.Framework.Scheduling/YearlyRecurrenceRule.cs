@@ -22,27 +22,24 @@ public sealed record YearlyRecurrenceRule : RecurrenceRule
     }
 
     /// <summary>Limits occurrences to specific days of the week with optional ordinal positions.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<ByDay>? ByWeekDays
     {
         get;
-        init => field = CopyDays(value);
+        internal init => field = CopyDays(value);
     }
 
     /// <summary>Limits occurrences to specific weeks of the year (1-53, -53 to -1), numbered as RFC 5545 defines using <see cref="RecurrenceRule.WeekStart"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<int>? ByWeekNumbers
     {
         get;
-        init => field = CopyValues(value, "BYWEEKNO", min: 1, max: 53, allowNegative: true);
+        internal init => field = CopyValues(value, "BYWEEKNO", min: 1, max: 53, allowNegative: true);
     }
 
     /// <summary>Limits occurrences to specific days of the year (1-366).</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<int>? ByYearDays
     {
         get;
-        init => field = CopyValues(value, "BYYEARDAY", min: 1, max: 366, allowNegative: true);
+        internal init => field = CopyValues(value, "BYYEARDAY", min: 1, max: 366, allowNegative: true);
     }
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)

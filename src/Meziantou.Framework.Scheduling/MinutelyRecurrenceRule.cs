@@ -18,19 +18,17 @@ public sealed record MinutelyRecurrenceRule : RecurrenceRule
     }
 
     /// <summary>Limits occurrences to specific days of the week.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<DayOfWeek> ByWeekDays
     {
         get;
-        init => field = CopyDays(value);
+        internal init => field = CopyDays(value);
     } = [];
 
     /// <summary>Limits occurrences to specific days of the year (1-366, -1 to -366).</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<int> ByYearDays
     {
         get;
-        init => field = CopyValues(value, "BYYEARDAY", min: 1, max: 366, allowNegative: true);
+        internal init => field = CopyValues(value, "BYYEARDAY", min: 1, max: 366, allowNegative: true);
     } = [];
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)

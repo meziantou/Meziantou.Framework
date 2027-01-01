@@ -466,20 +466,10 @@ public static partial class EmailFuzzTargets
         FuzzAssert.Equal(written, RecurrenceRules.Parse(written)?.ToString(), "A rule written and read back writes a different text");
         CheckOccurrences(ev.GetOccurrences, start, Math.Max(1, rule.Occurrences ?? int.MaxValue));
 
-        // The rule that is set is the one that is read, and an invalid one is not set
-        foreach (var changed in (RecurrenceRule[])[rule, rule with { Occurrences = 2 }, rule with { EndDate = start }, rule with { ByMonthDays = [1] }, rule with { BySetPositions = [1] }])
+        // The rule that is set is the one that is read
+        foreach (var changed in (RecurrenceRule[])[rule, rule.WithInterval(3), rule.WithOccurrences(2), rule.WithEndDate(start)])
         {
-            var todo = new VTodo();
-            try
-            {
-                todo.RecurrenceRule = changed;
-            }
-            catch (ArgumentException)
-            {
-                FuzzAssert.True(todo.GetProperty("RRULE") is null, "An invalid rule is set");
-                continue;
-            }
-
+            var todo = new VTodo { RecurrenceRule = changed };
             FuzzAssert.Equal(changed.Text, todo.RecurrenceRule?.Text, "The rule that is read is not the one that was set");
         }
 

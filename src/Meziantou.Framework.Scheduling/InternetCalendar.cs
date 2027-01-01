@@ -99,7 +99,7 @@ public sealed class InternetCalendar
 
     /// <summary>Converts the calendar to an iCalendar format string.</summary>
     /// <returns>The iCalendar format string representation of this calendar.</returns>
-    /// <exception cref="InvalidOperationException">A value cannot be written, such as an <see cref="Event.RecurrenceRule"/> whose parts cannot be used together.</exception>
+    /// <exception cref="InvalidOperationException">A value cannot be written, such as an <see cref="Event.Status"/> that is not a member of <see cref="EventStatus"/>.</exception>
     public string ToIcs()
     {
         using var writer = new StringWriter(CultureInfo.InvariantCulture);

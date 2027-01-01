@@ -23,11 +23,10 @@ public sealed record MonthlyRecurrenceRule : RecurrenceRule
     }
 
     /// <summary>Limits occurrences to specific days of the week with optional ordinal positions.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A value is out of range.</exception>
     public IReadOnlyList<ByDay> ByWeekDays
     {
         get;
-        init => field = CopyDays(value);
+        internal init => field = CopyDays(value);
     } = [];
 
     private protected override IEnumerable<DateTime> GetNextOccurrencesInternal(DateTime startDate, DateTime? endBound)

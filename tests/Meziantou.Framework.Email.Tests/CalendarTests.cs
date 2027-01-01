@@ -75,24 +75,12 @@ public sealed class CalendarTests
     }
 
     [Fact]
-    public void RecurrenceRule_SetterRejectsPartsThatCannotBeUsedTogether()
+    public void RecurrenceRule_Setter()
     {
-        var rule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=3");
+        var rule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=3").WithEndDate(new DateTime(2026, 3, 1), isDateOnly: true);
         var ev = new VEvent { RecurrenceRule = rule };
         var todo = new VTodo { RecurrenceRule = rule };
-        RecurrenceRule[] invalidRules =
-        [
-            rule with { EndDate = new DateTime(2026, 3, 1) },
-            RecurrenceRule.Parse("FREQ=WEEKLY") with { ByMonthDays = [1] },
-            RecurrenceRule.Parse("FREQ=MONTHLY") with { BySetPositions = [1] },
-        ];
-        foreach (var invalidRule in invalidRules)
-        {
-            Assert.Throws<ArgumentException>(() => ev.RecurrenceRule = invalidRule);
-            Assert.Throws<ArgumentException>(() => todo.RecurrenceRule = invalidRule);
-        }
-
-        // The previous rule is kept
+        Assert.Equal("FREQ=DAILY;UNTIL=20260301", ev.GetProperty("RRULE")?.Value);
         Assert.Equal(rule, ev.RecurrenceRule);
         Assert.Equal(rule, todo.RecurrenceRule);
 

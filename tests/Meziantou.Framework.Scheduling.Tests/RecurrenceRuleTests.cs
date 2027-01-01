@@ -363,7 +363,7 @@ public partial class RecurrenceRuleTests
     public void GetNextOccurrence_DateTimeOffset_LocalUntil_IsComparedByInstant()
     {
         var rrule = RecurrenceRule.Parse("FREQ=HOURLY");
-        rrule = rrule with { EndDate = new DateTime(2026, 01, 01, 01, 00, 00, DateTimeKind.Utc).ToLocalTime() };
+        rrule = rrule.WithEndDate(new DateTime(2026, 01, 01, 01, 00, 00, DateTimeKind.Utc).ToLocalTime());
 
         Assert.Equal(
             new DateTimeOffset(2026, 01, 01, 02, 30, 00, TimeSpan.FromHours(2)),
@@ -386,12 +386,12 @@ public partial class RecurrenceRuleTests
     public void GetNextOccurrence_DateTimeOffset_UtcUntilAtTheEndOfTheDateRange()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY");
-        rrule = rrule with { EndDate = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc) };
+        rrule = rrule.WithEndDate(DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc));
         Assert.Equal(
             new DateTimeOffset(9999, 12, 31, 09, 00, 00, TimeSpan.FromHours(2)),
             rrule.GetNextOccurrence(new DateTimeOffset(9999, 12, 31, 09, 00, 00, TimeSpan.FromHours(2))));
 
-        rrule = rrule with { EndDate = new DateTime(1, 1, 1, 1, 0, 0, DateTimeKind.Utc) };
+        rrule = rrule.WithEndDate(new DateTime(1, 1, 1, 1, 0, 0, DateTimeKind.Utc));
         Assert.Null(rrule.GetNextOccurrence(new DateTimeOffset(1, 1, 1, 0, 0, 0, TimeSpan.FromHours(-5))));
     }
 
@@ -599,24 +599,35 @@ public partial class RecurrenceRuleTests
     }
 
     [Fact]
-    public void Interval_SetterRejectsValuesBelowOne()
+    public void WithInterval()
     {
-        var rrule = RecurrenceRule.Parse("FREQ=DAILY");
+        var rrule = RecurrenceRule.Parse("FREQ=MONTHLY;UNTIL=20240331;BYDAY=-1FR;X-NAME=value");
+        var copy = rrule.WithInterval(2);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => rrule with { Interval = 0 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => rrule with { Interval = -1 });
-        Assert.Equal(1, rrule.Interval);
+        Assert.IsType<MonthlyRecurrenceRule>(copy);
+        Assert.True(copy.IsEndDateDateOnly);
+        Assert.Equal("FREQ=MONTHLY;INTERVAL=2;UNTIL=20240331;BYDAY=-1FR;X-NAME=value", copy.Text);
+        Assert.Equal("FREQ=MONTHLY;UNTIL=20240331;BYDAY=-1FR;X-NAME=value", rrule.Text);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => rrule.WithInterval(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => rrule.WithInterval(-1));
     }
 
-    [Fact]
-    public void Occurrences_SetterRejectsNegativeValues()
+    [Theory]
+    [InlineData("FREQ=DAILY", 3, "FREQ=DAILY;COUNT=3")]
+    [InlineData("FREQ=DAILY;COUNT=5", 0, "FREQ=DAILY;COUNT=0")]
+    [InlineData("FREQ=DAILY;COUNT=5", null, "FREQ=DAILY")]
+    [InlineData("FREQ=DAILY;UNTIL=20240101", 3, "FREQ=DAILY;COUNT=3")]
+    [InlineData("FREQ=DAILY;UNTIL=20240101", null, "FREQ=DAILY;UNTIL=20240101")]
+    public void WithOccurrences(string text, int? occurrences, string expected)
     {
-        var rrule = RecurrenceRule.Parse("FREQ=DAILY");
+        var rrule = RecurrenceRule.Parse(text);
+        var copy = rrule.WithOccurrences(occurrences);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => rrule with { Occurrences = -1 });
-
-        rrule = rrule with { Occurrences = null };
-        Assert.Null(rrule.Occurrences);
+        Assert.Equal(expected, copy.Text);
+        Assert.Equal(RecurrenceRule.Parse(expected), copy);
+        Assert.Equal(text, rrule.Text);
+        Assert.Throws<ArgumentOutOfRangeException>(() => rrule.WithOccurrences(-1));
     }
 
     [Fact]
@@ -1805,7 +1816,7 @@ public partial class RecurrenceRuleTests
     public void Until_SettingAFractionalEndDate_BoundsTheOccurrencesAtSecondPrecision()
     {
         var rrule = RecurrenceRule.Parse("FREQ=SECONDLY");
-        rrule = rrule with { EndDate = new DateTime(2024, 01, 01, 10, 00, 01, 200) };
+        rrule = rrule.WithEndDate(new DateTime(2024, 01, 01, 10, 00, 01, 200));
 
         Assert.Equal("FREQ=SECONDLY;UNTIL=20240101T100001", rrule.Text);
         AssertOccurrences(rrule.GetNextOccurrences(new DateTime(2024, 01, 01, 10, 00, 00, 500)),
@@ -2289,114 +2300,53 @@ public partial class RecurrenceRuleTests
 
     [Theory]
     [InlineData("FREQ=DAILY;COUNT=3")]
-    [InlineData("FREQ=DAILY;UNTIL=20240101")]
-    public void EndDateAndOccurrences_CannotBeUsedTogether(string text)
+    [InlineData("FREQ=DAILY;UNTIL=20250101")]
+    public void WithEndDate_ReplacesTheEndOfTheRule(string text)
     {
-        var startDate = new DateTime(2024, 01, 01);
-        var rrule = RecurrenceRule.Parse(text) with { EndDate = startDate, Occurrences = 3 };
+        var rrule = RecurrenceRule.Parse(text);
 
-        Assert.Throws<InvalidOperationException>(() => rrule.GetNextOccurrences(startDate).First());
-        Assert.Throws<InvalidOperationException>(() => rrule.GetNextOccurrences(startDate, TimeZoneInfo.Utc).First());
-        Assert.Throws<InvalidOperationException>(() => rrule.GetEventOccurrences(startDate).First());
+        Assert.Equal("FREQ=DAILY;UNTIL=20240101T080000", rrule.WithEndDate(new DateTime(2024, 01, 01, 08, 00, 00)).Text);
+        Assert.Equal("FREQ=DAILY;UNTIL=20240101T080000Z", rrule.WithEndDate(new DateTime(2024, 01, 01, 08, 00, 00, DateTimeKind.Utc)).Text);
+        Assert.Equal("FREQ=DAILY;UNTIL=20240101", rrule.WithEndDate(new DateTime(2024, 01, 01, 08, 00, 00), isDateOnly: true).Text);
+        Assert.Equal(text, rrule.Text);
+    }
 
-        // The order of the properties does not matter
-        Assert.Equal("FREQ=DAILY;UNTIL=20240101T000000", (RecurrenceRule.Parse("FREQ=DAILY;COUNT=3") with { EndDate = startDate, Occurrences = null }).Text);
-        Assert.Equal("FREQ=DAILY;COUNT=3", (RecurrenceRule.Parse("FREQ=DAILY;UNTIL=20240101") with { Occurrences = 3, EndDate = null }).Text);
+    [Fact]
+    public void WithEndDate_Null_RemovesOnlyTheEndDate()
+    {
+        Assert.Equal("FREQ=DAILY", RecurrenceRule.Parse("FREQ=DAILY;UNTIL=20240101").WithEndDate(null).Text);
+        Assert.Equal("FREQ=DAILY;COUNT=3", RecurrenceRule.Parse("FREQ=DAILY;COUNT=3").WithEndDate(null).Text);
+        Assert.False(RecurrenceRule.Parse("FREQ=DAILY").WithEndDate(null, isDateOnly: true).IsEndDateDateOnly);
     }
 
     [Theory]
-    [InlineData(-1)]
-    [InlineData(7)]
-    [InlineData(9)]
-    public void WeekStart_SetterRejectsValuesThatAreNotADayOfWeek(int value)
+    [InlineData("FREQ=YEARLY;BYSECOND=61", "BYSECOND value '61' is invalid. Must be between 0 and 60.")]
+    [InlineData("FREQ=YEARLY;BYMINUTE=60", "BYMINUTE value '60' is invalid. Must be between 0 and 59.")]
+    [InlineData("FREQ=YEARLY;BYHOUR=24", "BYHOUR value '24' is invalid. Must be between 0 and 23.")]
+    [InlineData("FREQ=YEARLY;BYMONTH=13", "BYMONTH value '13' is invalid. Must be between 1 and 12.")]
+    [InlineData("FREQ=YEARLY;BYMONTHDAY=0", "BYMONTHDAY value '0' is invalid. Must be between 1 and 31 or between -31 and -1.")]
+    [InlineData("FREQ=YEARLY;BYHOUR=9;BYSETPOS=-367", "BYSETPOS value '-367' is invalid. Must be between 1 and 366 or between -366 and -1.")]
+    [InlineData("FREQ=YEARLY;BYYEARDAY=367", "BYYEARDAY value '367' is invalid. Must be between 1 and 366 or between -366 and -1.")]
+    [InlineData("FREQ=YEARLY;BYWEEKNO=54", "BYWEEKNO value '54' is invalid. Must be between 1 and 53 or between -53 and -1.")]
+    [InlineData("FREQ=DAILY;COUNT=3;UNTIL=20240101", "Cannot set UNTIL and COUNT in the same recurrence rule.")]
+    [InlineData("FREQ=WEEKLY;BYMONTHDAY=1", "BYMONTHDAY cannot be used when FREQ is WEEKLY.")]
+    [InlineData("FREQ=YEARLY;BYWEEKNO=1;BYDAY=2MO", "BYDAY cannot have a numeric value when BYWEEKNO is specified.")]
+    [InlineData("FREQ=MONTHLY;BYSETPOS=1", "BYSETPOS can only be used in conjunction with another BYxxx rule part.")]
+    public void Parse_RejectsAnInvalidRule(string text, string expectedError)
     {
-        var rrule = RecurrenceRule.Parse("FREQ=WEEKLY;WKST=SU");
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => rrule with { WeekStart = (DayOfWeek)value });
-        Assert.Equal(DayOfWeek.Sunday, rrule.WeekStart);
-        Assert.Equal("FREQ=WEEKLY;WKST=SU", rrule.ToString());
-    }
-
-    [Theory]
-    [InlineData(nameof(RecurrenceRule.BySeconds), 61, "BYSECOND value '61' is invalid. Must be between 0 and 60.")]
-    [InlineData(nameof(RecurrenceRule.ByMinutes), 60, "BYMINUTE value '60' is invalid. Must be between 0 and 59.")]
-    [InlineData(nameof(RecurrenceRule.ByHours), 24, "BYHOUR value '24' is invalid. Must be between 0 and 23.")]
-    [InlineData(nameof(RecurrenceRule.ByMonths), 13, "BYMONTH value '13' is invalid. Must be between 1 and 12.")]
-    [InlineData(nameof(RecurrenceRule.ByMonthDays), 0, "BYMONTHDAY value '0' is invalid. Must be between 1 and 31 or between -31 and -1.")]
-    [InlineData(nameof(RecurrenceRule.BySetPositions), -367, "BYSETPOS value '-367' is invalid. Must be between 1 and 366 or between -366 and -1.")]
-    [InlineData(nameof(YearlyRecurrenceRule.ByYearDays), 367, "BYYEARDAY value '367' is invalid. Must be between 1 and 366 or between -366 and -1.")]
-    [InlineData(nameof(YearlyRecurrenceRule.ByWeekNumbers), 54, "BYWEEKNO value '54' is invalid. Must be between 1 and 53 or between -53 and -1.")]
-    public void With_RejectsAnInvalidValue(string propertyName, int value, string expectedError)
-    {
-        var rrule = Assert.IsType<YearlyRecurrenceRule>(RecurrenceRule.Parse("FREQ=YEARLY"));
-        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => propertyName switch
-        {
-            nameof(RecurrenceRule.BySeconds) => rrule with { BySeconds = [value] },
-            nameof(RecurrenceRule.ByMinutes) => rrule with { ByMinutes = [value] },
-            nameof(RecurrenceRule.ByHours) => rrule with { ByHours = [value] },
-            nameof(RecurrenceRule.ByMonths) => rrule with { ByMonths = [value] },
-            nameof(RecurrenceRule.ByMonthDays) => rrule with { ByMonthDays = [value] },
-            nameof(RecurrenceRule.BySetPositions) => rrule with { BySetPositions = [value] },
-            nameof(YearlyRecurrenceRule.ByYearDays) => rrule with { ByYearDays = [value] },
-            _ => rrule with { ByWeekNumbers = [value] },
-        });
-        Assert.Contains(expectedError, exception.Message);
+        Assert.False(RecurrenceRule.TryParse(text, out _, out var error));
+        Assert.Equal(expectedError, error);
     }
 
     [Fact]
-    public void With_RejectsAnInvalidDay()
+    public void Lists_CannotBeModified()
     {
-        var weekly = Assert.IsType<WeeklyRecurrenceRule>(RecurrenceRule.Parse("FREQ=WEEKLY"));
-        Assert.Throws<ArgumentOutOfRangeException>(() => weekly with { ByWeekDays = [(DayOfWeek)7] });
+        var rrule = RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9");
 
-        var monthly = Assert.IsType<MonthlyRecurrenceRule>(RecurrenceRule.Parse("FREQ=MONTHLY"));
-        Assert.Throws<ArgumentOutOfRangeException>(() => monthly with { ByWeekDays = [new ByDay((DayOfWeek)7)] });
-        Assert.Throws<ArgumentOutOfRangeException>(() => monthly with { ByWeekDays = [new ByDay(DayOfWeek.Monday, 0)] });
-        Assert.Throws<ArgumentOutOfRangeException>(() => monthly with { ByWeekDays = [new ByDay(DayOfWeek.Monday, 54)] });
-    }
-
-    [Fact]
-    public void GetNextOccurrences_RejectsPartsThatCannotBeUsedTogether()
-    {
-        AssertInvalid(RecurrenceRule.Parse("FREQ=WEEKLY") with { ByMonthDays = [1] }, "BYMONTHDAY=1", "BYMONTHDAY cannot be used when FREQ is WEEKLY.");
-        AssertInvalid(RecurrenceRule.Parse("FREQ=MONTHLY") with { BySetPositions = [1] }, "BYSETPOS=1", "BYSETPOS can only be used in conjunction with another BYxxx rule part.");
-
-        static void AssertInvalid(RecurrenceRule rrule, string expectedPart, string expectedError)
-        {
-            // The text stays available, for instance in a debugger, even though it cannot be parsed back
-            Assert.Contains(expectedPart, rrule.Text);
-            Assert.False(RecurrenceRule.TryParse(rrule.Text, out _, out var parseError));
-            Assert.Equal(expectedError, parseError);
-
-            var startDate = new DateTime(2024, 01, 01);
-            var expectedMessage = "The recurrence rule is invalid: " + expectedError;
-            Assert.Equal(expectedMessage, Assert.Throws<InvalidOperationException>(() => rrule.GetNextOccurrences(startDate).ToArray()).Message);
-            Assert.Equal(expectedMessage, Assert.Throws<InvalidOperationException>(() => rrule.GetNextOccurrence(startDate)).Message);
-            Assert.Equal(expectedMessage, Assert.Throws<InvalidOperationException>(() => rrule.GetNextOccurrences(startDate, TimeZoneInfo.Utc).ToArray()).Message);
-        }
-    }
-
-    [Fact]
-    public void With_CopiesTheLists()
-    {
-        var hours = new List<int> { 9 };
-        var rrule = RecurrenceRule.Parse("FREQ=DAILY") with { ByHours = hours };
-        hours.Add(10);
-
-        Assert.Equal("FREQ=DAILY;BYHOUR=9", rrule.Text);
+        // The copies of a rule share its lists
         Assert.Throws<NotSupportedException>(() => ((IList<int>)rrule.ByHours!)[0] = 10);
-    }
-
-    [Fact]
-    public void With_KeepsTheOriginalRuleAndTheOtherParts()
-    {
-        var rrule = RecurrenceRule.Parse("FREQ=MONTHLY;UNTIL=20240331;BYDAY=-1FR;X-NAME=value");
-        var copy = rrule with { Interval = 2 };
-
-        Assert.IsType<MonthlyRecurrenceRule>(copy);
-        Assert.True(copy.IsEndDateDateOnly);
-        Assert.Equal("FREQ=MONTHLY;INTERVAL=2;UNTIL=20240331;BYDAY=-1FR;X-NAME=value", copy.Text);
-        Assert.Equal("FREQ=MONTHLY;UNTIL=20240331;BYDAY=-1FR;X-NAME=value", rrule.Text);
+        Assert.Throws<NotSupportedException>(() => ((IList<int>)rrule.WithInterval(2).ByHours!)[0] = 10);
+        Assert.Equal("FREQ=DAILY;BYHOUR=9", rrule.Text);
     }
 
     [Theory]
@@ -2676,7 +2626,7 @@ public partial class RecurrenceRuleTests
     public void Until_Date_SettingTheEndDateWritesADateTime()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY;UNTIL=20240105");
-        rrule = rrule with { EndDate = new DateTime(2024, 01, 06) };
+        rrule = rrule.WithEndDate(new DateTime(2024, 01, 06));
 
         Assert.Equal("FREQ=DAILY;UNTIL=20240106T000000", rrule.Text);
     }
@@ -2749,7 +2699,7 @@ public partial class RecurrenceRuleTests
     public void Until_Date_SettingTheEndDateMakesItAnExactBound()
     {
         var rrule = RecurrenceRule.Parse("FREQ=DAILY;UNTIL=20260103");
-        rrule = rrule with { EndDate = new DateTime(2026, 01, 03) };
+        rrule = rrule.WithEndDate(new DateTime(2026, 01, 03));
 
         var occurrences = rrule.GetNextOccurrences(new DateTime(2026, 01, 01, 09, 00, 00));
 
@@ -2780,8 +2730,7 @@ public partial class RecurrenceRuleTests
     {
         var startDate = new DateTime(2024, 01, 01, 00, 00, 00, DateTimeKind.Utc).ToLocalTime();
         var rrule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=1");
-        rrule = rrule with { Occurrences = null };
-        rrule = rrule with { EndDate = startDate.AddDays(2).ToUniversalTime() };
+        rrule = rrule.WithEndDate(startDate.AddDays(2).ToUniversalTime());
 
         var occurrences = rrule.GetNextOccurrences(startDate).ToArray();
 
@@ -2794,8 +2743,7 @@ public partial class RecurrenceRuleTests
     {
         var startDate = new DateTime(2024, 01, 01, 12, 00, 00, DateTimeKind.Utc);
         var rrule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=1");
-        rrule = rrule with { Occurrences = null };
-        rrule = rrule with { EndDate = startDate.AddDays(2).ToLocalTime() };
+        rrule = rrule.WithEndDate(startDate.AddDays(2).ToLocalTime());
 
         var occurrences = rrule.GetNextOccurrences(startDate);
 
@@ -2813,11 +2761,9 @@ public partial class RecurrenceRuleTests
     }
 
     [Fact]
-    public void Yearly_ByMonthsAndByMonthDays_SetAfterParsing_AreUsed()
+    public void Yearly_ByMonthsAndByMonthDays_AreUsed()
     {
-        var rrule = RecurrenceRule.Parse("FREQ=YEARLY;BYMONTHDAY=1");
-        rrule = rrule with { ByMonths = [6] };
-        rrule = rrule with { ByMonthDays = [15] };
+        var rrule = RecurrenceRule.Parse("FREQ=YEARLY;BYMONTHDAY=15;BYMONTH=6");
 
         Assert.Equal("FREQ=YEARLY;BYMONTH=6;BYMONTHDAY=15", rrule.Text);
         Assert.Equal("every year on June the 15th", rrule.GetHumanText(CultureInfo.InvariantCulture));
@@ -2936,13 +2882,6 @@ public partial class RecurrenceRuleTests
     }
 
     [Fact]
-    public void GetEventOccurrences_InvalidRule_Throws()
-    {
-        var rule = RecurrenceRule.Parse("FREQ=WEEKLY") with { ByMonthDays = [1] };
-        Assert.Throws<InvalidOperationException>(() => rule.GetEventOccurrences(new DateTime(2026, 01, 15)).First());
-    }
-
-    [Fact]
     public void RecurrenceRule_Types()
     {
         #region RecurrenceRule_Types
@@ -2963,12 +2902,14 @@ public partial class RecurrenceRuleTests
     [InlineData(DateTimeKind.Local)]
     public void IsEndDateDateOnly_IncludesTheWholeDay(DateTimeKind kind)
     {
-        var rule = RecurrenceRule.Parse("FREQ=DAILY") with { EndDate = new DateTime(2024, 01, 02, 08, 00, 00, kind), IsEndDateDateOnly = true };
+        var rule = RecurrenceRule.Parse("FREQ=DAILY").WithEndDate(new DateTime(2024, 01, 02, 08, 00, 00, kind), isDateOnly: true);
+        Assert.Equal(new DateTime(2024, 01, 02), rule.EndDate);
+        Assert.Equal(DateTimeKind.Unspecified, rule.EndDate?.Kind);
         Assert.Equal("FREQ=DAILY;UNTIL=20240102", rule.Text);
         Assert.Equal([new DateTime(2024, 01, 01, 23, 00, 00), new DateTime(2024, 01, 02, 23, 00, 00)], rule.GetNextOccurrences(new DateTime(2024, 01, 01, 23, 00, 00)));
         Assert.HasCount(2, rule.GetNextOccurrences(new DateTime(2024, 01, 01, 23, 00, 00, DateTimeKind.Utc)));
 
-        rule = rule with { EndDate = new DateTime(2024, 01, 02, 08, 00, 00) };
+        rule = rule.WithEndDate(new DateTime(2024, 01, 02, 08, 00, 00));
         Assert.False(rule.IsEndDateDateOnly);
         Assert.Single(rule.GetNextOccurrences(new DateTime(2024, 01, 01, 23, 00, 00)));
     }
@@ -2978,17 +2919,20 @@ public partial class RecurrenceRuleTests
     {
         #region RecurrenceRule_Modify
         var daily = RecurrenceRule.Parse("FREQ=DAILY;BYHOUR=9");
-        var rule = daily with { Interval = 2, Occurrences = 3, ByMinutes = [30] };
+        var rule = daily.WithInterval(2).WithOccurrences(3);
 
         Assert.Equal("FREQ=DAILY;BYHOUR=9", daily.Text);
-        Assert.Equal("FREQ=DAILY;INTERVAL=2;COUNT=3;BYHOUR=9;BYMINUTE=30", rule.Text);
+        Assert.Equal("FREQ=DAILY;INTERVAL=2;COUNT=3;BYHOUR=9", rule.Text);
         Assert.Equal(
             [
-                new DateTime(2024, 01, 01, 09, 30, 00),
-                new DateTime(2024, 01, 03, 09, 30, 00),
-                new DateTime(2024, 01, 05, 09, 30, 00),
+                new DateTime(2024, 01, 01, 09, 00, 00),
+                new DateTime(2024, 01, 03, 09, 00, 00),
+                new DateTime(2024, 01, 05, 09, 00, 00),
             ],
             rule.GetNextOccurrences(new DateTime(2024, 01, 01)));
+
+        // UNTIL replaces COUNT
+        Assert.Equal("FREQ=DAILY;INTERVAL=2;UNTIL=20240131;BYHOUR=9", rule.WithEndDate(new DateTime(2024, 01, 31), isDateOnly: true).Text);
         #endregion
     }
 

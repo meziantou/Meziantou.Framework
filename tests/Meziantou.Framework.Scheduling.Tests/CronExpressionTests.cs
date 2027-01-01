@@ -542,11 +542,69 @@ public sealed class CronExpressionTests
     [InlineData("0 0 31 2,4,6,9,11 *")]
     [InlineData("0 0 1 * * * 2020")]
     [InlineData("0 0 0 29 2 * 2025-2027")]
+    [InlineData("0 0 0 29 2 * 1971-9999/2")]
+    [InlineData("0 0 0 29 2 * 2100,2200,2300")]
+    [InlineData("0 0 1 * 1#2")]
+    [InlineData("0 0 29 2 MON#4")]
+    [InlineData("0 0 L-30 2,4 *")]
     public void GetNextOccurrences_NeverMatchingExpression_Ends(string expression)
     {
         var cron = CronExpression.Parse(expression);
 
         Assert.Empty(cron.GetNextOccurrences(new DateTime(2025, 1, 1)));
+        Assert.Empty(cron.GetNextOccurrences(new DateTime(2025, 1, 1)));
+    }
+
+    [Theory]
+    [InlineData("0 0 29 2 *", "0001-01-01", "0004-02-29", "0008-02-29", "0012-02-29")]
+    [InlineData("0 0 29 2 *", "2090-01-01", "2092-02-29", "2096-02-29", "2104-02-29", "2108-02-29")]
+    [InlineData("0 0 29 2 *", "2096-02-29T00:00:01", "2104-02-29")]
+    [InlineData("0 0 29 2 *", "2196-02-29", "2196-02-29", "2204-02-29")]
+    [InlineData("0 0 29 2 *", "1996-03-01", "2000-02-29", "2004-02-29")]
+    [InlineData("0 0 29 2 MON", "2024-01-01", "2044-02-29", "2072-02-29", "2112-02-29", "2140-02-29", "2168-02-29", "2196-02-29")]
+    [InlineData("0 0 * 2 SUN#5", "2024-01-01", "2032-02-29", "2060-02-29", "2088-02-29", "2128-02-29")]
+    [InlineData("0 0 31 * FRI", "2024-01-01", "2024-05-31", "2025-01-31", "2025-10-31", "2026-07-31")]
+    [InlineData("0 0 13 * FRI", "2024-01-01", "2024-09-13", "2024-12-13", "2025-06-13", "2026-02-13", "2026-03-13", "2026-11-13")]
+    [InlineData("30 12 31 * *", "2024-03-31T12:31:00", "2024-05-31T12:30:00", "2024-07-31T12:30:00", "2024-08-31T12:30:00", "2024-10-31T12:30:00", "2024-12-31T12:30:00", "2025-01-31T12:30:00", "2025-03-31T12:30:00")]
+    [InlineData("0 0 0 29 2 * 2098-2102,2105,2400", "2024-01-01", "2400-02-29")]
+    public void GetNextOccurrences_SeldomMatchingExpression(string expression, string startDate, params string[] expectedOccurrences)
+    {
+        var cron = CronExpression.Parse(expression);
+        var start = DateTime.Parse(startDate, CultureInfo.InvariantCulture);
+        var expectedDates = expectedOccurrences.Select(value => DateTime.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+
+        // The expression keeps what the first enumeration computes
+        AssertOccurrencesStartWith(cron.GetNextOccurrences(start), expectedDates);
+        AssertOccurrencesStartWith(cron.GetNextOccurrences(start), expectedDates);
+    }
+
+    [Fact]
+    public void GetNextOccurrences_LastLeapDay_EndsTheEnumeration()
+    {
+        var occurrences = CronExpression.Parse("0 0 29 2 *").GetNextOccurrences(new DateTime(9990, 1, 1)).ToArray();
+
+        Assert.HasCount(2, occurrences);
+        AssertOccurrencesStartWith(occurrences, new DateTime(9992, 2, 29), new DateTime(9996, 2, 29));
+    }
+
+    [Theory]
+    [InlineData("2024-01-10T10:30:30", "2024-01-10T10:30:40")]
+    [InlineData("2024-01-10T10:30:41", "2024-01-10T10:45:20")]
+    [InlineData("2024-01-10T10:31:30", "2024-01-10T10:45:20")]
+    [InlineData("2024-01-10T10:46:00", "2024-01-10T14:30:20")]
+    [InlineData("2024-01-10T11:30:30", "2024-01-10T14:30:20")]
+    [InlineData("2024-01-10T14:45:41", "2024-01-20T10:30:20")]
+    [InlineData("2024-01-10T23:59:59", "2024-01-20T10:30:20")]
+    [InlineData("2024-01-11T12:31:30", "2024-01-20T10:30:20")]
+    [InlineData("2024-01-20T14:45:41", "2024-03-10T10:30:20")]
+    [InlineData("2024-02-10T10:30:30", "2024-03-10T10:30:20")]
+    [InlineData("2024-03-31T23:59:59", "2026-01-10T10:30:20")]
+    [InlineData("2025-01-10T10:30:30", "2026-01-10T10:30:20")]
+    public void GetNextOccurrences_StartBetweenOccurrences_RestartsTheSmallerFields(string startDate, string expectedOccurrence)
+    {
+        var cron = CronExpression.Parse("20,40 30,45 10,14 10,20 1,3 * 2024/2");
+
+        AssertOccurrencesStartWith(cron.GetNextOccurrences(DateTime.Parse(startDate, CultureInfo.InvariantCulture)), DateTime.Parse(expectedOccurrence, CultureInfo.InvariantCulture));
     }
 
     [Fact]

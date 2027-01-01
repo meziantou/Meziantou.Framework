@@ -1,6 +1,7 @@
 #if NETCOREAPP3_0_OR_GREATER
 using System.Numerics;
 #endif
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Scheduling;
@@ -45,6 +46,14 @@ public sealed class CronExpression : IRecurrenceRule, IEquatable<CronExpression>
     private readonly CronField _dayOfWeek;
     private readonly CronField _year;
 
+    // The values of the time fields, where bit n is set when the value n matches. They are never empty.
+    private readonly ulong _secondMask;
+    private readonly ulong _minuteMask;
+    private readonly ulong _hourMask;
+
+    // Created by the first enumeration that needs more than the month following its start. Threads that race create equal calendars.
+    private MatchingCalendar? _calendar;
+
     private CronExpression(string expression, CronField seconds, CronField minutes, CronField hours, CronField dayOfMonth, CronField month, CronField dayOfWeek, CronField year)
     {
         _expression = expression;
@@ -55,6 +64,9 @@ public sealed class CronExpression : IRecurrenceRule, IEquatable<CronExpression>
         _month = month;
         _dayOfWeek = dayOfWeek;
         _year = year;
+        _secondMask = seconds.GetMask(maxValue: 59);
+        _minuteMask = minutes.GetMask(maxValue: 59);
+        _hourMask = hours.GetMask(maxValue: 23);
     }
 
     public static CronExpression Parse(string expression)
@@ -654,28 +666,14 @@ public sealed class CronExpression : IRecurrenceRule, IEquatable<CronExpression>
         }
 
         var cursor = new OccurrenceCursor(new DateTime(ticks, kind));
-        if (!TryMoveToOccurrence(ref cursor))
+        if (!TryMoveToFirstOccurrence(ref cursor))
             yield break;
 
-        while (true)
+        do
         {
             yield return cursor.ToDateTime(kind);
-
-            // Fast path: the next occurrence is in the same minute, so the other fields still match
-            if (cursor.Second < 59)
-            {
-                var second = _seconds.GetNext(cursor.Second + 1);
-                if (second >= 0)
-                {
-                    cursor.Second = second;
-                    continue;
-                }
-            }
-
-            cursor.Second++;
-            if (!TryMoveToOccurrence(ref cursor))
-                yield break;
         }
+        while (TryMoveToNextSecond(ref cursor) || TryMoveToNextMinute(ref cursor));
     }
 
     /// <summary>Gets all occurrences of the expression, reading <paramref name="startDate"/> as a wall-clock time in <paramref name="timeZone"/>.</summary>
@@ -722,146 +720,201 @@ public sealed class CronExpression : IRecurrenceRule, IEquatable<CronExpression>
         return Utilities.SkipBefore(GetNextOccurrences(Utilities.GetEarliestWallClock(startDate, timeZone), timeZone), startDate);
     }
 
-    // Moves the cursor to the first occurrence at or after its current position. The search ends when
-    // no field can match anymore, or when it goes beyond the last year representable by DateTime.
-    private bool TryMoveToOccurrence(ref OccurrenceCursor cursor)
+    // Moves the cursor to the first occurrence at or after its current position. Returns false when there is none
+    // up to the last year representable by DateTime.
+    private bool TryMoveToFirstOccurrence(ref OccurrenceCursor cursor)
     {
-        while (true)
+        if (_year.GetNext(cursor.Year) != cursor.Year)
         {
-            // Propagate the carries of the previous step
-            if (cursor.Second > 59)
-            {
-                cursor.Second = 0;
-                cursor.Minute++;
-            }
-
-            if (cursor.Minute > 59)
-            {
-                cursor.Minute = 0;
-                cursor.Hour++;
-            }
-
-            if (cursor.Hour > 23)
-            {
-                cursor.Hour = 0;
-                cursor.Day++;
-            }
-
-            if (cursor.Month > 12)
-            {
-                cursor.Month = 1;
-                cursor.Year++;
-            }
-
-            if (cursor.Year > MaxYear)
-                return false;
-
-            // Check year
-            var year = _year.GetNext(cursor.Year);
-            if (year < 0 || year > MaxYear)
-                return false;
-
-            if (year != cursor.Year)
-            {
-                cursor.Year = year;
-                cursor.Month = 1;
-                cursor.ResetDay();
-            }
-
-            // Check month
-            var month = _month.GetNext(cursor.Month);
-            if (month < 0)
-            {
-                cursor.Year++;
-                cursor.Month = 1;
-                cursor.ResetDay();
-                continue;
-            }
-
-            if (month != cursor.Month)
-            {
-                cursor.Month = month;
-                cursor.ResetDay();
-            }
-
-            // Check day of month and day of week
-            if (cursor.DayMaskYear != cursor.Year || cursor.DayMaskMonth != cursor.Month)
-            {
-                cursor.DayMask = GetDayMask(cursor.Year, cursor.Month);
-                cursor.DayMaskYear = cursor.Year;
-                cursor.DayMaskMonth = cursor.Month;
-            }
-
-            var remainingDays = cursor.DayMask >> cursor.Day;
-            if (remainingDays is 0)
-            {
-                cursor.Month++;
-                cursor.ResetDay();
-                continue;
-            }
-
-            var day = cursor.Day + TrailingZeroCount(remainingDays);
-            if (day != cursor.Day)
-            {
-                cursor.Day = day;
-                cursor.ResetTime();
-            }
-
-            // Check hour
-            var hour = _hours.GetNext(cursor.Hour);
-            if (hour < 0)
-            {
-                cursor.Day++;
-                cursor.ResetTime();
-                continue;
-            }
-
-            if (hour != cursor.Hour)
-            {
-                cursor.Hour = hour;
-                cursor.Minute = 0;
-                cursor.Second = 0;
-            }
-
-            // Check minute
-            var minute = _minutes.GetNext(cursor.Minute);
-            if (minute < 0)
-            {
-                cursor.Hour++;
-                cursor.Minute = 0;
-                cursor.Second = 0;
-                continue;
-            }
-
-            if (minute != cursor.Minute)
-            {
-                cursor.Minute = minute;
-                cursor.Second = 0;
-            }
-
-            // Check second
-            var second = _seconds.GetNext(cursor.Second);
-            if (second < 0)
-            {
-                cursor.Minute++;
-                cursor.Second = 0;
-                continue;
-            }
-
-            cursor.Second = second;
-            return true;
+            // No month of this year matches
+            cursor.Month = 12;
         }
+        else if (_month.GetNext(cursor.Month) == cursor.Month)
+        {
+            cursor.DayMask = GetDayMask(DateTime.DaysInMonth(cursor.Year, cursor.Month), cursor.FirstDayOfWeek);
+            if (((cursor.DayMask >> cursor.Day) & 1) is not 0)
+            {
+                // Only the first day has a lower bound on its time. When the hour or the minute does not match, no smaller
+                // field matters, so these fields move to their last value to make the search continue after them.
+                if (((_hourMask >> cursor.Hour) & 1) is 0)
+                {
+                    cursor.Minute = 59;
+                    cursor.Second = 59;
+                }
+                else if (((_minuteMask >> cursor.Minute) & 1) is 0)
+                {
+                    cursor.Second = 59;
+                }
+                else
+                {
+                    // The start itself may match, so the search begins after the previous second
+                    cursor.Second--;
+                }
+
+                return TryMoveToNextSecond(ref cursor) || TryMoveToNextMinute(ref cursor);
+            }
+
+            return TryMoveToNextDay(ref cursor);
+        }
+
+        return TryMoveToNextMonth(ref cursor);
     }
 
-    // Gets the days of the month matching both the day-of-month and the day-of-week fields. Bit n is set when day n matches.
-    private ulong GetDayMask(int year, int month)
+    // Moves the cursor to the next matching second of the same minute. Returns false when there is none. The values of a field
+    // that are greater than the current one are the bits above it.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryMoveToNextSecond(ref OccurrenceCursor cursor)
     {
-        var daysInMonth = DateTime.DaysInMonth(year, month);
-        var mask = (ulong.MaxValue >> (63 - daysInMonth)) & ~1UL;
-        if (_dayOfMonth.IsAll && _dayOfWeek.IsAll)
-            return mask;
+        var seconds = _secondMask >> (cursor.Second + 1);
+        if (seconds is 0)
+            return false;
 
-        var firstDayOfWeek = (int)new DateTime(year, month, 1).DayOfWeek;
+        cursor.Second += 1 + TrailingZeroCount(seconds);
+        return true;
+    }
+
+    // Moves the cursor to the first occurrence after the current minute. A field without a greater value restarts at its first
+    // value, and the next larger field moves.
+    private bool TryMoveToNextMinute(ref OccurrenceCursor cursor)
+    {
+        cursor.Second = TrailingZeroCount(_secondMask);
+
+        var minutes = _minuteMask >> (cursor.Minute + 1);
+        if (minutes is not 0)
+        {
+            cursor.Minute += 1 + TrailingZeroCount(minutes);
+            return true;
+        }
+
+        cursor.Minute = TrailingZeroCount(_minuteMask);
+
+        var hours = _hourMask >> (cursor.Hour + 1);
+        if (hours is not 0)
+        {
+            cursor.Hour += 1 + TrailingZeroCount(hours);
+            return true;
+        }
+
+        return TryMoveToNextDay(ref cursor);
+    }
+
+    // Moves the cursor to the first occurrence of the first matching day after the current one
+    private bool TryMoveToNextDay(ref OccurrenceCursor cursor)
+    {
+        var days = cursor.DayMask >> (cursor.Day + 1);
+        if (days is 0)
+            return TryMoveToNextMonth(ref cursor);
+
+        cursor.Day += 1 + TrailingZeroCount(days);
+        MoveToFirstTime(ref cursor);
+        return true;
+    }
+
+    // Moves the cursor to the first occurrence of the first month after the current one that has a matching day
+    private bool TryMoveToNextMonth(ref OccurrenceCursor cursor)
+    {
+        var calendar = _calendar;
+        if (!cursor.HasYearData)
+        {
+            cursor.MoveToYear(cursor.Year);
+
+            // The calendar costs more than a few months, so an enumeration that only needs the next selected month does not create it
+            if (calendar is null)
+            {
+                if (!TryMoveToNextSelectedMonth(ref cursor))
+                    return false;
+
+                if (cursor.DayMask is not 0)
+                {
+                    MoveToFirstDay(ref cursor);
+                    return true;
+                }
+            }
+        }
+
+        if (calendar is null)
+        {
+            calendar = new MatchingCalendar(this);
+            _calendar = calendar;
+        }
+
+        var month = cursor.Month + 1;
+        var months = calendar.GetMonths(cursor.YearType) >> month;
+        if (months is 0)
+        {
+            // Without this check, an expression such as "0 0 30 2 *" would look at every year
+            if (!calendar.HasMatchingMonth)
+                return false;
+
+            month = 0;
+            do
+            {
+                var year = _year.GetNext(cursor.Year + 1);
+                if (year is < 0 or > MaxYear)
+                    return false;
+
+                cursor.MoveToYear(year);
+                months = calendar.GetMonths(cursor.YearType);
+            }
+            while (months is 0);
+        }
+
+        cursor.Month = month + TrailingZeroCount(months);
+        var firstDayOfWeek = cursor.SetMonthStart();
+        cursor.DayMask = calendar.GetDayMask(GetDaysInMonth(cursor.Month, cursor.IsLeapYear), firstDayOfWeek);
+        MoveToFirstDay(ref cursor);
+        return true;
+    }
+
+    // Moves the cursor to the next month of the month field, which may have no matching day. Returns false when there is no such month.
+    private bool TryMoveToNextSelectedMonth(ref OccurrenceCursor cursor)
+    {
+        var selectedMonths = _month.GetMask(maxValue: 12) & ~1UL;
+        var months = selectedMonths >> (cursor.Month + 1);
+        if (months is not 0)
+        {
+            cursor.Month += 1 + TrailingZeroCount(months);
+        }
+        else
+        {
+            var year = _year.GetNext(cursor.Year + 1);
+            if (year is < 0 or > MaxYear)
+                return false;
+
+            cursor.MoveToYear(year);
+            cursor.Month = TrailingZeroCount(selectedMonths);
+        }
+
+        var firstDayOfWeek = cursor.SetMonthStart();
+        cursor.DayMask = GetDayMask(GetDaysInMonth(cursor.Month, cursor.IsLeapYear), firstDayOfWeek);
+        return true;
+    }
+
+    private void MoveToFirstDay(ref OccurrenceCursor cursor)
+    {
+        cursor.Day = TrailingZeroCount(cursor.DayMask);
+        MoveToFirstTime(ref cursor);
+    }
+
+    private void MoveToFirstTime(ref OccurrenceCursor cursor)
+    {
+        cursor.Hour = TrailingZeroCount(_hourMask);
+        cursor.Minute = TrailingZeroCount(_minuteMask);
+        cursor.Second = TrailingZeroCount(_secondMask);
+    }
+
+    // The number of days of the year before each month, for the months 1 to 12
+    private static ReadOnlySpan<ushort> DaysBeforeMonth => [0, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+
+    private static int GetDaysBeforeMonth(int month, bool isLeapYear) => DaysBeforeMonth[month] + (isLeapYear && month > 2 ? 1 : 0);
+
+    // From March to July and from August to December, the months have 31 and 30 days in turn
+    private static int GetDaysInMonth(int month, bool isLeapYear) => month is 2 ? (isLeapYear ? 29 : 28) : 30 + ((month + (month >> 3)) & 1);
+
+    // Gets the days of the month matching both the day-of-month and the day-of-week fields. Bit n is set when day n matches.
+    private ulong GetDayMask(int daysInMonth, int firstDayOfWeek)
+    {
+        var mask = (ulong.MaxValue >> (63 - daysInMonth)) & ~1UL;
         if (!_dayOfMonth.IsAll)
         {
             mask &= GetDayOfMonthMask(daysInMonth, firstDayOfWeek);
@@ -1009,21 +1062,20 @@ public sealed class CronExpression : IRecurrenceRule, IEquatable<CronExpression>
     [StructLayout(LayoutKind.Auto)]
     private struct OccurrenceCursor
     {
-        public int Year;
         public int Month;
         public int Day;
         public int Hour;
         public int Minute;
         public int Second;
 
-        public int DayMaskYear;
-        public int DayMaskMonth;
+        // The matching days of the month
         public ulong DayMask;
 
-        private int _dateTicksYear;
-        private int _dateTicksMonth;
-        private int _dateTicksDay;
-        private long _dateTicks;
+        // The number of days from 0001-01-01 to the first day of the year
+        private int _yearStart;
+
+        // The ticks of the first day of the month
+        private long _monthStartTicks;
 
         public OccurrenceCursor(DateTime value)
         {
@@ -1033,36 +1085,123 @@ public sealed class CronExpression : IRecurrenceRule, IEquatable<CronExpression>
             Hour = value.Hour;
             Minute = value.Minute;
             Second = value.Second;
+            _monthStartTicks = value.Date.Ticks - ((Day - 1) * TimeSpan.TicksPerDay);
         }
 
-        public DateTime ToDateTime(DateTimeKind kind)
+        public int Year { get; private set; }
+
+        /// <summary>Gets the type of the year in a <see cref="MatchingCalendar"/>. It is only set by <see cref="MoveToYear"/>.</summary>
+        public int YearType { get; private set; }
+
+        /// <summary>Gets whether <see cref="MoveToYear"/> was called, which an enumeration that stays in its first month does not need.</summary>
+        public bool HasYearData { get; private set; }
+
+        public readonly bool IsLeapYear => YearType >= 7;
+
+        /// <summary>Gets the day of the week of the first day of the month.</summary>
+        public readonly int FirstDayOfWeek => (int)new DateTime(_monthStartTicks).DayOfWeek;
+
+        public void MoveToYear(int year)
         {
-            // Consecutive occurrences are often on the same day, so the ticks of the date are cached
-            if (_dateTicksDay != Day || _dateTicksMonth != Month || _dateTicksYear != Year)
+            // Most of the time, the year is the next one
+            if (HasYearData && year == Year + 1)
             {
-                _dateTicks = new DateTime(Year, Month, Day).Ticks;
-                _dateTicksYear = Year;
-                _dateTicksMonth = Month;
-                _dateTicksDay = Day;
+                _yearStart += IsLeapYear ? 366 : 365;
+            }
+            else
+            {
+                var previousYears = year - 1;
+                _yearStart = (previousYears * 365) + (previousYears / 4) - (previousYears / 100) + (previousYears / 400);
+                HasYearData = true;
             }
 
-            return new DateTime(_dateTicks + (((Hour * 3600L) + (Minute * 60L) + Second) * TimeSpan.TicksPerSecond), kind);
+            Year = year;
+            YearType = GetDayOfWeek(_yearStart) + (DateTime.IsLeapYear(year) ? 7 : 0);
         }
 
-        public void ResetDay()
+        /// <summary>Updates the date of the first day of the month, and returns its day of the week.</summary>
+        public int SetMonthStart()
         {
-            Day = 1;
-            ResetTime();
+            var monthStart = _yearStart + GetDaysBeforeMonth(Month, IsLeapYear);
+            _monthStartTicks = monthStart * TimeSpan.TicksPerDay;
+            return GetDayOfWeek(monthStart);
         }
 
-        public void ResetTime()
+        public readonly DateTime ToDateTime(DateTimeKind kind)
         {
-            Hour = 0;
-            Minute = 0;
-            Second = 0;
+            var seconds = ((((((Day - 1) * 24) + Hour) * 60) + Minute) * 60) + Second;
+            return new DateTime(_monthStartTicks + (seconds * TimeSpan.TicksPerSecond), kind);
         }
+
+        // 0001-01-01 is a Monday
+        private static int GetDayOfWeek(int days) => (int)((uint)(days + 1) % 7);
     }
 
+    // The matching days of a month only depend on its number of days and on the day of the week of its first day, and the
+    // matching months of a year on its type: the day of the week of January 1st, plus 7 for a leap year. The results for all
+    // the cases are computed once, so that the months and the years without any matching day are skipped.
+    private sealed class MatchingCalendar
+    {
+        private const int MinDaysInMonth = 28;
+
+        private readonly uint[] _dayMasks = new uint[4 * 7];
+        private readonly ushort[] _months = new ushort[2 * 7];
+
+        public MatchingCalendar(CronExpression expression)
+        {
+            // For each number of days, the days of the week on which a month with a matching day can start
+            Span<int> firstDaysOfWeek = stackalloc int[4];
+            var allMonthsMatch = true;
+            for (var i = 0; i < firstDaysOfWeek.Length; i++)
+            {
+                var matchingFirstDays = 0;
+                for (var firstDayOfWeek = 0; firstDayOfWeek < 7; firstDayOfWeek++)
+                {
+                    var mask = (uint)expression.GetDayMask(MinDaysInMonth + i, firstDayOfWeek);
+                    _dayMasks[(i * 7) + firstDayOfWeek] = mask;
+                    if (mask is not 0)
+                    {
+                        matchingFirstDays |= 1 << firstDayOfWeek;
+                    }
+                }
+
+                firstDaysOfWeek[i] = matchingFirstDays;
+                allMonthsMatch &= matchingFirstDays is 0x7F;
+            }
+
+            var selectedMonths = (uint)expression._month.GetMask(maxValue: 12) & ~1u;
+            if (allMonthsMatch)
+            {
+                _months.AsSpan().Fill((ushort)selectedMonths);
+                HasMatchingMonth = true;
+                return;
+            }
+
+            for (var yearType = 0; yearType < _months.Length; yearType++)
+            {
+                var isLeapYear = yearType >= 7;
+                var months = 0;
+                for (var remainingMonths = selectedMonths; remainingMonths is not 0; remainingMonths &= remainingMonths - 1)
+                {
+                    var month = TrailingZeroCount(remainingMonths);
+                    var firstDayOfWeek = (yearType + GetDaysBeforeMonth(month, isLeapYear)) % 7;
+                    months |= ((firstDaysOfWeek[GetDaysInMonth(month, isLeapYear) - MinDaysInMonth] >> firstDayOfWeek) & 1) << month;
+                }
+
+                _months[yearType] = (ushort)months;
+                HasMatchingMonth |= months is not 0;
+            }
+        }
+
+        /// <summary>Gets whether a month of any type of year has a matching day.</summary>
+        public bool HasMatchingMonth { get; }
+
+        /// <summary>Gets the months with a matching day. Bit n is set when month n has one.</summary>
+        public uint GetMonths(int yearType) => _months[yearType];
+
+        /// <summary>Gets the matching days of a month. Bit n is set when day n matches.</summary>
+        public ulong GetDayMask(int daysInMonth, int firstDayOfWeek) => _dayMasks[((daysInMonth - MinDaysInMonth) * 7) + firstDayOfWeek];
+    }
 
     // Values are stored as a bitmask: bit n is set when the value n is part of the field. The year field
     // (1970-9999, 8030 values) uses an array of 64-bit words instead, where bit n is set for the year 1970 + n.
@@ -1230,6 +1369,9 @@ public sealed class CronExpression : IRecurrenceRule, IEquatable<CronExpression>
             builder.AddRange(value, value, 1);
             return builder.Build();
         }
+
+        // Gets the values of a field other than the year as bits. Every bit up to the maximum value is set when any value matches.
+        public ulong GetMask(int maxValue) => IsAll ? ulong.MaxValue >> (63 - maxValue) : Bits;
 
         // Gets the smallest value of the field greater than or equal to value, or -1 if there is none.
         public int GetNext(int value)

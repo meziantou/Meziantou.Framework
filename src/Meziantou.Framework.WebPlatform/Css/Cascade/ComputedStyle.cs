@@ -1575,7 +1575,7 @@ internal sealed partial class ComputedStyle
             return Default(property, inherit: inherited);
 
         text = ResolveTreeCountingFunctionsOfOuterTree(text, cascaded.TreeScope);
-        switch (InfraAscii.ToAsciiLowercase(text))
+        switch (GetCssWideKeyword(text))
         {
             case "initial":
                 return Default(property, inherit: false);
@@ -1737,10 +1737,10 @@ internal sealed partial class ComputedStyle
         if (substituted is null || CssSubstitution.UsesTaintedUrl(substituted, taintedRanges))
             return null;
 
-        var longhands = ParseSubstitutedValue(name, substituted);
+        var longhands = ParseSubstitutedValue(name, substituted, Engine);
         if (longhands is not [{ ShorthandName: null }] && unitlessLength && double.TryParse(substituted.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
         {
-            longhands = ParseSubstitutedValue(name, substituted.Trim() + "px");
+            longhands = ParseSubstitutedValue(name, substituted.Trim() + "px", Engine);
         }
 
         // (the value the computed value is computed from, as for a declaration without substitution functions)
@@ -1748,17 +1748,25 @@ internal sealed partial class ComputedStyle
     }
 
     /// <summary>Parses the value of a property (a longhand or a shorthand) after substitution.</summary>
-    private static List<CssLonghandValue>? ParseSubstitutedValue(string property, string substituted)
+    private static List<CssLonghandValue>? ParseSubstitutedValue(string property, string substituted, StyleEngine engine)
     {
+        if (engine.LongSubstitutions.CanCache(substituted.Length))
+            return engine.LongSubstitutions.GetLonghands(property, substituted, Parse);
+
         // The elements that use the same variables have the same substituted values: they are parsed once
         var cache = ParsedValueCache.CanCache(property, substituted) ? ParsedValueCache.SubstitutedValues : null;
         if (cache is not null && cache.TryGetValue(atRule: null, property, substituted, out var cached))
             return cached;
 
-        var values = ParseSubstitutedValue(substituted, out var originalText);
-        var longhands = CssShorthands.ParseValue(property, values, originalText);
+        var longhands = Parse(property, substituted);
         cache?.Add(atRule: null, property, substituted, longhands);
         return longhands;
+
+        static List<CssLonghandValue>? Parse(string property, string substituted)
+        {
+            var values = ParseSubstitutedValue(substituted, out var originalText);
+            return CssShorthands.ParseValue(property, values, originalText);
+        }
     }
 
     /// <summary>
@@ -1833,7 +1841,7 @@ internal sealed partial class ComputedStyle
         if (substituted is null || CssSubstitution.UsesTaintedUrl(substituted, taintedRanges))
             return null;
 
-        return ParseSubstitutedValue(shorthand, substituted);
+        return ParseSubstitutedValue(shorthand, substituted, context.Style.Engine);
     }
 
     /// <summary>
@@ -2150,7 +2158,7 @@ internal sealed partial class ComputedStyle
         // revert-rule roll back the cascade from the declaration
         if (substituted is not null && !ReferenceEquals(substituted, text))
         {
-            var keyword = InfraAscii.ToAsciiLowercase(substituted);
+            var keyword = GetCssWideKeyword(substituted);
             if (cascaded.RollBackSubstitution is { } rollBack && rollbacks < MaxSubstitutionRollbacks && keyword is "revert" or "revert-layer" or "revert-rule")
                 return ComputeCustomProperty(name, rollBack.Invoke(keyword), registration, rollbacks + 1, nullWhenInvalid);
 
@@ -2197,11 +2205,14 @@ internal sealed partial class ComputedStyle
         return computed;
     }
 
+    /// <summary>Returns a value that may be a CSS-wide keyword in lowercase, or an empty string when it is too long to be one (it is not copied).</summary>
+    private static string GetCssWideKeyword(string text) => text.Length <= "revert-layer".Length ? InfraAscii.ToAsciiLowercase(text) : "";
+
     /// <summary>Resolves a CSS-wide keyword value of a custom property (https://drafts.csswg.org/css-variables/#defining-variables).</summary>
     private bool TryResolveKeyword(string name, string text, CustomPropertyRegistration? registration, out string? value)
     {
         var inherits = registration?.Inherits ?? true;
-        switch (InfraAscii.ToAsciiLowercase(text.Trim()))
+        switch (GetCssWideKeyword(text.Trim()))
         {
             case "initial":
                 value = GetRegisteredInitialValue(registration);

@@ -176,6 +176,9 @@ internal sealed partial class StyleEngine
     /// <summary>The computed values that do not depend on the element, by property and specified value (see <see cref="CssValueComputer.Compute"/>).</summary>
     internal ContextFreeValueCache ContextFreeValues { get; } = new();
 
+    /// <summary>The work on the long texts of the substitutions, shared by the elements that substitute the same texts.</summary>
+    internal LongSubstitutionCache LongSubstitutions { get; } = new();
+
     /// <summary>
     /// The computed initial values that do not depend on the element, by property index (see <see cref="CssPropertyEntry.DefinitionIndex"/>),
     /// once computed (by this engine or by another one): <see cref="CssValueComputer.ComputeInitialValue"/> computes them, and the styles refer to them instead of

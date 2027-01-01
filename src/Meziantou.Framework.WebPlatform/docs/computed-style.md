@@ -518,6 +518,10 @@ like the imported style sheets (`DocumentRequest.Initiator` is null), when the d
   substitutes one of its items, chosen with the random base value of its key. A value that comes from `attr()`, directly or
   through a custom property or an `if()` condition, is attr-tainted: the property is invalid at computed-value time when
   the value contains a URL (`url()`, `src()`, a string of `image-set()`).
+- **Long values**: each element evaluates its own substitution functions, and the work on the long texts (more than 256
+  characters) is reused between the elements that substitute the same ones: the tokens of a value, the text that results from
+  the substitution, and its longhands (`LongSubstitutionCache`, one per style engine, with the last texts only). A long
+  custom property used by many elements is not copied and parsed for each of them.
 - Lengths are absolute (`px`), the angles, times, frequencies and resolutions use their canonical unit (`deg`, `s`, `hz`,
   `dppx`), the math functions (`calc()`, `min()`, `clamp()`, `round()`, trigonometric functions...) are simplified, and the
   URLs are absolute. The font-relative units use the metrics of the fonts selected by the font matching (see

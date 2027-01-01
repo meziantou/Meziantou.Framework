@@ -846,7 +846,111 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<div style='--x: 1px'><p style='--y: 2px'><span><b id=target style='display: block; width: calc(var(--x) + var(--y))'></b></span></p></div>", "width", "3px")]
     [InlineData("<style>@property --r { syntax: '*'; inherits: false }</style><div style='--r: 1px'><p><span id=target style='--x: var(--r, 2px)'></span></p></div>", "--x", "2px")] // Not inherited
     [InlineData("<style>@property --r { syntax: '*'; inherits: false }</style><div style='--r: 1px'><p id=target style='--r: inherit'></p></div>", "--r", "1px")]
-    public void CustomProperties(string html, string property, string expected) => Assert.Equal(expected, Get(html, property));
+    public void CustomProperties(string html, string property, string expected)
+    {
+        Assert.Equal(expected, Get(html, property));
+
+        // The same values when the work on all the texts is reused, as it is for the long ones
+        var document = Parse(html);
+        document.GetStyleEngine().LongSubstitutions.MinTextLength = 0;
+        foreach (var element in document.QuerySelectorAll("*").Cast<Element>())
+        {
+            _ = document.DefaultView!.GetComputedStyle(element).GetPropertyValue(property);
+        }
+
+        Assert.Equal(expected, GetStyle(document, "#target").GetPropertyValue(property));
+    }
+
+    [Theory]
+    [InlineData("font-family: var(--long)", "font-family")]
+    [InlineData("font: 10px var(--long)", "font-family")]
+    [InlineData("--a: var(--long); font-family: var(--a), var(--a)", "font-family")]
+    [InlineData("color: if(style(--unknown): var(--long); else: green)", "color")]
+    public void CustomProperties_LongValueIsReused(string declarations, string property)
+    {
+        // The long value is not copied for each element
+        const int Count = 200;
+        var value = string.Join(", ", Enumerable.Range(0, 2_000).Select(i => "Family" + i.ToString(CultureInfo.InvariantCulture)));
+        var html = new StringBuilder("<!DOCTYPE html><style>:root { --long: ").Append(value).Append(" } p { ").Append(declarations).Append(" }</style>");
+        html.Insert(html.Length, "<p></p>", Count);
+        var document = Parse(html.ToString());
+        var elements = document.QuerySelectorAll("p").Cast<Element>().ToArray();
+        var expected = document.DefaultView!.GetComputedStyle(elements[0]).GetPropertyValue(property);
+        var reference = Parse(html.ToString());
+        reference.GetStyleEngine().LongSubstitutions.MinTextLength = int.MaxValue;
+        Assert.Equal(GetStyle(reference, "p").GetPropertyValue(property), expected);
+
+        var engine = document.GetStyleEngine();
+        _ = engine.GetStyle(elements[1]).GetComputedValue(property);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var element in elements.AsSpan(2))
+        {
+            _ = engine.GetStyle(element).GetComputedValue(property);
+        }
+
+        Assert.InRange((GC.GetAllocatedBytesForCurrentThread() - allocated) / (Count - 2), 0, value.Length);
+    }
+
+    [Fact]
+    public void CustomProperties_LongValueAfterChanges()
+    {
+        // The value of each element follows the changes of its ancestors, and is the one of a new document
+        static string GetFamilies(string name) => string.Join(", ", Enumerable.Range(0, 60).Select(i => name + i.ToString(CultureInfo.InvariantCulture)));
+        var document = Parse($"""
+            <style>
+              @property --registered {"{"} syntax: '<custom-ident>#'; inherits: false; initial-value: none {"}"}
+              #root {"{"} --long: {GetFamilies("A")}; font-family: Parent {"}"}
+              p {"{"} --registered: var(--long); --cycle: var(--cycle) var(--long); font-family: var(--long) {"}"}
+              #fallback {"{"} font-family: var(--unknown, var(--long)) {"}"}
+              #invalid {"{"} font-family: var(--cycle) {"}"}
+              #inherit {"{"} --long: inherit; font-family: inherit {"}"}
+              #override {"{"} --long: {GetFamilies("B")} {"}"}
+            </style>
+            <div id=root><p id=a></p><p id=fallback></p><p id=invalid></p><p id=override></p><p><b id=inherit></b></p></div>
+            """);
+        Verify(GetFamilies("A"), GetFamilies("B"));
+
+        var root = (HtmlElement)document.QuerySelector("#root")!;
+        root.Style.SetProperty("--long", GetFamilies("C"));
+        Verify(GetFamilies("C"), GetFamilies("B"));
+
+        root.Style.SetProperty("--long", "Short");
+        Verify("Short", GetFamilies("B"));
+
+        root.Style.SetProperty("--long", GetFamilies("A") + ", 1px");
+        Assert.Equal("Parent", GetStyle(document, "#a").FontFamily);
+        Assert.Equal("none", GetStyle(document, "#a").GetPropertyValue("--registered"));
+
+        root.Style.RemoveProperty("--long");
+        Verify(GetFamilies("A"), GetFamilies("B"));
+
+        void Verify(string expected, string expectedOverride)
+        {
+            Assert.Equal(expected, GetStyle(document, "#a").FontFamily);
+            Assert.Equal(expected, GetStyle(document, "#a").GetPropertyValue("--registered"));
+            Assert.Equal("", GetStyle(document, "#a").GetPropertyValue("--cycle"));
+            Assert.Equal(expected, GetStyle(document, "#fallback").FontFamily);
+            Assert.Equal("Parent", GetStyle(document, "#invalid").FontFamily);
+            Assert.Equal(expectedOverride, GetStyle(document, "#override").FontFamily);
+            Assert.Equal(expected, GetStyle(document, "#inherit").FontFamily);
+        }
+    }
+
+    [Fact]
+    public void CustomProperties_LongValueInAnAnimation()
+    {
+        static string GetFamilies(string name) => string.Join(", ", Enumerable.Range(0, 60).Select(i => name + i.ToString(CultureInfo.InvariantCulture)));
+        var html = "<style>@keyframes a { from, to { --long: " + GetFamilies("B") + " } } div { --long: " + GetFamilies("A") + " } p { font-family: var(--long) } .a { animation: a 10s }</style><div><p id=first></p></div><div class=a><p id=second></p></div><div><p id=third class=a></p></div>";
+        var document = Parse(html);
+        Assert.Equal(GetFamilies("A"), GetStyle(document, "#first").FontFamily);
+        Assert.Equal(GetFamilies("B"), GetStyle(document, "#second").FontFamily);
+        Assert.Equal(GetFamilies("B"), GetStyle(document, "#third").FontFamily);
+
+        document.QuerySelector("#third")!.ClassName = "";
+        document.QuerySelector("#first")!.ClassName = "a";
+        Assert.Equal(GetFamilies("B"), GetStyle(document, "#first").FontFamily);
+        Assert.Equal(GetFamilies("A"), GetStyle(document, "#third").FontFamily);
+    }
 
     // The elements that declare no custom property have the custom properties of their parent, with its values
     [Fact]

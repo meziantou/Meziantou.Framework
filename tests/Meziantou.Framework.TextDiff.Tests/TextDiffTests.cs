@@ -823,6 +823,30 @@ public sealed class TextDiffTests
     }
 
     [Theory]
+    [InlineData("--- a\n+++ b\n@@ -3,0 +4 @@\n+x\n", "a\n", 0)]
+    [InlineData("--- a\n+++ b\n@@ -1,0 +2 @@\n+x\n", "", 0)]
+    [InlineData("--- a\n+++ b\n@@ -3,0 +4 @@\n+x\n\\ No newline at end of file\n", "a\n", 0)]
+    [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n@@ -3,0 +4 @@\n+x\n", "a\nz\n", 1)]
+    [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n@@ -2,0 +3 @@\n+x\n", "z\na\n", 1)] // The first hunk moves the second one by 1 line
+    [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n@@ -2147483647,0 +3 @@\n+x\n", "z\na\nc\n", 1)]
+    public void UnifiedDiff_Apply_WithoutOldLines_AfterTheEndOfTheText_Throws(string patch, string text, int hunkIndex)
+    {
+        var exception = Assert.Throws<UnifiedDiffApplyException>(() => UnifiedDiff.Apply(text, patch));
+
+        Assert.Equal(hunkIndex, exception.HunkIndex);
+    }
+
+    [Theory]
+    [InlineData("--- a\n+++ b\n@@ -0,0 +1 @@\n+x\n", "", "x\n")]
+    [InlineData("--- a\n+++ b\n@@ -3,0 +4 @@\n+x\n", "a\nb\nc\n", "a\nb\nc\nx\n")]
+    [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n@@ -2,0 +3 @@\n+x\n", "z\na\nc\n", "z\nb\nc\nx\n")] // The first hunk moves the second one to the end
+    [InlineData("--- a\n+++ b\n@@ -3 +3 @@\n-a\n+b\n@@ -4,0 +5 @@\n+x\n", "a\nc\n", "b\nc\nx\n")]
+    public void UnifiedDiff_Apply_WithoutOldLines_AtTheEndOfTheText(string patch, string text, string expected)
+    {
+        Assert.Equal(expected, UnifiedDiff.Apply(text, patch));
+    }
+
+    [Theory]
     [InlineData(1234)]
     [InlineData(5678)]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
@@ -926,6 +950,15 @@ public sealed class TextDiffTests
         Assert.Equal("b\n", UnifiedDiff.Apply("a\n", "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b"));
     }
 
+    // The outputs of git diff -U0 and of git diff -U1, without the section headings
+    [Theory]
+    [InlineData("--- a/f\n+++ b/f\n@@ -1 +0,0 @@\n-@@ -1 +1 @@\n@@ -4 +3 @@\n-c\n+C\n@@ -6,2 +5,3 @@\n-@@\n-e\n\\ No newline at end of file\n+@@ x\n+e\n+f\n\\ No newline at end of file\n")]
+    [InlineData("--- a/f\n+++ b/f\n@@ -1,7 +1,7 @@\n-@@ -1 +1 @@\n a\n b\n-c\n+C\n d\n-@@\n-e\n\\ No newline at end of file\n+@@ x\n+e\n+f\n\\ No newline at end of file\n")]
+    public void UnifiedDiff_Apply_LinesThatStartWithAtSigns(string patch)
+    {
+        Assert.Equal("a\nb\nC\nd\n@@ x\ne\nf", UnifiedDiff.Apply("@@ -1 +1 @@\na\nb\nc\nd\n@@\ne", patch));
+    }
+
     [Theory]
     [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n")]
     [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n")]
@@ -941,6 +974,18 @@ public sealed class TextDiffTests
     [InlineData("--- a\n+++ b\n@@ -1 +1,2 @@\n a\n\\ No newline at end of file\n+c\n")]
     [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n c\n")]
     [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n-c\n")]
+    [InlineData("--- a\n+++ b\n@@-1 +1 @@\n-a\n+b\n")]
+    [InlineData("--- a\n+++ b\n@@broken@@\n-a\n+b\n")]
+    [InlineData("--- a\n+++ b\n@@\n-a\n+b\n")]
+    [InlineData("--- a\n+++ b\n@@")]
+    [InlineData("--- a\r\n+++ b\r\n@@\r\n-a\r\n+b\r\n")]
+    [InlineData("--- a\n+++ b\n@@\t-1 +1 @@\n-a\n+b\n")]
+    [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n@@-3 +3 @@\n-c\n+d\n")]
+    [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n@@\n-c\n+d\n")]
+    [InlineData("diff --cc f\n--- a/f\n+++ b/f\n@@@ -1 -1 +1 @@@\n- a\n -b\n++c\n")]
+    [InlineData("--- a\n+++ b\n@@ -1,2 +1 @@\n-a\n\\ No newline at end of file\n-c\n+b\n")]
+    [InlineData("--- a\n+++ b\n@@ -1,2 +1 @@\n-a\n\\ No newline at end of file\n c\n")]
+    [InlineData("--- a\n+++ b\n@@ -1,2 +1 @@\n a\n\\ No newline at end of file\n-c\n")]
     public void UnifiedDiff_Parse_MalformedHunk_Throws(string patch)
     {
         Assert.Throws<FormatException>(() => UnifiedDiff.Parse(patch));

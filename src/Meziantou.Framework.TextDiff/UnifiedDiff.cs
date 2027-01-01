@@ -119,7 +119,8 @@ public static class UnifiedDiff
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="patch"/> is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">A hunk is malformed: an invalid <c>@@</c> line, a line with an unknown prefix,
-    /// fewer lines than its header gives, or a new line after the one marked <c>\ No newline at end of file</c>.</exception>
+    /// fewer lines than its header gives, or an old or a new line after the one marked <c>\ No newline at end of file</c>
+    /// as the last one of its text. The combined diffs of git, whose hunks start with <c>@@@</c>, are not supported.</exception>
     public static IReadOnlyList<UnifiedDiffFile> Parse(string patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
@@ -140,7 +141,7 @@ public static class UnifiedDiff
             index += 2;
 
             var hunks = new List<UnifiedDiffHunk>();
-            while (index < lines.Length && lines[index].StartsWith("@@ ", StringComparison.Ordinal))
+            while (index < lines.Length && lines[index].StartsWith("@@", StringComparison.Ordinal))
             {
                 hunks.Add(ParseHunk(lines, ref index));
                 if (IsExtraHunkLine(lines, index))
@@ -282,8 +283,9 @@ public static class UnifiedDiff
         index++;
 
         // @@ -oldStart[,oldCount] +newStart[,newCount] @@[ heading]
-        var rest = header[3..];
-        if (!TryParseRange(ref rest, '-', out var oldStart, out var oldCount)
+        var rest = header;
+        if (!TrySkip(ref rest, "@@ ")
+            || !TryParseRange(ref rest, '-', out var oldStart, out var oldCount)
             || !TrySkip(ref rest, " ")
             || !TryParseRange(ref rest, '+', out var newStart, out var newCount)
             || !TrySkip(ref rest, " @@"))
@@ -305,6 +307,7 @@ public static class UnifiedDiff
         var hunkLines = new List<UnifiedDiffLine>();
         var oldRemaining = oldCount;
         var newRemaining = newCount;
+        var oldTextEnded = false;
         var newTextEnded = false;
         while (oldRemaining > 0 || newRemaining > 0 || (index < lines.Length && lines[index] is ['\\', ..]))
         {
@@ -348,6 +351,7 @@ public static class UnifiedDiff
 
                     var previous = hunkLines[^1];
                     hunkLines[^1] = new UnifiedDiffLine(previous.Operation, previous.Text[..^1]);
+                    oldTextEnded |= previous.Operation is not TextDiffOperation.Insert;
                     newTextEnded |= previous.Operation is not TextDiffOperation.Delete;
                     continue;
 
@@ -359,6 +363,9 @@ public static class UnifiedDiff
             {
                 if (oldRemaining is 0)
                     throw new FormatException($"Line {lineNumber}: the hunk has more old lines than its header gives ({oldCount}).");
+
+                if (oldTextEnded)
+                    throw new FormatException($"Line {lineNumber}: an old line follows the last line of the old text ('{NoNewLineMarker}').");
 
                 oldRemaining--;
             }

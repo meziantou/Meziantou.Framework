@@ -655,19 +655,19 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
                         IsNewDefined = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: true, Name: "TryParse", ReturnType.SpecialType: SpecialType.System_Boolean, Parameters: [{ Type.SpecialType: SpecialType.System_String }, ..] }:
+                    case IMethodSymbol { IsStatic: true, Name: "TryParse", Arity: 0, ReturnType.SpecialType: SpecialType.System_Boolean, Parameters: [{ RefKind: RefKind.None or RefKind.In, Type.SpecialType: SpecialType.System_String }, { RefKind: RefKind.Out } param2, .. var otherParams] } when SymbolEqual(param2.Type, typeSymbol) && CanBeOmitted(otherParams):
                         IsTryParseDefined_String = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: true, Name: "TryParse", ReturnType.SpecialType: SpecialType.System_Boolean, Parameters: [var param1, ..] } when IsReadOnlySpanOf(param1.Type, SpecialType.System_Char):
+                    case IMethodSymbol { IsStatic: true, Name: "TryParse", Arity: 0, ReturnType.SpecialType: SpecialType.System_Boolean, Parameters: [{ RefKind: RefKind.None or RefKind.In } param1, { RefKind: RefKind.Out } param2, .. var otherParams] } when IsReadOnlySpanOf(param1.Type, SpecialType.System_Char) && SymbolEqual(param2.Type, typeSymbol) && CanBeOmitted(otherParams):
                         IsTryParseDefined_ReadOnlySpan = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: true, Name: "Parse", Parameters: [{ Type.SpecialType: SpecialType.System_String }, ..] }:
+                    case IMethodSymbol { IsStatic: true, Name: "Parse", Arity: 0, Parameters: [{ RefKind: RefKind.None or RefKind.In, Type.SpecialType: SpecialType.System_String }, .. var otherParams] } when CanBeOmitted(otherParams):
                         IsParseDefined_String = true;
                         break;
 
-                    case IMethodSymbol { IsStatic: true, Name: "Parse", Parameters: [var param1, ..] } when IsReadOnlySpanOf(param1.Type, SpecialType.System_Char):
+                    case IMethodSymbol { IsStatic: true, Name: "Parse", Arity: 0, Parameters: [{ RefKind: RefKind.None or RefKind.In } param1, .. var otherParams] } when IsReadOnlySpanOf(param1.Type, SpecialType.System_Char) && CanBeOmitted(otherParams):
                         IsParseDefined_ReadOnlySpan = true;
                         break;
 
@@ -750,6 +750,9 @@ public sealed partial class StronglyTypedIdSourceGenerator : IIncrementalGenerat
             ValueTypeCSharpNullableTypeName = ValueTypeCSharpTypeName + (IsReferenceType ? "?" : "");
 
             static bool SymbolEqual(ITypeSymbol? left, ITypeSymbol? right) => SymbolEqualityComparer.Default.Equals(left, right);
+
+            // The generated members call Parse(value) and TryParse(value, out result), so a user-defined method that needs more arguments cannot replace the generated one
+            static bool CanBeOmitted(ImmutableArray<IParameterSymbol> parameters) => parameters.All(static parameter => parameter.IsOptional || parameter.IsParams);
 
             static bool IsCompareToImplemented(INamedTypeSymbol typeSymbol, INamedTypeSymbol interfaceSymbol)
             {

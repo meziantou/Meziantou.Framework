@@ -60,4 +60,6 @@ The generator skips every member that the type already declares with the same si
 
 The generated members that remain use yours: the interface implementations call your `Parse` and `TryParse`, and formatting without a format calls your `ToString()`. The factory method (`FromInt32`) is always generated.
 
+A `Parse` or `TryParse` method with more parameters replaces the generated one only when the additional parameters are optional (or `params`) and come after the parameters of the generated method, such as `Parse(string value, int radix = 10)`. An overload that needs more arguments, such as `Parse(string value, int radix)` or `Parse(string value, IFormatProvider? provider)`, is added next to the generated `Parse(string value)`. The interface implementations, such as `IParsable<T>`, do not call it.
+
 To add a member that the generator does not write, such as a constant or a domain method, write it in the type like in any `partial` type.

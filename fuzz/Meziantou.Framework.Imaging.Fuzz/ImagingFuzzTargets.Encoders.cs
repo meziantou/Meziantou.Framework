@@ -126,7 +126,8 @@ public static partial class ImagingFuzzTargets
     /// <summary>
     /// The PNG files of rendered pages, whose layout, filters and level follow the pixels: the pixels are stored exactly, and the
     /// file is deterministic. A page is made of a pattern of pixels repeated with offsets, so that it has blank and repeated
-    /// rows, and enough rows for the sample that chooses the layout.
+    /// rows, and enough rows for the sample that chooses the layout. Its first half can be gray: the colors of the other one count.
+    /// The narrowest layout stores the same pixels.
     /// </summary>
     [FuzzTarget("imaging-png-screen-content")]
     [FuzzSeedSource(nameof(GetPngScreenContentSeeds))]
@@ -138,6 +139,7 @@ public static partial class ImagingFuzzTargets
         var gray = (settings & 2) != 0;
         var continuous = (settings & 4) != 0;
         var blankRows = (settings >> 3) & 7;
+        var grayTop = (settings & 0x40) != 0;
         var pixels = new byte[width * height * 4];
         pixels.AsSpan().Fill(byte.MaxValue);
         for (var y = 0; y < height && data.Length >= 4; y++)
@@ -151,7 +153,7 @@ public static partial class ImagingFuzzTargets
                 var source = data.Slice((x + (y * 3)) % (data.Length / 4) * 4, 4);
                 for (var i = 0; i < 4; i++)
                 {
-                    pixel[i] = (byte)(source[gray && i < 3 ? 0 : i] + (continuous ? (x * 2) + y : 0));
+                    pixel[i] = (byte)(source[(gray || (grayTop && y < height / 2)) && i < 3 ? 0 : i] + (continuous ? (x * 2) + y : 0));
                 }
 
                 if (opaque)
@@ -165,15 +167,22 @@ public static partial class ImagingFuzzTargets
         var encoder = new PngEncoder { ScreenContent = true, Interlaced = (settings & 0x80) != 0 };
         var encoded = Save(image, encoder);
         FuzzAssert.True(encoded.AsSpan().SequenceEqual(Save(image, encoder)), "The PNG encoder is not deterministic");
-        using var decoded = Image.Load<Rgba32>(encoded);
-        FuzzAssert.Equal(image.Size, decoded.Size, "The size of the PNG file");
-        FuzzAssert.True(GetRgbaBytes(decoded.Frames[0]).AsSpan().SequenceEqual(pixels), "The PNG file stores other pixels");
+        CheckPixels(encoded, pixels, image.Size);
+        CheckPixels(Save(image, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest, Effort = 1, Interlaced = encoder.Interlaced }), pixels, image.Size);
+
+        static void CheckPixels(byte[] encoded, byte[] pixels, Size size)
+        {
+            using var decoded = Image.Load<Rgba32>(encoded);
+            FuzzAssert.Equal(size, decoded.Size, "The size of the PNG file");
+            FuzzAssert.True(GetRgbaBytes(decoded.Frames[0]).AsSpan().SequenceEqual(pixels), "The PNG file stores other pixels");
+        }
     }
 
     /// <summary>
     /// The PNG files of photographs, whose filters and zlib strategy follow a sample of the pixels, and that the effort 9 searches
     /// in another way than drawings: the pixels are stored exactly, the file is deterministic, and the effort 9 is not larger
-    /// than the default one. An image is made of slopes, noise and a pattern of bytes, so that it is large enough to be sampled.
+    /// than the default one. An image is made of slopes, noise and a pattern of bytes, so that it is large enough to be sampled, and its
+    /// first half can be gray.
     /// </summary>
     [FuzzTarget("imaging-png-photograph")]
     [FuzzSeedSource(nameof(GetPngPhotographSeeds))]
@@ -201,6 +210,18 @@ public static partial class ImagingFuzzTargets
             var (x, y) = (i % rowLength, i / rowLength);
             var isNoisy = (x ^ (y * 3)) % 256 <= noisyPart;
             pixels[i] = (byte)((x / 7) + (y / 3) + (data.IsEmpty ? 0 : data[(i / 5) % data.Length]) + (isNoisy ? (int)(state % (noise + 1u)) : 0));
+        }
+
+        if ((format & 0x20) != 0 && !PixelFormats.IsGrayscale(pixelFormat))
+        {
+            // The first half is gray
+            var sampleLength = PixelFormats.GetBitsPerComponent(pixelFormat) / 8;
+            for (var i = 0; i < rowLength * (height / 2); i += bytesPerPixel)
+            {
+                var gray = pixels.AsSpan(i, sampleLength);
+                gray.CopyTo(pixels.AsSpan(i + sampleLength));
+                gray.CopyTo(pixels.AsSpan(i + (2 * sampleLength)));
+            }
         }
 
         using var image = pixelFormat switch
@@ -244,6 +265,8 @@ public static partial class ImagingFuzzTargets
         yield return ("rgb48-interlaced", [60, 90, 0x83, 5, 30, 255]);
         yield return ("gray-alpha-narrowest", [150, 130, 0x44, 7, 30, 255]);
         yield return ("pattern", [90, 120, 0, 5, 0, 0, 1, 90, 200, 13, 54, 250, 8]);
+        yield return ("rgba-gray-then-color", [70, 90, 0x6A, 1, 60, 255]);
+        yield return ("rgb48-gray-then-color", [70, 90, 0x2B, 9, 60, 255]);
         yield return ("one-pixel", [0, 0, 0, 9, 0, 0]);
     }
 
@@ -258,6 +281,7 @@ public static partial class ImagingFuzzTargets
         yield return ("many-colors", [95, 131, 3, 0x25, 0, 0, 0, 0, 250, 10, 40, 0, 20, 200, 90, 0, 130, 60, 220, 0]);
         yield return ("transparent", [60, 120, 1, 0x24, 0, 0, 0, 0, 0, 0, 0, 90, 10, 20, 30, 255]);
         yield return ("interlaced", [33, 40, 0, 0x85, 1, 2, 3, 0, 9, 90, 200, 0]);
+        yield return ("gray-then-color", [95, 131, 0, 0x44, 0, 9, 40, 0, 250, 10, 40, 30, 20, 200, 90, 90, 130, 60, 220, 120]);
         yield return ("one-pixel", [0, 0, 0, 0, 1, 2, 3, 4]);
     }
 

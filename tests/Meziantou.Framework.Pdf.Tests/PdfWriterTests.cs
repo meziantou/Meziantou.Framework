@@ -478,6 +478,44 @@ public sealed class PdfWriterTests
         Assert.Equal(1, output.WriteCount);
     }
 
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(1000, true)]
+    public void TheEntriesOfALargeCrossReferenceStreamAreWrittenAsDifferences(int count, bool hasPredictor)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        var array = new PdfArray();
+        for (var i = 0; i < count; i++)
+        {
+            array.Add(document.Objects.Add(PdfString.FromText("Object " + i.ToString(CultureInfo.InvariantCulture))));
+        }
+
+        document.Catalog[PdfName.Create("Private")] = array;
+        var bytes = document.ToByteArray();
+
+        var text = Encoding.Latin1.GetString(bytes);
+        var xref = text[text.LastIndexOf(" 0 obj", StringComparison.Ordinal)..];
+        Assert.Equal(hasPredictor, xref.Contains("/DecodeParms <</Predictor 12 /Columns ", StringComparison.Ordinal));
+        if (hasPredictor)
+        {
+            Assert.HasCountLessThan(600, xref);
+        }
+
+        // An update of the file has a cross-reference stream too
+        document = PdfDocument.Open(bytes);
+        document.Information.Title = "Changed";
+        using var output = new MemoryStream();
+        document.SaveIncremental(output);
+        foreach (var file in new[] { bytes, output.ToArray() })
+        {
+            var read = PdfDocument.Open(file);
+            Assert.False(read.IsRepaired);
+            var values = Assert.IsType<PdfArray>(read.Catalog[PdfName.Create("Private")]);
+            Assert.Equal(Enumerable.Range(0, count).Select(i => "Object " + i.ToString(CultureInfo.InvariantCulture)), Enumerable.Range(0, count).Select(i => Assert.IsType<PdfString>(values.GetResolved(i)).ToText()));
+        }
+    }
+
     [Fact]
     public void IncrementalSaveOfACrossReferenceStream()
     {

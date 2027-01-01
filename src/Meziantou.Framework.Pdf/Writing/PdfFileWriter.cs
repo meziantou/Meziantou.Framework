@@ -14,7 +14,10 @@ namespace Meziantou.Framework.Pdf.Writing;
 /// </summary>
 internal sealed partial class PdfFileWriter : IDisposable
 {
-    private const int ObjectsPerObjectStream = 100;
+    private const int ObjectsPerObjectStream = 200;
+
+    // The fewest entries of a cross-reference stream for which a predictor saves more than the size of its parameters
+    private const int MinXrefEntriesForPredictor = 50;
     private const long MaxTableOffset = 9_999_999_999;
 
     // A comment of bytes above 127 after the header tells transfer programs the file is binary (7.5.2)
@@ -816,8 +819,38 @@ internal sealed partial class PdfFileWriter : IDisposable
             dictionary[PdfNames.Index] = index;
         }
 
+        // The offsets grow and the objects of an object stream follow each other: the differences between the entries (the Up
+        // predictor of PNG, 7.4.4.4) compress much better than the entries
+        if (_options.CompressStreams && entries.Length >= MinXrefEntriesForPredictor)
+        {
+            data = EncodeUp(data, entryLength);
+            dictionary[PdfNames.DecodeParms] = new PdfDictionary
+            {
+                [PdfNames.Predictor] = PdfInteger.Get(12),
+                [PdfNames.Columns] = PdfInteger.Get(entryLength),
+            };
+        }
+
         // The cross-reference stream is not encrypted (7.6.2)
         WriteStreamObject(number, 0, dictionary, data, [], compressible: true, references, encrypt: false);
+    }
+
+    /// <summary>Filters rows with the Up predictor of PNG: each row is a filter type (2) and the differences with the row above.</summary>
+    private static byte[] EncodeUp(byte[] data, int rowLength)
+    {
+        var result = new byte[data.Length / rowLength * (rowLength + 1)];
+        var position = 0;
+        for (var i = 0; i < data.Length; i++)
+        {
+            if (i % rowLength == 0)
+            {
+                result[position++] = 2;
+            }
+
+            result[position++] = (byte)(data[i] - (i < rowLength ? 0 : data[i - rowLength]));
+        }
+
+        return result;
     }
 
     /// <summary>

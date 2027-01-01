@@ -32,13 +32,13 @@ internal sealed partial class DisplayListPdfWriter
         var height = naturalHeight * scaleY;
 
         Mark(draw);
-        _builder.SaveGraphicsState();
+        SaveState();
         if (draw.Paint is { } paint)
         {
             var alpha = float.IsNaN(paint.Color.A) ? 0 : Math.Clamp(paint.Color.A, 0, 1);
             if (alpha <= 0)
             {
-                _builder.RestoreGraphicsState();
+                RestoreState();
                 return;
             }
 
@@ -56,7 +56,7 @@ internal sealed partial class DisplayListPdfWriter
 
         // The first row of an image is at the top of its unit square: the y axis of the items points down
         _builder.DrawImage(image, x, y + height, width, -height);
-        _builder.RestoreGraphicsState();
+        RestoreState();
     }
 
     /// <summary>
@@ -100,10 +100,10 @@ internal sealed partial class DisplayListPdfWriter
         left = (left + drawing.Left) / scale;
         top = (top + drawing.Top) / scale;
         mark?.Invoke();
-        _builder.SaveGraphicsState();
+        SaveState();
         _builder.Transform(PdfGeometry.ToPdf(toItems));
         _builder.DrawImage(drawing.Image, left, top + height, width, -height);
-        _builder.RestoreGraphicsState();
+        RestoreState();
         return true;
     }
 

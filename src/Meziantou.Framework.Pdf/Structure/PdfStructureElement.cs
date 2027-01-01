@@ -157,12 +157,14 @@ public sealed class PdfStructureElement
     {
         if (Dictionary.GetResolved(PdfNames.K) is not PdfArray kids)
         {
-            kids = [];
-            if (Dictionary[PdfNames.K] is { } existing)
+            // A single kid does not need an array (Table 355)
+            if (Dictionary[PdfNames.K] is not { } existing)
             {
-                kids.Add(existing);
+                Dictionary[PdfNames.K] = kid;
+                return;
             }
 
+            kids = [existing];
             Dictionary[PdfNames.K] = kids;
         }
 

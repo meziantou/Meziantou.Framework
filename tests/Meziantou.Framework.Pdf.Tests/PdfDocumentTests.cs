@@ -2293,6 +2293,64 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void TheMarkedContentOfThePageOfAnElementIsItsIdentifier()
+    {
+        var document = new PdfDocument();
+        var element = document.StructureTree.AddElement("P");
+        var child = element.AddElement("Span");
+        var pages = new[] { document.Pages.Add(PdfSize.A4), document.Pages.Add(PdfSize.A4) };
+        foreach (var page in pages)
+        {
+            page.CreateContentBuilder().BeginStructureElement(element).EndMarkedContent().BeginStructureElement(element).EndMarkedContent();
+        }
+
+        pages[1].CreateContentBuilder().BeginStructureElement(child).EndMarkedContent();
+
+        // The identifiers alone are those of the page of the element (/Pg); the content of the other page has its own page
+        var read = PdfDocument.Open(document.ToByteArray());
+        var paragraph = Assert.Single(read.StructureTree.Elements);
+        Assert.Same(read.Pages[0].Dictionary, paragraph.Dictionary.GetResolved(PdfName.Create("Pg")));
+        var kids = Assert.IsType<PdfArray>(paragraph.Dictionary[PdfName.Create("K")]);
+        Assert.HasCount(5, kids);
+        Assert.Same(Assert.Single(paragraph.Children).Dictionary, kids.GetResolved(0));
+        Assert.Equal(0, Assert.IsType<PdfInteger>(kids[1]).Value);
+        Assert.Equal(1, Assert.IsType<PdfInteger>(kids[2]).Value);
+        for (var i = 0; i < 2; i++)
+        {
+            var reference = Assert.IsType<PdfDictionary>(kids[3 + i]);
+            Assert.Same(read.Pages[1].Dictionary, reference.GetResolved(PdfName.Create("Pg")));
+            Assert.Equal(i, reference.GetInteger(PdfName.Create("MCID")));
+        }
+
+        // A single kid is not in an array
+        var span = Assert.Single(paragraph.Children).Dictionary;
+        Assert.Same(read.Pages[1].Dictionary, span.GetResolved(PdfName.Create("Pg")));
+        Assert.Equal(2, Assert.IsType<PdfInteger>(span[PdfName.Create("K")]).Value);
+
+        // The content of a removed page is removed, with the page of the element
+        read.Pages.RemoveAt(0);
+        read = PdfDocument.Open(read.ToByteArray());
+        paragraph = Assert.Single(read.StructureTree.Elements);
+        Assert.Null(paragraph.Dictionary[PdfName.Create("Pg")]);
+        Assert.HasCount(3, Assert.IsType<PdfArray>(paragraph.Dictionary[PdfName.Create("K")]));
+    }
+
+    [Fact]
+    public void ThePageOfAnElementIsNotSetWhenItsContentDoesNotTellItsPage()
+    {
+        // The element of the file has a content without page
+        var document = new PdfDocument();
+        var element = document.StructureTree.AddElement("P");
+        element.Dictionary[PdfName.Create("K")] = PdfInteger.Get(0);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().BeginStructureElement(element).EndMarkedContent();
+
+        Assert.Null(element.Dictionary[PdfName.Create("Pg")]);
+        var kids = Assert.IsType<PdfArray>(element.Dictionary[PdfName.Create("K")]);
+        Assert.IsType<PdfInteger>(kids[0]);
+        Assert.IsType<PdfDictionary>(kids[1]);
+    }
+
+    [Fact]
     public void TaggingNeedsThePageOfTheDocument()
     {
         var document = new PdfDocument();
@@ -6344,8 +6402,8 @@ public sealed class PdfDocumentTests
 
         var read = PdfDocument.Open(pdf);
         Assert.True(PdfAccessibilityInspector.Inspect(read).HasNoIssues);
-        var kid = Assert.Single((PdfArray)read.StructureTree.Elements[0].Children[1].Dictionary[PdfName.Create("K")]!);
-        var content = Assert.IsType<PdfStream>(((PdfDictionary)kid).GetResolved(PdfName.Create("Stm")));
+        var kid = Assert.IsType<PdfDictionary>(read.StructureTree.Elements[0].Children[1].Dictionary[PdfName.Create("K")]);
+        var content = Assert.IsType<PdfStream>(kid.GetResolved(PdfName.Create("Stm")));
         Assert.True(content.Dictionary.ContainsKey(PdfName.Create("StructParents")));
         Assert.Equal("Title\nText", read.Pages[0].ExtractText());
 

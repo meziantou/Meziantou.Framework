@@ -15,7 +15,6 @@ namespace Meziantou.Framework.Pdf;
 public sealed class PdfStructureTree
 {
     private static readonly PdfName StructTreeRootName = PdfName.Create("StructTreeRoot");
-    private static readonly PdfName StructElemName = PdfName.Create("StructElem");
     private static readonly PdfName ParentTreeName = PdfName.Create("ParentTree");
     private static readonly PdfName ParentTreeNextKeyName = PdfName.Create("ParentTreeNextKey");
     private static readonly PdfName StructParentsName = PdfName.Create("StructParents");
@@ -138,11 +137,8 @@ public sealed class PdfStructureTree
         ArgumentException.ThrowIfNullOrEmpty(type);
         var root = EnsureRoot();
         _modified = true;
-        var dictionary = new PdfDictionary
-        {
-            [PdfNames.Type] = StructElemName,
-            [PdfNames.S] = PdfName.Create(type),
-        };
+        // The /Type of an element is optional (Table 355): a long table has thousands of elements
+        var dictionary = new PdfDictionary { [PdfNames.S] = PdfName.Create(type) };
         var reference = _document.Objects.Add(dictionary);
         var element = new PdfStructureElement(this, dictionary, reference);
         if (parent is null)
@@ -196,6 +192,14 @@ public sealed class PdfStructureTree
         var contents = GetContents(form?.Dictionary ?? page.Dictionary);
         var mcid = contents.Count;
         contents.Add(element.Reference);
+
+        // The content on the page of the element (/Pg) is its identifier alone (14.7.5.2.2)
+        if (form is null && TrySetPage(element.Dictionary, page.Reference))
+        {
+            element.AddKid(PdfInteger.Get(mcid));
+            return mcid;
+        }
+
         var kid = new PdfDictionary
         {
             [PdfNames.Type] = McrName,
@@ -209,6 +213,38 @@ public sealed class PdfStructureTree
 
         element.AddKid(kid);
         return mcid;
+    }
+
+    /// <summary>
+    /// Sets the page of an element (<c>/Pg</c>) when it has none. The page is not set when it would become the one of content
+    /// the element already has: an identifier, or a reference, that does not tell its page.
+    /// </summary>
+    /// <returns>Whether the page of the element is the page.</returns>
+    private static bool TrySetPage(PdfDictionary element, PdfReference page)
+    {
+        if (element[PgName] is { } current)
+            return current.Equals(page);
+
+        switch (element.GetResolved(PdfNames.K))
+        {
+            case PdfArray kids:
+                foreach (var kid in kids)
+                {
+                    if (!HasOwnPage(kid))
+                        return false;
+                }
+
+                break;
+
+            case not null when !HasOwnPage(element[PdfNames.K]!):
+                return false;
+        }
+
+        element[PgName] = page;
+        return true;
+
+        // An element is always a reference; the content references are most often direct
+        static bool HasOwnPage(PdfObject kid) => PdfReference.ResolveIfReference(kid) is PdfDictionary dictionary && (dictionary.ContainsKey(PdfNames.S) || dictionary.ContainsKey(PgName));
     }
 
     internal void AddAnnotation(PdfStructureElement element, PdfAnnotation annotation)

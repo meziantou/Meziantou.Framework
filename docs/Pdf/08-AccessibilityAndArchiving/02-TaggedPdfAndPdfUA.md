@@ -74,6 +74,8 @@ var pdf = document.ToByteArray();
 
 `StructureTree.Exists` tells whether a document has a structure tree, and [Elements](cref:Meziantou.Framework.Pdf.PdfStructureTree.Elements) and [Children](cref:Meziantou.Framework.Pdf.PdfStructureElement.Children) read it, with the [Type](cref:Meziantou.Framework.Pdf.PdfStructureElement.Type) of each element.
 
+To read the content of an element in its [Dictionary](cref:Meziantou.Framework.Pdf.PdfStructureElement.Dictionary), expect every form the PDF format allows: `/K` is a single value or an array, and marked content is an identifier on the page of the element (`/Pg`), or a dictionary that has its own page.
+
 ## Tagging the content of a form
 
 A form can hold several elements, such as the heading and the paragraph of a translucent group. Give the page that paints the form to [CreateContentBuilder](cref:Meziantou.Framework.Pdf.PdfForm.CreateContentBuilder(Meziantou.Framework.Pdf.PdfPage)) to tag its content:

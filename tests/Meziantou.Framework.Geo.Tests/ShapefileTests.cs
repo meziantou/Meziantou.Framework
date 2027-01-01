@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Meziantou.Framework.Geo.Internals;
 
 namespace Meziantou.Framework.Geo.Tests;
@@ -1039,6 +1040,75 @@ public sealed class ShapefileTests
         using var dbf2 = new MemoryStream();
         Shapefile.Write(read, shp2, shx2, dbf2);
         Assert.Equal(bytes, dbf2.ToArray());
+    }
+
+    [Theory]
+    [InlineData("9007199254740993", "9007199254740993", 0)]
+    [InlineData("-9223372036854775808", "-9223372036854775808", 0)]
+    [InlineData("18446744073709551615", "18446744073709551615", 0)]
+    [InlineData("1000000000000000", "1000000000000000", 0)]
+    [InlineData("-1", "-1", 0)]
+    [InlineData("1.0", "1", 0)]
+    [InlineData("1e3", "1000", 0)]
+    [InlineData("1.5", "1.5", 15)]
+    [InlineData("0.999999999999999999", "0.999999999999999999", 15)]
+    [InlineData("18446744073709551616", "18446744073709551616", 15)]
+    [InlineData("279999223822230480.00", "279999223822230480.00", 15)]
+    [InlineData("1e-30", "1E-30", 15)]
+    [InlineData("1.2345e-27", "1.2345E-27", 15)]
+    [InlineData("1e300", "1E+300", 15)]
+    [InlineData("0.12345678901234567890123456", "0.12345678901234568", 15)]
+    public void Write_JsonNumbers(string json, string expected, int expectedDecimals)
+    {
+        var (values, decimals) = WriteNumbers(ParseJsonNumber(json));
+        Assert.Equal([expected], values);
+        Assert.Equal(expectedDecimals, decimals);
+    }
+
+    [Fact]
+    public void Write_JsonNumbers_MixedWithOtherNumbers()
+    {
+        Assert.Equal(["9007199254740993", "1.5", "-0"], WriteNumbers(ParseJsonNumber("9007199254740993"), 1.5, ParseJsonNumber("-0.0")).Values);
+        Assert.Equal(["9007199254740993", "1"], WriteNumbers(ParseJsonNumber("9007199254740993"), 1L).Values);
+
+        // Too large for a double: it is written as a null value
+        Assert.Equal(["*", "15"], WriteNumbers(ParseJsonNumber("1e400"), 15).Values.Select(value => value.Replace("**", "*", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Write_DecimalNumbers()
+    {
+        Assert.Equal((["0.999999999999999999"], 15), WriteNumbers(0.999999999999999999m));
+        Assert.Equal((["-1.000000000000000001"], 15), WriteNumbers(-1.000000000000000001m));
+        Assert.Equal((["1"], 0), WriteNumbers(1.0m));
+        Assert.Equal((["-3"], 0), WriteNumbers(-3.0000000000000000000000000000m));
+        Assert.Equal((["1", "0.999999999999999999"], 15), WriteNumbers(1, 0.999999999999999999m));
+#if NET11_0_OR_GREATER
+        Assert.Equal((["0.9999999999999999999"], 15), WriteNumbers(System.Numerics.Decimal128.Parse("0.9999999999999999999", CultureInfo.InvariantCulture)));
+        Assert.Equal((["12"], 0), WriteNumbers(System.Numerics.Decimal64.Parse("12.0", CultureInfo.InvariantCulture)));
+        Assert.Equal((["12"], 0), WriteNumbers(System.Numerics.Decimal32.Parse("12.0", CultureInfo.InvariantCulture)));
+#endif
+    }
+
+    private static JsonElement ParseJsonNumber(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
+
+    /// <summary>Writes a feature per value, and gets the text of the field in the .dbf file, without the spaces.</summary>
+    private static (string[] Values, int Decimals) WriteNumbers(params object[] values)
+    {
+        var features = new GeoFeatureCollection(values.Select(value => new GeoFeature(new GeoPoint(new(1, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["n"] = value })));
+        using var shp = new MemoryStream();
+        using var shx = new MemoryStream();
+        using var dbf = new MemoryStream();
+        Shapefile.Write(features, shp, shx, dbf);
+
+        var bytes = dbf.ToArray();
+        Assert.Equal((byte)'N', bytes[32 + 11]);
+        var length = bytes[32 + 16];
+        return ([.. values.Select((_, index) => Encoding.ASCII.GetString(bytes, 32 + 32 + 1 + ((1 + length) * index) + 1, length).Trim(' '))], bytes[32 + 17]);
     }
 
     [Fact]

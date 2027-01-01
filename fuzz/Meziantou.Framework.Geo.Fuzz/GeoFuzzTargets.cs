@@ -60,6 +60,8 @@ public static partial class GeoFuzzTargets
         "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u000B", "\u000C", "\u000D", "\u000E", "{}", "[1]", "2024-02-29T13:45:00Z", "EPSG", "WGS 84",
     ]);
 
+    private static readonly string[] NumberTokens = ["-", ".", "e", "E+", "e-", "0", "9007199254740993", "9223372036854775807", "18446744073709551615", "999999999999999", "0000000000"];
+
     private static readonly string[] GeoJsonSequenceTokens = ["\u001E", "\n"];
 
     /// <summary>
@@ -326,6 +328,63 @@ public static partial class GeoFuzzTargets
 
             FuzzAssert.True(write < MaxShapefileWrites, $"The .shp file written still changes after {MaxShapefileWrites} writes");
             (currentShp, currentDbf) = (nextShp, nextDbf);
+        }
+    }
+
+    /// <summary>
+    /// <c>kind, text</c>: <c>text</c> is a JSON number when <c>kind</c> is 0, and a <see cref="decimal"/> otherwise. The text of
+    /// the field in the .dbf file is the same number when a decimal of at most 24 characters holds it, and the nearest double
+    /// otherwise.
+    /// </summary>
+    [FuzzTarget("geo-shapefile-number", MaxLength = 128)]
+    [FuzzSeedSource(nameof(GetShapefileNumberSeeds))]
+    [FuzzDictionary(nameof(NumberTokens))]
+    internal static void ShapefileNumberTarget(byte kind, string text)
+    {
+        object value;
+        double number;
+        var hasDecimal = decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact);
+        if (kind is 0)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(text);
+                if (document.RootElement.ValueKind is not JsonValueKind.Number)
+                    return;
+
+                var element = document.RootElement.Clone();
+                value = element;
+                number = element.GetDouble();
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException)
+            {
+                // An ArgumentException reports a text with an unpaired surrogate
+                return;
+            }
+
+            if (!double.IsFinite(number))
+                return;
+        }
+        else
+        {
+            if (!hasDecimal)
+                return;
+
+            value = exact;
+            number = (double)exact;
+        }
+
+        var (_, dbf) = WriteShapefile([new GeoFeature(new GeoPoint(new(1, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["n"] = value })]);
+        FuzzAssert.Equal('N', (char)dbf[32 + 11], "The field is not a number");
+        var field = Encoding.ASCII.GetString(dbf, 32 + 32 + 1 + 1, dbf[32 + 16]).Trim(' ');
+        var isExact = decimal.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out var written) && hasDecimal && written == exact;
+        if (hasDecimal && exact.ToString(CultureInfo.InvariantCulture).Length <= 24)
+        {
+            FuzzAssert.True(isExact, $"The number {text} is written as {field}");
+        }
+        else
+        {
+            FuzzAssert.True(isExact || double.Parse(field, CultureInfo.InvariantCulture) == number, $"The number {text} is written as {field}");
         }
     }
 

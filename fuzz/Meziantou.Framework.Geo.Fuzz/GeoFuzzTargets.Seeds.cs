@@ -146,6 +146,16 @@ public static partial class GeoFuzzTargets
         }
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetShapefileNumberSeeds()
+    {
+        string[] numbers = ["9007199254740993", "18446744073709551615", "18446744073709551616", "-9223372036854775808", "-1", "1.0", "1e3", "1.5", "-0.0", "0.999999999999999999", "0.12345678901234567890123456", "1e-30", "1.2345e-27", "1e300", "1e400"];
+        foreach (var number in numbers)
+        {
+            yield return FuzzSeed.FromText("json-" + number, [0], number);
+            yield return FuzzSeed.FromText("decimal-" + number, [1], number);
+        }
+    }
+
     // A file of a single polygon record. The boxes, which the reader does not use, are empty.
     private static byte[] CreatePolygonShapefile(List<(double X, double Y)[]> rings)
     {

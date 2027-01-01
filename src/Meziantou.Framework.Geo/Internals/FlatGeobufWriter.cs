@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -356,7 +357,7 @@ internal static class FlatGeobufWriter
                     stream.Write(scratch[..8]);
                     break;
                 case FlatGeobufFormat.ColumnULong:
-                    BinaryPrimitives.WriteUInt64LittleEndian(scratch, (ulong)value!);
+                    BinaryPrimitives.WriteUInt64LittleEndian(scratch, Convert.ToUInt64(value, CultureInfo.InvariantCulture));
                     stream.Write(scratch[..8]);
                     break;
                 case FlatGeobufFormat.ColumnFloat:
@@ -416,23 +417,33 @@ internal static class FlatGeobufWriter
     /// <summary>Gets the columns: the property names in the order they are first seen, each typed by its non-null values.</summary>
     private static List<Column> GetColumns(IEnumerable<GeoFeature> features)
     {
-        var kinds = new Dictionary<string, byte?>(StringComparer.Ordinal);
+        var types = new Dictionary<string, ColumnType>(StringComparer.Ordinal);
         var names = new List<string>();
         foreach (var feature in features)
         {
             foreach (var (name, value) in feature.Properties)
             {
-                if (!kinds.TryGetValue(name, out var current))
+                ref var type = ref CollectionsMarshal.GetValueRefOrAddDefault(types, name, out var exists);
+                if (!exists)
                 {
                     names.Add(name);
-                    current = null;
                 }
 
-                kinds[name] = Merge(current, GetKind(value));
+                type.Kind = Merge(type.Kind, GetKind(value));
+                type.HasNegativeInteger |= value is sbyte or short or int or long && Convert.ToInt64(value, CultureInfo.InvariantCulture) < 0;
+                type.HasIntegerAboveLong |= value is > (ulong)long.MaxValue;
             }
         }
 
-        return [.. names.Select(name => new Column(name, kinds[name] ?? FlatGeobufFormat.ColumnString))];
+        return [.. names.Select(name => new Column(name, Resolve(types[name])))];
+
+        // The type of integers of different types depends on all their values: it does not depend on the order of the features
+        static byte Resolve(ColumnType type) => type switch
+        {
+            { Kind: null } => FlatGeobufFormat.ColumnString,
+            { Kind: FlatGeobufFormat.ColumnLong, HasIntegerAboveLong: true } => type.HasNegativeInteger ? FlatGeobufFormat.ColumnDouble : FlatGeobufFormat.ColumnULong,
+            _ => type.Kind.Value,
+        };
 
         static byte? Merge(byte? current, byte? kind)
         {
@@ -442,7 +453,7 @@ internal static class FlatGeobufWriter
             if (current is null || current == kind)
                 return kind;
 
-            if (IsInteger(current.Value) && IsInteger(kind.Value) && current != FlatGeobufFormat.ColumnULong && kind != FlatGeobufFormat.ColumnULong)
+            if (IsInteger(current.Value) && IsInteger(kind.Value))
                 return FlatGeobufFormat.ColumnLong;
 
             if (IsNumber(current.Value) && IsNumber(kind.Value))
@@ -485,4 +496,17 @@ internal static class FlatGeobufWriter
     };
 
     private readonly record struct Column(string Name, byte Type);
+
+    /// <summary>The type of the values of a column that are already seen.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct ColumnType
+    {
+        /// <summary>The type, <see cref="FlatGeobufFormat.ColumnLong"/> for integers of different types, or <see langword="null"/> without any value.</summary>
+        public byte? Kind;
+
+        public bool HasNegativeInteger;
+
+        /// <summary>A value indicating whether an integer is larger than <see cref="long.MaxValue"/>.</summary>
+        public bool HasIntegerAboveLong;
+    }
 }

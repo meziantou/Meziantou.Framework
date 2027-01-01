@@ -866,6 +866,9 @@ public sealed partial class BrowsingContext : IDisposable
     /// <remarks>The workers read it on their own threads.</remarks>
     internal Css.Fonts.WebFontFileCache WebFontFiles => Parent is null ? LazyInitializer.EnsureInitialized(ref field, static () => new()) : Top.WebFontFiles;
 
+    /// <summary>The decoded images of the page of a top-level browsing context, used by its descendants too (see <see cref="Document.DecodedImages"/>).</summary>
+    internal Rendering.DecodedImageCache DecodedImages { get; } = new();
+
     /// <summary>Gets the top-level browsing context (https://html.spec.whatwg.org/multipage/document-sequences.html#nav-top).</summary>
     public BrowsingContext Top
     {

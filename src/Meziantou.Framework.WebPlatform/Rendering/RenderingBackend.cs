@@ -32,6 +32,9 @@ public abstract class RenderingBackend
     {
     }
 
+    /// <summary>The most bytes of the decoded images that the rendering of a page uses together (see <see cref="DecodedImageCache"/>).</summary>
+    internal virtual long MaxImageBytesPerPage => long.MaxValue;
+
     /// <summary>
     /// Creates a surface of <paramref name="width"/> x <paramref name="height"/> device pixels, initially transparent black (opaque
     /// black without alpha channel), to rasterize display lists into: a screenshot, the bitmap of a canvas.
@@ -310,6 +313,9 @@ internal abstract class RenderingImageDecoder : IDisposable
 
     /// <summary>The number of frames of the image (1 for a still image, more for an animated GIF, PNG or WebP image).</summary>
     public abstract int FrameCount { get; }
+
+    /// <summary>The most bytes of the pixels of a decoded frame that are kept in memory.</summary>
+    public virtual long DecodedByteCount => (long)Width * Height * 4;
 
     /// <summary>
     /// The number of times an animation is repeated after it is played once: -1 for an animation that loops forever, 0 for an

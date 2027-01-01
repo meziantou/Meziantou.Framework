@@ -1,10 +1,8 @@
 using System.Buffers;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Rendering;
-using ImagingImage = Meziantou.Framework.Imaging.Image;
 using PdfImage = Meziantou.Framework.Pdf.PdfImage;
 using Rgb24 = Meziantou.Framework.Imaging.Rgb24;
-using Rgba32 = Meziantou.Framework.Imaging.Rgba32;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
 
@@ -110,6 +108,10 @@ internal sealed partial class DisplayListPdfWriter
     /// <summary>Rasterizes items in an area of the pixels of the page: returns the image of the painted pixels and its position in the area, or null when the items are transparent.</summary>
     private RasterizedImage? RasterizePixels(IReadOnlyList<DisplayItem> items, double left, double top, int pixelWidth, int pixelHeight)
     {
+        // The items of an area that is too large for an array of pixels are not drawn
+        if ((long)pixelWidth * pixelHeight * 4 > Array.MaxLength)
+            return null;
+
         // The items are drawn by a surface of the rendering backend, in its pixels
         var scale = _owner.Options.RasterizationScale;
         var toPixels = DisplayMatrix.Translation(-left, -top).PreConcat(DisplayMatrix.Scale(scale, scale)).PreConcat(State.ToPage);
@@ -147,8 +149,8 @@ internal sealed partial class DisplayListPdfWriter
         if (GetPaintedPixels(pixels, pixelWidth, pixelHeight, bytesPerPixel: 4) is not { } painted)
             return null;
 
-        using var bitmap = ImagingImage.ImportPixelBytes<Rgba32>(pixels.AsSpan(((painted.Top * pixelWidth) + painted.Left) * 4), painted.Width, painted.Height, pixelWidth * 4);
-        return new RasterizedImage(PdfImage.FromImage(bitmap), painted.Left, painted.Top, painted.Width, painted.Height);
+        var image = PdfDocumentWriter.CreateImage(pixels.AsMemory(((painted.Top * pixelWidth) + painted.Left) * 4), painted.Width, painted.Height, pixelWidth * 4);
+        return new RasterizedImage(image, painted.Left, painted.Top, painted.Width, painted.Height);
     }
 
     /// <summary>Returns the image of the painted pixels of an alpha mask, or null when the mask is transparent. The mask is overwritten.</summary>

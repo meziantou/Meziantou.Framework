@@ -104,6 +104,42 @@ The drawing uses at most 512 MB of memory in addition to the pixels of the scree
 
 An image that [TakeScreenshot](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshot) returns has the default [ImageConfiguration](cref:Meziantou.Framework.Imaging.ImageConfiguration), unless it is larger than its limits (32,768 pixels per side, 100,000,000 pixels): its configuration then has higher limits. Give this configuration to the [ImageDecodeOptions](cref:Meziantou.Framework.Imaging.ImageDecodeOptions) that load such a screenshot from a file.
 
+## Limits of the images
+
+The images of a page are decoded at their full size, whatever the size of their boxes: 4 bytes per pixel. A file of a few bytes can declare a very large image, so the options of the backend limit their memory:
+
+| [ImagingRenderingBackendOptions](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions) | Default | Effect |
+| --- | --- | --- |
+| [MaxPixelsPerImage](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions.MaxPixelsPerImage) | 268,435,456 pixels (16,384 x 16,384), which is also the largest value | A larger image is a broken image: its `img` element fires the `error` event and shows its alternative text |
+| [MaxImageBytesPerPage](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions.MaxImageBytesPerPage) | 2 GiB (about 45 photos of 12 megapixels) | An image that does not fit with the ones that the same screenshot already uses is not drawn. The `img` element is loaded: no `error` event is fired |
+
+The rest of the page is drawn in both cases. Lower the limits when the pages come from users, or when the process has little memory:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Imaging.Tests/ImageDecodingTests.cs;region=WebPlatformImaging_ImageLimits;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var context = new BrowsingContext(new BrowsingContextOptions
+{
+    RenderingBackend = new ImagingRenderingBackend(new ImagingRenderingBackendOptions
+    {
+        MaxPixelsPerImage = 50_000_000, // 200 MB for each image
+        MaxImageBytesPerPage = 1_000_000_000, // 1 GB for the images of a page
+    }),
+});
+
+// A GIF file of 13 bytes, whose header declares 60,000 x 60,000 pixels
+context.Navigate("https://example.com/", _ => "<img src='data:image/gif;base64,R0lGODlhYOpg6gAAAA==' alt='A photo'>");
+context.EventLoop.RunUntilIdle();
+
+var image = (HtmlImageElement)context.Document.QuerySelector("img")!;
+Assert.Equal(0u, image.NaturalWidth); // a broken image: the screenshot shows its alternative text
+using var screenshot = context.TakeScreenshot();
+```
+<!-- endref -->
+
+- The images of the nested documents (`iframe`) count with the ones of their page. The elements that show the same image share its pixels.
+- The page keeps its decoded images for the next screenshot. When a new image does not fit, the ones that the current screenshot does not use are released: a page can show any number of images one after the other.
+- The bitmaps of the `canvas` elements are not counted.
+
 ## Cancel a screenshot
 
 A page can be slow to draw, for example with filters on a large area. Each method has an overload with a `CancellationToken` that stops the layout, the painting and the drawing, and throws an `OperationCanceledException`: `context.TakeScreenshot(options, cancellationToken)`. The document can be used again. The drawings of a 2D canvas that the page has not displayed yet are done by the screenshot: when they are canceled, the canvas loses them. In the browser (WebAssembly), the drawing only stops between two items.

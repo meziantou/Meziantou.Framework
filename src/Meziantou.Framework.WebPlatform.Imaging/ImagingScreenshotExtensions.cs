@@ -415,6 +415,7 @@ public static class ImagingScreenshotExtensions
         // The page is drawn with 16-bit samples (the layers too): the colors are rounded to 8 bits once
         var length = width * height * 4;
         var pixels = pool is null ? new byte[length] : pool.Rent(length);
+        using var rendering = document.DecodedImages?.BeginRendering() ?? default;
         try
         {
             backend.RasterizeInBands<Rgba64>(source: null, width, height, transformed, RenderingColorSpace.Srgb, WebPlatformTelemetry.RasterTargetScreenshot, (frame, frameRow, row, count) => frame.ProcessPixelRows((pixels, frameRow, row, count), static (accessor, state) =>

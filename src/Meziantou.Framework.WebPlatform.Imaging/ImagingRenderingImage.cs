@@ -49,12 +49,12 @@ internal sealed class ImagingRenderingImage : RenderingImage
     private Func<RenderingImage?>? _hdrSource;
     private RenderingImage? _hdr;
 
-    /// <summary>Creates an image of sRGB pixels.</summary>
+    /// <summary>Creates an image of sRGB pixels, which owns them: they are not copied.</summary>
     /// <param name="width">The width in pixels (at least 1).</param>
     /// <param name="height">The height in pixels (at least 1).</param>
     /// <param name="rgba">The pixels: 4 bytes per pixel (RGBA, not premultiplied), row by row.</param>
-    public ImagingRenderingImage(int width, int height, ReadOnlySpan<byte> rgba)
-        : this(Import(width, height, rgba), RenderingColorSpace.Srgb)
+    public ImagingRenderingImage(int width, int height, byte[] rgba)
+        : this(Wrap(width, height, rgba), RenderingColorSpace.Srgb)
     {
     }
 
@@ -161,12 +161,12 @@ internal sealed class ImagingRenderingImage : RenderingImage
         }
     }
 
-    private static Image<Rgba32> Import(int width, int height, ReadOnlySpan<byte> rgba)
+    private static Image<Rgba32> Wrap(int width, int height, byte[] rgba)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(rgba.Length, (long)width * height * 4);
-        return Image.ImportPixelBytes<Rgba32>(rgba[..(width * height * 4)], width, height, width * 4, ImagingImageDecoder.Configuration);
+        return Image.WrapMemory<Rgba32>(rgba, width, height, configuration: ImagingImageDecoder.Configuration);
     }
 
     /// <inheritdoc/>

@@ -1748,6 +1748,172 @@ public sealed class ImageDecodingTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(99, false)]
+    [InlineData(100, true)]
+    [InlineData(268_435_456, true)]
+    public void MaxPixelsPerImage(int maxPixels, bool isDecoded)
+    {
+        // An image larger than the limit is a broken image; the rest of the page is drawn
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(10, 10, [.. Enumerable.Repeat(Colors.Lime, 100)]), "image/png");
+        _pages.Resources["/b.png"] = (TestPages.CreatePng(1, 1, Colors.Blue), "image/png");
+        var context = _pages.Load("""
+            <style>img { display: block; width: 10px; height: 10px }</style>
+            <img src="/a.png"><img src="/b.png"><div style="width: 10px; height: 10px; background: red"></div>
+            """, backendOptions: new ImagingRenderingBackendOptions { MaxPixelsPerImage = maxPixels });
+        var image = Assert.IsType<HtmlImageElement>(context.Document.QuerySelector("img"));
+        Assert.Equal(isDecoded ? 10u : 0u, image.NaturalWidth);
+
+        using var screenshot = context.TakeScreenshot();
+        Assert.Equal(isDecoded ? Colors.Lime : Colors.White, screenshot.GetPixel(5, 5));
+        Assert.Equal(Colors.Blue, screenshot.GetPixel(5, 15));
+        Assert.Equal(Colors.Red, screenshot.GetPixel(5, 25));
+    }
+
+    [Fact]
+    public void ImageLimits_InvalidValues()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ImagingRenderingBackendOptions { MaxPixelsPerImage = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ImagingRenderingBackendOptions { MaxPixelsPerImage = 268_435_457 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ImagingRenderingBackendOptions { MaxImageBytesPerPage = 0 });
+        Assert.Equal(268_435_456, new ImagingRenderingBackendOptions().MaxPixelsPerImage);
+        Assert.Equal(2L * 1024 * 1024 * 1024, new ImagingRenderingBackendOptions().MaxImageBytesPerPage);
+    }
+
+    [Theory]
+    [InlineData(400, 1)]
+    [InlineData(799, 1)]
+    [InlineData(800, 2)]
+    [InlineData(1200, 3)]
+    public void MaxImageBytesPerPage_ImagesOfARendering(long maxBytes, int decodedCount)
+    {
+        // Each image uses 400 bytes: the ones that do not fit are not drawn, in the document and in its frames. The result is the
+        // same when the page is drawn again
+        AddPixelImages(3);
+        var context = _pages.Load("""
+            <style>* { display: block; margin: 0; border: 0; padding: 0 } head, style { display: none } img, iframe { width: 10px; height: 10px }</style>
+            <img src="/0.png"><img src="/1.png"><img src="/1.png"><iframe srcdoc="<body style='margin: 0'><img src='/2.png' style='display: block'>"></iframe>
+            <div style="width: 10px; height: 10px; background: red"></div>
+            """, backendOptions: new ImagingRenderingBackendOptions { MaxImageBytesPerPage = maxBytes });
+        for (var i = 0; i < 2; i++)
+        {
+            using var screenshot = context.TakeScreenshot();
+            Assert.Equal(Colors.Lime, screenshot.GetPixel(5, 5));
+            Assert.Equal(decodedCount >= 2 ? Colors.Lime : Colors.White, screenshot.GetPixel(5, 15));
+            Assert.Equal(decodedCount >= 2 ? Colors.Lime : Colors.White, screenshot.GetPixel(5, 25));
+            Assert.Equal(decodedCount >= 3 ? Colors.Lime : Colors.White, screenshot.GetPixel(5, 35));
+            Assert.Equal(Colors.Red, screenshot.GetPixel(5, 45));
+        }
+
+        Assert.Equal(decodedCount * 400, context.DecodedImages.ByteCount);
+    }
+
+    [Fact]
+    public void MaxImageBytesPerPage_ImagesShownOneAfterTheOther()
+    {
+        // The images that the rendering does not use are released, and decoded again when they are drawn again
+        AddPixelImages(5);
+        var context = _pages.Load("<img style='display: block'>", backendOptions: new ImagingRenderingBackendOptions { MaxImageBytesPerPage = 800 });
+        var image = Assert.IsType<HtmlImageElement>(context.Document.QuerySelector("img"));
+        for (var i = 0; i < 10; i++)
+        {
+            image.Src = $"/{i % 5}.png";
+            context.EventLoop.RunUntilIdle();
+            using var screenshot = context.TakeScreenshot();
+            Assert.Equal(Colors.Lime, screenshot.GetPixel(5, 5));
+            Assert.InRange(context.DecodedImages.ByteCount, 400, 800);
+        }
+    }
+
+    [Fact]
+    public void MaxImageBytesPerPage_ImagesOfTheCanvases()
+    {
+        // The images drawn on a canvas are not used anymore once they are drawn
+        AddPixelImages(5);
+        var context = _pages.Load("<canvas width=50 height=10 style='display: block'></canvas>" + string.Concat(Enumerable.Range(0, 5).Select(i => $"<img src='/{i}.png' hidden>")), scriptingEnabled: true, backendOptions: new ImagingRenderingBackendOptions { MaxImageBytesPerPage = 400 });
+        var canvas = Assert.IsType<HtmlCanvasElement>(context.Document.QuerySelector("canvas"));
+        var canvasContext = Assert.IsType<CanvasRenderingContext2D>(canvas.GetContext("2d"));
+        var images = context.Document.QuerySelectorAll("img").Cast<HtmlImageElement>().ToArray();
+        for (var i = 0; i < images.Length; i++)
+        {
+            canvasContext.DrawImage(images[i], i * 10, 0);
+            Assert.Equal([0, 255, 0, 255], canvasContext.GetImageData((i * 10) + 5, 5, 1, 1).Data.ToArray());
+        }
+    }
+
+    [Fact]
+    public void MaxImageBytesPerPage_PrintedPages()
+    {
+        // The limit applies to each page printed as an image
+        AddPixelImages(3);
+        var context = _pages.Load("""
+            <style>@page { size: 100px 100px; margin: 0 } img { display: block; break-after: page }</style>
+            <img src="/0.png"><img src="/1.png"><img src="/2.png">
+            """, backendOptions: new ImagingRenderingBackendOptions { MaxImageBytesPerPage = 400 });
+        var pages = context.RenderPages();
+        Assert.Equal(3, pages.Count);
+        foreach (var page in pages)
+        {
+            Assert.Equal(Colors.Lime, page.GetPixel(5, 5));
+            page.Dispose();
+        }
+    }
+
+    [Fact]
+    public void ImageLimits_Documentation()
+    {
+        #region WebPlatformImaging_ImageLimits
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            RenderingBackend = new ImagingRenderingBackend(new ImagingRenderingBackendOptions
+            {
+                MaxPixelsPerImage = 50_000_000, // 200 MB for each image
+                MaxImageBytesPerPage = 1_000_000_000, // 1 GB for the images of a page
+            }),
+        });
+
+        // A GIF file of 13 bytes, whose header declares 60,000 x 60,000 pixels
+        context.Navigate("https://example.com/", _ => "<img src='data:image/gif;base64,R0lGODlhYOpg6gAAAA==' alt='A photo'>");
+        context.EventLoop.RunUntilIdle();
+
+        var image = (HtmlImageElement)context.Document.QuerySelector("img")!;
+        Assert.Equal(0u, image.NaturalWidth); // a broken image: the screenshot shows its alternative text
+        using var screenshot = context.TakeScreenshot();
+        #endregion
+    }
+
+    /// <summary>Serves images of 10x10 green pixels (400 bytes) at <c>/0.png</c>, <c>/1.png</c>...</summary>
+    private void AddPixelImages(int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            _pages.Resources[$"/{i}.png"] = (TestPages.CreatePng(10, 10, [.. Enumerable.Repeat(Colors.Lime, 100)]), "image/png");
+        }
+    }
+
+    [Fact]
+    public void DecodeFrame_DoesNotCopyThePixels()
+    {
+        // A GIF image whose data ends after its header: nothing is decoded
+        byte[] gif = [.. "GIF89a"u8, 0xE8, 0x03, 0xE8, 0x03, 0x80, 0, 0, 0, 0, 0, 255, 255, 255, 0x2C, 0, 0, 0, 0, 0xE8, 0x03, 0xE8, 0x03, 0, 2, 2, 0x4C, 0x01];
+        Assert.InRange(GetAllocatedBytesPerPixel(gif, isDecoded: false), 0, 9);
+
+        // The array of the pixels, and the buffers of the codec
+        using var image = new Image<Rgba32>(1000, 1000, Colors.Lime);
+        Assert.InRange(GetAllocatedBytesPerPixel(Encode(image, new ImagingFormats.PngEncoder()), isDecoded: true), 4, 6);
+
+        double GetAllocatedBytesPerPixel(byte[] data, bool isDecoded)
+        {
+            using var decoder = _backend.CreateImageDecoder(data, mimeType: null);
+            Assert.NotNull(decoder);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            using var frame = decoder.DecodeFrame(0, ExifOrientation.TopLeft, convertToSrgb: true);
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.Equal(isDecoded, frame is not null);
+            return bytes / 1e6;
+        }
+    }
+
     [Fact]
     public void Decoder_Disposed()
     {

@@ -107,6 +107,7 @@ public static class PdfPrintExtensions
             printOptions ??= PrintOptions.Default;
             using var session = document.BeginPrint(printOptions);
             session.FetchResources();
+            using var rendering = document.DecodedImages?.BeginRendering() ?? default;
             return new PdfDocumentWriter(document, options, hasAllPages: string.IsNullOrWhiteSpace(printOptions.PageRanges)).Write(session.Paint());
         });
     }

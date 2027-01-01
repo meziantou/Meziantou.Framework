@@ -44,6 +44,7 @@ decoder.Close();
 - The data is a `byte[]` or a `ReadOnlyMemory<byte>` from .NET. The scripts also give a `ReadableStream`: the frames are decoded as their data arrives, and the frame count of the track grows with it.
 - The decoded frames are [VideoFrame](cref:Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame) objects of RGBA pixels. The EXIF orientation of the image is their [Rotation](cref:Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame.Rotation) and their [Flip](cref:Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame.Flip): `drawImage()` and `createImageBitmap()` apply them, and the display size is the rotated size.
 - `colorSpaceConversion: "none"` keeps the encoded colors, and `desiredWidth` and `desiredHeight` scale the frames.
+- An image larger than [MaxPixelsPerImage](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions.MaxPixelsPerImage) is not decoded: its requests are rejected (see [Limits of the images](02-Screenshots.md#limits-of-the-images)).
 
 ## Limitations
 

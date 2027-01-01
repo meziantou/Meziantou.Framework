@@ -10,6 +10,9 @@ public partial class Document
     /// </summary>
     internal RenderingBackend? RenderingBackend => BrowsingContext is { } browsingContext ? browsingContext.Options.RenderingBackend : SvgImage?.Backend;
 
+    /// <summary>The decoded images of the page of the document: the one of its top-level browsing context, or of the document that uses the document as an SVG image.</summary>
+    internal DecodedImageCache? DecodedImages => BrowsingContext is { } browsingContext ? browsingContext.Top.DecodedImages : SvgImage?.DecodedImages;
+
     /// <summary>The SVG image whose document is this document (see <see cref="Css.Layout.SvgImage"/>), or null.</summary>
     internal Css.Layout.SvgImage? SvgImage { get; set; }
 
@@ -121,6 +124,7 @@ public partial class Document
             ContentDpr = naturalSize.ContentDpr ?? 1,
             AnimationClock = clock is null ? null : (clock, clock.GetTimestamp()),
             IsAnimated = isAnimated,
+            DecodedImages = DecodedImages,
         };
     }
 

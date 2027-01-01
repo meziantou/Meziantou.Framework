@@ -2954,6 +2954,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return SymbolDisplay.FormatLiteral(ch, quote: true);
         }
 
+        if (value is DateTime dateTime)
+        {
+            return $"new global::System.DateTime({dateTime.Ticks.ToString(CultureInfo.InvariantCulture)}L)";
+        }
+
         var enumType = parameter.Type switch
         {
             INamedTypeSymbol { TypeKind: TypeKind.Enum } type => type,
@@ -2973,9 +2978,16 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     private static string GetNumericLiteral(object value)
     {
         // A literal needs the suffix of its type: a decimal or a float default value written without one is a double
-        // literal, which does not convert implicitly.
+        // literal, which does not convert implicitly. A parameter of type 'object' keeps the type of the literal.
         return value switch
         {
+            sbyte number => $"(sbyte)({number.ToString(CultureInfo.InvariantCulture)})",
+            byte number => "(byte)" + number.ToString(CultureInfo.InvariantCulture),
+            short number => $"(short)({number.ToString(CultureInfo.InvariantCulture)})",
+            ushort number => "(ushort)" + number.ToString(CultureInfo.InvariantCulture),
+            uint number => number.ToString(CultureInfo.InvariantCulture) + "U",
+            long number => number.ToString(CultureInfo.InvariantCulture) + "L",
+            ulong number => number.ToString(CultureInfo.InvariantCulture) + "UL",
             decimal number => number.ToString(CultureInfo.InvariantCulture) + "m",
             float number when float.IsNaN(number) => "float.NaN",
             float number when float.IsPositiveInfinity(number) => "float.PositiveInfinity",

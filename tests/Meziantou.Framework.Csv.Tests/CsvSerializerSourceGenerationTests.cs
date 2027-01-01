@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Csv.Serialization;
 using Meziantou.Framework.Csv.Serialization.Metadata;
@@ -304,6 +306,21 @@ public class CsvSerializerSourceGenerationTests
             // The record has no value for the parameters after the first one
             var item = CsvSerializer.Deserialize("Id\n1", typeInfo)[0];
             Assert.Equal(["NaN", "Infinity", "-Infinity", "-0", "0.1", "NaN", "Infinity", "-Infinity", "-0", "0.1", "NaN"], item.Describe());
+        }
+    }
+
+    [Fact]
+    public void TypedDefaultValues()
+    {
+        object[] expected = [new DateTime(42), new DateTime(42), new DateTime(42), -1L, long.MinValue, 1UL, 1U, 1, (short)-1, (ushort)1, (byte)1, (sbyte)-1];
+        var options = new CsvSerializerOptions { Converters = [new ObjectConverter()] };
+        foreach (var typeInfo in (CsvTypeInfo<TypedDefaultsModel>[])[new CsvIssuesContext(options).TypedDefaultsModel, options.GetTypeInfo<TypedDefaultsModel>()])
+        {
+            // The record has no value for the parameters after the first one
+            var item = CsvSerializer.Deserialize("Id\n1", typeInfo)[0];
+            // Assert.Equal considers that numbers of different types are equal
+            Assert.Equal(expected, item.GetValues());
+            Assert.Equal(expected.Select(value => value.GetType()), item.GetValues().Select(value => value?.GetType()));
         }
     }
 
@@ -1321,6 +1338,9 @@ internal sealed partial class FieldsCsvContext : CsvSerializerContext
 #pragma warning restore MFCSV007
 [CsvSerializable(typeof(TrackedModel))]
 [CsvSerializable(typeof(FloatingPointDefaultsModel))]
+#pragma warning disable MFCSV010 // The test adds the converter of the 'object' parameters to the options
+[CsvSerializable(typeof(TypedDefaultsModel))]
+#pragma warning restore MFCSV010
 [CsvSerializable(typeof(QuotedModel))]
 [CsvSerializable(typeof(NullableValueModel))]
 [CsvSerializable(typeof(NullableMemberModel))]
@@ -1505,6 +1525,33 @@ internal sealed class FloatingPointDefaultsModel(int id, double a = double.NaN, 
     public string[] Describe() => [Text(a), Text(b), Text(c), Text(d), Text(e), Text(f), Text(g), Text(h), Text(i), Text(j), Text(k)];
 
     private static string Text(IFormattable? value) => value?.ToString(format: null, CultureInfo.InvariantCulture) ?? "null";
+}
+
+internal sealed class TypedDefaultsModel(
+    int id,
+    [Optional, DateTimeConstant(42)] DateTime date,
+    [Optional, DateTimeConstant(42)] DateTime? nullableDate,
+    [Optional, DateTimeConstant(42)] object objectDate,
+    [Optional, DefaultParameterValue(-1L)] object int64,
+    [Optional, DefaultParameterValue(long.MinValue)] object minInt64,
+    [Optional, DefaultParameterValue(1UL)] object uint64,
+    [Optional, DefaultParameterValue(1U)] object uint32,
+    [Optional, DefaultParameterValue(1)] object int32,
+    [Optional, DefaultParameterValue((short)-1)] object int16,
+    [Optional, DefaultParameterValue((ushort)1)] object uint16,
+    [Optional, DefaultParameterValue((byte)1)] object uint8,
+    [Optional, DefaultParameterValue((sbyte)-1)] object int8)
+{
+    public int Id { get; } = id;
+
+    public object?[] GetValues() => [date, nullableDate, objectDate, int64, minInt64, uint64, uint32, int32, int16, uint16, uint8, int8];
+}
+
+internal sealed class ObjectConverter : CsvConverter<object>
+{
+    public override object Read(ReadOnlySpan<char> value, CsvConverterContext context) => value.ToString();
+
+    public override bool TryFormat(object value, Span<char> destination, out int charsWritten, CsvConverterContext context) => throw new NotSupportedException();
 }
 
 internal sealed class QuotedModel

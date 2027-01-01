@@ -43,19 +43,21 @@ internal static class CldrGenerator
         var propList = Encoding.UTF8.GetString(await Downloads.DownloadCachedAsync(GetPropListUrl(ucdVersion), (string)pins["ucd"]!["sha256"]!, downloadCache));
 
         var source = new CldrJsonSource(jsonArchive);
-        var supplementalChunks = SupplementalGenerator.Build(source);
+        TreeTable rootNumbers;
+        List<string> regions;
+        using (var common = new ZipArchive(new MemoryStream(commonArchive), ZipArchiveMode.Read))
+        {
+            rootNumbers = LocaleDataGenerator.ReadRootNumbers(common);
+            regions = SupplementalGenerator.ReadRegularRegions(common);
+        }
+
+        var supplementalChunks = SupplementalGenerator.Build(source, regions);
         var supplementalFile = ChunkedFileWriter.Write(supplementalChunks);
         var supplemental = new CldrSupplemental(CldrChunkedFile.FromBytes(supplementalFile));
         Console.WriteLine($"Supplemental data: {stopwatch.Elapsed}");
 
         var locales = new LocaleSet(source, supplemental.LikelySubtags);
         Console.WriteLine($"{locales.Locales.Count} locales, {locales.Aliases.Count} aliases");
-        TreeTable rootNumbers;
-        using (var common = new ZipArchive(new MemoryStream(commonArchive), ZipArchiveMode.Read))
-        {
-            rootNumbers = LocaleDataGenerator.ReadRootNumbers(common);
-        }
-
         var localeGenerator = new LocaleDataGenerator(source, locales, rootNumbers);
         // The locale data is stored, not compressed: the runtime reads it in place, from the memory of the assembly
         var localeChunks = localeGenerator.Build();
@@ -152,7 +154,7 @@ internal static class CldrGenerator
         }
 
         updated |= await PluralRulesGenerator.RunAsync(root, source, jsonVersion);
-        updated |= await WritePackagesAsync(root, source, localeGenerator, jsonVersion);
+        updated |= await WritePackagesAsync(root, source, regions, localeGenerator, jsonVersion);
 
         return updated ? 1 : 0;
     }
@@ -172,8 +174,8 @@ internal static class CldrGenerator
         }),
         ("Meziantou.Framework.Globalization.Units", [CldrCategory.Numbers, CldrCategory.Units, CldrCategory.Misc], ["aliases", "numberingSystems"], null),
         ("Meziantou.Framework.Globalization.RelativeTime", [CldrCategory.Numbers, CldrCategory.Fields], ["aliases", "numberingSystems"], null),
-        ("Meziantou.Framework.Globalization.Locales", [CldrCategory.Numbers], ["aliases", "bcp47", "calendarPreferenceData", "numberingSystems", "scriptMetadata", "timeData", "weekData"], null),
-        ("Meziantou.Framework.Globalization.Dates", [CldrCategory.Numbers, CldrCategory.Gregorian, CldrCategory.TimeZoneNames, CldrCategory.Fields, CldrCategory.DisplayNames], ["aliases", "bcp47", "calendarData", "calendarPreferenceData", "dayPeriods", "metaZones", "numberingSystems", "primaryZones", "timeData", "weekData"], new()
+        ("Meziantou.Framework.Globalization.Locales", [CldrCategory.Numbers], ["aliases", "bcp47", "calendarPreferenceData", "numberingSystems", "scriptMetadata", "timeData", "validity", "weekData"], null),
+        ("Meziantou.Framework.Globalization.Dates", [CldrCategory.Numbers, CldrCategory.Gregorian, CldrCategory.TimeZoneNames, CldrCategory.Fields, CldrCategory.DisplayNames], ["aliases", "bcp47", "calendarData", "calendarPreferenceData", "dayPeriods", "metaZones", "numberingSystems", "primaryZones", "timeData", "validity", "weekData"], new()
         {
             // The names of the regions (the location formats of the time zone names: "France Time"), and the names of the fields (appendItems)
             [CldrCategory.DisplayNames] = static path => path.StartsWith("territories/", StringComparison.Ordinal),
@@ -184,7 +186,7 @@ internal static class CldrGenerator
     /// <summary>The packages that embed the time zone database (tzdb.bin, the same file as the engine).</summary>
     public static readonly string[] TimeZonePackages = ["Meziantou.Framework.Globalization.Dates", "Meziantou.Framework.Globalization.Locales", "Meziantou.Framework.Temporal"];
 
-    private static async Task<bool> WritePackagesAsync(FullPath root, CldrJsonSource source, LocaleDataGenerator localeGenerator, string jsonVersion)
+    private static async Task<bool> WritePackagesAsync(FullPath root, CldrJsonSource source, List<string> regions, LocaleDataGenerator localeGenerator, string jsonVersion)
     {
         var updated = false;
         foreach (var (package, categories, sections, filters) in Packages)
@@ -195,7 +197,7 @@ internal static class CldrGenerator
 
             var localeChunks = localeGenerator.Build(categories, out _, filters);
             var localesFile = ChunkedFileWriter.Write(localeChunks, stored: true);
-            var supplementalChunks = SupplementalGenerator.Build(source, sections);
+            var supplementalChunks = SupplementalGenerator.Build(source, regions, sections);
             var supplementalFile = ChunkedFileWriter.Write(supplementalChunks);
 
             // The package must resolve the same values as cldr-json

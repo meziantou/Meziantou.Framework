@@ -34,7 +34,7 @@ The versions are pinned, with the SHA-256 of the downloaded files, in `data-vers
 | `tzdata` | `https://data.iana.org/time-zones/releases/tzdata<version>.tar.gz` | tzdb.bin |
 | `cldr` | `windowsZones.xml` of the tag of unicode-org/cldr | tzdb.bin |
 | `cldr-json` | `cldr-<version>-json-full.zip` of unicode-org/cldr-json | locales.bin, supplemental.bin, plural rules |
-| `cldr-common` | `https://unicode.org/Public/cldr/<version>/cldr-common-<version>.zip` (the CLDR XML) | collation.bin |
+| `cldr-common` | `https://unicode.org/Public/cldr/<version>/cldr-common-<version>.zip` (the CLDR XML) | collation.bin, the regions of supplemental.bin |
 | `ucd` | `PropList.txt` of the UCD of the version of UCA of the CLDR release | collation.bin (Unified_Ideograph) |
 | `icu` | the binaries of ICU4C for Windows and Linux (x64) of the release of unicode-org/icu, and the version of its CLDR data | IcuTexts.br |
 
@@ -93,7 +93,8 @@ with the runtime and compares it with its content.
   locale inherits them. Subdivisions, measurement system names, minimal pairs, annotations, person names, RBNF and
   segmentation suppressions are not included.
 - **Supplemental** (`supplemental.bin`): one chunk per section (aliases, currencyData, timeData, weekData, calendarPreferenceData, calendarData, numberingSystems, metaZones, dayPeriods,
-  primaryZones, bcp47), with the structure of cldr-json (see `CldrSupplemental`). The metazone periods are in
+  primaryZones, bcp47, validity), with the structure of cldr-json (see `CldrSupplemental`), except validity: the regular
+  regions of `common/validity/region.xml`, which cldr-json does not have. The metazone periods are in
   seconds since the epoch. The likely subtags (about 8,000 entries, most of the keys of the file) have a chunk of their
   own (see `LikelySubtags`): the keys sorted and front-coded, then the values as indexes of a language (the one of the
   key for most of them), a script and a region.

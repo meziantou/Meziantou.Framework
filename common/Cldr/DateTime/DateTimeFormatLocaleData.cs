@@ -14,7 +14,7 @@ internal static class DateTimeFormatLocaleData
         {
             var supplemental = CldrSource.Supplemental;
             var tag = LanguageTag.Parse(locale) ?? LanguageTag.Parse("und")!;
-            var region = LocaleInfo.GetRegionPreference(tag, region => supplemental.GetTimeData(region) is not null);
+            var region = LocaleInfo.GetRegionPreference(tag);
             var timeData = supplemental.GetTimeData(tag.Language + "-" + region) ?? supplemental.GetTimeData(tag.Language + "_" + region) ?? supplemental.GetTimeData(region) ?? supplemental.GetTimeData("001");
             var preferred = ToHourCycle(timeData?.Preferred) ?? "h23";
             string? hourCycle12 = null;

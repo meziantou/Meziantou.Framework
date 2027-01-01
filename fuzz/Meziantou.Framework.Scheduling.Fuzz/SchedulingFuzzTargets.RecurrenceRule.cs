@@ -88,27 +88,11 @@ public static partial class SchedulingFuzzTargets
         {
             FuzzAssert.True(RecurrenceRule.TryParse(changed.Text, out var changedReparsed), $"A changed rule is not valid: {FuzzAssert.Format(changed.Text)}");
             FuzzAssert.Equal(changed.EndDate, changedReparsed?.EndDate, "UNTIL of a changed rule changes when Text is parsed back");
+            FuzzAssert.Equal(rule.GetType(), changed.GetType(), "The frequency of a changed rule changes");
             FuzzAssert.Equal(Describe(changed), Describe(changedReparsed!), "The rule parts of a changed rule change when Text is parsed back");
         }
 
         FuzzAssert.Equal(ruleText, rule.Text, "A method that changes a copy changes the rule");
-
-        // Only the library can create a rule with other parts: it is written in a calendar only when its text can be read
-        foreach (var changed in (RecurrenceRule[])[rule with { Occurrences = 2 }, rule with { EndDate = new DateTime(2030, 1, 1) }, rule with { ByMonthDays = [1] }, rule with { BySetPositions = [1] }])
-        {
-            var calendar = new InternetCalendar { Events = { new Event { RecurrenceRule = changed } } };
-            var isWritten = true;
-            try
-            {
-                calendar.ToIcs();
-            }
-            catch (InvalidOperationException)
-            {
-                isWritten = false;
-            }
-
-            FuzzAssert.Equal(RecurrenceRule.TryParse(changed.Text, out _), isWritten, $"The calendar does not reject the same rules as the parser: {FuzzAssert.Format(changed.Text)}");
-        }
 
         foreach (var (culture, isSupported) in HumanizerCultures)
         {

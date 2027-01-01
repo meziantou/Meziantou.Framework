@@ -17,7 +17,7 @@ namespace Meziantou.Framework.Scheduling;
 ///     nextOccurrences);
 /// </code>
 /// </example>
-public sealed record WeeklyRecurrenceRule : RecurrenceRule
+public sealed class WeeklyRecurrenceRule : RecurrenceRule
 {
     internal WeeklyRecurrenceRule()
     {
@@ -113,10 +113,4 @@ public sealed record WeeklyRecurrenceRule : RecurrenceRule
             return sb.ToString();
         }
     }
-
-    /// <inheritdoc />
-    public bool Equals([NotNullWhen(true)] WeeklyRecurrenceRule? other) => base.Equals(other);
-
-    /// <inheritdoc />
-    public override int GetHashCode() => base.GetHashCode();
 }

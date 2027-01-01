@@ -15,7 +15,7 @@ namespace Meziantou.Framework.Scheduling;
 ///     nextOccurrences);
 /// </code>
 /// </example>
-public sealed record YearlyRecurrenceRule : RecurrenceRule
+public sealed class YearlyRecurrenceRule : RecurrenceRule
 {
     internal YearlyRecurrenceRule()
     {
@@ -137,10 +137,4 @@ public sealed record YearlyRecurrenceRule : RecurrenceRule
             return sb.ToString();
         }
     }
-
-    /// <inheritdoc />
-    public bool Equals([NotNullWhen(true)] YearlyRecurrenceRule? other) => base.Equals(other);
-
-    /// <inheritdoc />
-    public override int GetHashCode() => base.GetHashCode();
 }

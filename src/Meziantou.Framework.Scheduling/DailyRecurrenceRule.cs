@@ -11,7 +11,7 @@ namespace Meziantou.Framework.Scheduling;
 /// Assert.Equal(new DateTime(2024, 01, 03, 09, 00, 00), nextOccurrences[1]);
 /// </code>
 /// </example>
-public sealed record DailyRecurrenceRule : RecurrenceRule
+public sealed class DailyRecurrenceRule : RecurrenceRule
 {
     internal DailyRecurrenceRule()
     {
@@ -107,10 +107,4 @@ public sealed record DailyRecurrenceRule : RecurrenceRule
             return sb.ToString();
         }
     }
-
-    /// <inheritdoc />
-    public bool Equals([NotNullWhen(true)] DailyRecurrenceRule? other) => base.Equals(other);
-
-    /// <inheritdoc />
-    public override int GetHashCode() => base.GetHashCode();
 }

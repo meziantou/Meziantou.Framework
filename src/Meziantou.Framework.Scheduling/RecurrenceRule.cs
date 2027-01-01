@@ -38,7 +38,7 @@ namespace Meziantou.Framework.Scheduling;
 /// <para>A rule is immutable. <see cref="Parse(string)"/> creates it, and <see cref="WithInterval"/>,
 /// <see cref="WithOccurrences"/> and <see cref="WithEndDate"/> copy it with another value, so a rule is always valid. Two rules are equal when they have the same <see cref="Text"/>.</para>
 /// </remarks>
-public abstract record RecurrenceRule : IRecurrenceRule
+public abstract class RecurrenceRule : IRecurrenceRule, IEquatable<RecurrenceRule>
 {
     /// <summary>The default first day of the week (Monday).</summary>
     public static readonly DayOfWeek DefaultFirstDayOfWeek = DayOfWeek.Monday;
@@ -74,7 +74,7 @@ public abstract record RecurrenceRule : IRecurrenceRule
     public DateTime? EndDate
     {
         get => field;
-        internal init
+        private set
         {
             field = value;
             IsEndDateDateOnly = false;
@@ -83,7 +83,7 @@ public abstract record RecurrenceRule : IRecurrenceRule
 
     /// <summary>Gets a value indicating whether <see cref="EndDate"/> is a date without a time (<c>UNTIL=20240131</c>), which includes the whole day.</summary>
     /// <remarks>The time and the <see cref="DateTime.Kind"/> of <see cref="EndDate"/> are then ignored.</remarks>
-    public bool IsEndDateDateOnly { get; internal init; }
+    public bool IsEndDateDateOnly { get; private set; }
 
     /// <summary>Gets the last value an occurrence can take: the last tick of the second of <see cref="EndDate"/>, or of its day when it was parsed from a DATE value.</summary>
     /// <remarks>UNTIL is written with a precision of one second, so an occurrence with a fractional second, which it takes from the start date, is compared at that precision.</remarks>
@@ -102,7 +102,7 @@ public abstract record RecurrenceRule : IRecurrenceRule
     public int? Occurrences
     {
         get => field;
-        internal init
+        private set
         {
             if (value.HasValue)
             {
@@ -117,7 +117,7 @@ public abstract record RecurrenceRule : IRecurrenceRule
     public int Interval
     {
         get => field;
-        internal init
+        private set
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
             field = value;
@@ -128,7 +128,7 @@ public abstract record RecurrenceRule : IRecurrenceRule
     public DayOfWeek WeekStart
     {
         get => field;
-        internal init
+        private set
         {
             if (value is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The value is not a day of the week.");
@@ -142,42 +142,42 @@ public abstract record RecurrenceRule : IRecurrenceRule
     public IReadOnlyList<int>? BySeconds
     {
         get;
-        internal init => field = CopyValues(value, "BYSECOND", min: 0, max: 60, allowNegative: false);
+        private set => field = CopyValues(value, "BYSECOND", min: 0, max: 60, allowNegative: false);
     }
 
     /// <summary>Limits occurrences to specific minutes (0-59).</summary>
     public IReadOnlyList<int>? ByMinutes
     {
         get;
-        internal init => field = CopyValues(value, "BYMINUTE", min: 0, max: 59, allowNegative: false);
+        private set => field = CopyValues(value, "BYMINUTE", min: 0, max: 59, allowNegative: false);
     }
 
     /// <summary>Limits occurrences to specific hours (0-23).</summary>
     public IReadOnlyList<int>? ByHours
     {
         get;
-        internal init => field = CopyValues(value, "BYHOUR", min: 0, max: 23, allowNegative: false);
+        private set => field = CopyValues(value, "BYHOUR", min: 0, max: 23, allowNegative: false);
     }
 
     /// <summary>Limits occurrences to specific months (1-12).</summary>
     public IReadOnlyList<int> ByMonths
     {
         get;
-        internal init => field = CopyValues(value, "BYMONTH", min: 1, max: 12, allowNegative: false);
+        private set => field = CopyValues(value, "BYMONTH", min: 1, max: 12, allowNegative: false);
     } = [];
 
     /// <summary>Limits occurrences to specific days of the month (1-31, -1 to -31). It cannot be used when the frequency is weekly.</summary>
     public IReadOnlyList<int> ByMonthDays
     {
         get;
-        internal init => field = CopyValues(value, "BYMONTHDAY", min: 1, max: 31, allowNegative: true);
+        private set => field = CopyValues(value, "BYMONTHDAY", min: 1, max: 31, allowNegative: true);
     } = [];
 
     /// <summary>Limits occurrences to specific positions in the recurrence set (1-366, -1 to -366). It can only be used with another BYxxx rule part.</summary>
     public IReadOnlyList<int>? BySetPositions
     {
         get;
-        internal init => field = CopyValues(value, "BYSETPOS", min: 1, max: 366, allowNegative: true);
+        private set => field = CopyValues(value, "BYSETPOS", min: 1, max: 366, allowNegative: true);
     }
 
     /// <summary>Returns a copy of the rule with another <see cref="Interval"/>.</summary>
@@ -188,7 +188,9 @@ public abstract record RecurrenceRule : IRecurrenceRule
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(interval, 1);
 
-        return this with { Interval = interval };
+        var rule = Clone();
+        rule.Interval = interval;
+        return rule;
     }
 
     /// <summary>Returns a copy of the rule that ends after a number of occurrences. It replaces <see cref="EndDate"/>, as COUNT and UNTIL cannot be used together.</summary>
@@ -197,12 +199,19 @@ public abstract record RecurrenceRule : IRecurrenceRule
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="occurrences"/> is negative.</exception>
     public RecurrenceRule WithOccurrences(int? occurrences)
     {
-        if (occurrences is not { } count)
-            return this with { Occurrences = null };
+        if (occurrences is { } count)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(count, nameof(occurrences));
+        }
 
-        ArgumentOutOfRangeException.ThrowIfNegative(count, nameof(occurrences));
+        var rule = Clone();
+        rule.Occurrences = occurrences;
+        if (occurrences.HasValue)
+        {
+            rule.EndDate = null;
+        }
 
-        return this with { Occurrences = count, EndDate = null };
+        return rule;
     }
 
     /// <summary>Returns a copy of the rule that ends at a date. It replaces <see cref="Occurrences"/>, as COUNT and UNTIL cannot be used together.</summary>
@@ -211,17 +220,24 @@ public abstract record RecurrenceRule : IRecurrenceRule
     /// <returns>The new rule. This rule is not modified.</returns>
     public RecurrenceRule WithEndDate(DateTime? endDate, bool isDateOnly = false)
     {
-        if (endDate is not { } date)
-            return this with { EndDate = null };
-
-        // The same value as the one the parser reads from a date
-        if (isDateOnly)
+        var rule = Clone();
+        if (endDate is { } date)
         {
-            date = DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified);
+            // The same value as the one the parser reads from a date
+            rule.EndDate = isDateOnly ? DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified) : date;
+            rule.IsEndDateDateOnly = isDateOnly;
+            rule.Occurrences = null;
+        }
+        else
+        {
+            rule.EndDate = null;
         }
 
-        return this with { EndDate = date, IsEndDateDateOnly = isDateOnly, Occurrences = null };
+        return rule;
     }
+
+    /// <summary>Copies the rule, to change the copy before it is returned. The copies share the lists, which cannot be modified.</summary>
+    private RecurrenceRule Clone() => (RecurrenceRule)MemberwiseClone();
 
     /// <summary>Gets a value indicating whether the recurrence rule never ends.</summary>
     public bool IsForever => !Occurrences.HasValue && !EndDate.HasValue;
@@ -454,7 +470,7 @@ public abstract record RecurrenceRule : IRecurrenceRule
                     return false;
                 }
 
-                result = result with { Interval = interval };
+                result.Interval = interval;
             }
 
             if (TryGetValue(values, "COUNT", out var countText))
@@ -471,7 +487,7 @@ public abstract record RecurrenceRule : IRecurrenceRule
                     return false;
                 }
 
-                result = result with { Occurrences = occurrences };
+                result.Occurrences = occurrences;
             }
 
             if (TryGetValue(values, "UNTIL", out var until))
@@ -482,20 +498,18 @@ public abstract record RecurrenceRule : IRecurrenceRule
                     return false;
                 }
 
-                result = result with { EndDate = endDate, IsEndDateDateOnly = until.Length is 8 };
+                result.EndDate = endDate;
+                result.IsEndDateDateOnly = until.Length is 8;
             }
 
-            result = result with
-            {
-                BySetPositions = ParseBySetPos(values),
-                WeekStart = ParseWeekStart(values),
-                BySeconds = ParseBySeconds(values),
-                ByMinutes = ParseByMinutes(values),
-                ByHours = ParseByHours(values),
-                ByMonths = ParseByMonth(values),
-                ByMonthDays = ParseByMonthDays(values),
-                _extensionParts = extensionParts,
-            };
+            result.BySetPositions = ParseBySetPos(values);
+            result.WeekStart = ParseWeekStart(values);
+            result.BySeconds = ParseBySeconds(values);
+            result.ByMinutes = ParseByMinutes(values);
+            result.ByHours = ParseByHours(values);
+            result.ByMonths = ParseByMonth(values);
+            result.ByMonthDays = ParseByMonthDays(values);
+            result._extensionParts = extensionParts;
 
             error = result.GetValidationError();
             if (error is not null)
@@ -1203,7 +1217,10 @@ public abstract record RecurrenceRule : IRecurrenceRule
             if (!IsEmpty(BySetPositions))
                 throw new NotSupportedException($"The recurrence rule '{this}' selects times with BYSETPOS, which an all-day event does not support.");
 
-            rule = this with { ByHours = null, ByMinutes = null, BySeconds = null };
+            rule = Clone();
+            rule.ByHours = null;
+            rule.ByMinutes = null;
+            rule.BySeconds = null;
         }
 
         return Iterate(rule, start.Date);
@@ -1244,13 +1261,22 @@ public abstract record RecurrenceRule : IRecurrenceRule
     /// <summary>Indicates whether the rules have the same <see cref="Text"/>.</summary>
     /// <param name="other">The other rule.</param>
     /// <returns><see langword="true"/> when the rules are equal; otherwise, <see langword="false"/>.</returns>
-    public virtual bool Equals([NotNullWhen(true)] RecurrenceRule? other) => ReferenceEquals(this, other) || (other is not null && Text == other.Text);
+    public bool Equals([NotNullWhen(true)] RecurrenceRule? other) => ReferenceEquals(this, other) || (other is not null && Text == other.Text);
+
+    /// <inheritdoc />
+    public override bool Equals([NotNullWhen(true)] object? obj) => Equals(obj as RecurrenceRule);
 
     /// <inheritdoc />
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Text);
 
+    /// <summary>Indicates whether two rules have the same <see cref="Text"/>.</summary>
+    public static bool operator ==(RecurrenceRule? left, RecurrenceRule? right) => Equals(left, right);
+
+    /// <summary>Indicates whether two rules have a different <see cref="Text"/>.</summary>
+    public static bool operator !=(RecurrenceRule? left, RecurrenceRule? right) => !Equals(left, right);
+
     /// <inheritdoc />
-    public sealed override string ToString()
+    public override string ToString()
     {
         return Text;
     }

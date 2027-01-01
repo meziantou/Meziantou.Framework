@@ -58,19 +58,11 @@ namespace Meziantou.Framework.Scheduling
         public static bool operator !=(Meziantou.Framework.Scheduling.CronExpression? left, Meziantou.Framework.Scheduling.CronExpression? right) => throw null;
     }
 
-    public sealed class DailyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule, System.IEquatable<Meziantou.Framework.Scheduling.DailyRecurrenceRule>
+    public sealed class DailyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
         public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; }
-        protected override System.Type EqualityContract { get => throw null; }
         public override string Text { get => throw null; }
-        internal DailyRecurrenceRule() : base(default(Meziantou.Framework.Scheduling.RecurrenceRule)) { }
-        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.DailyRecurrenceRule? other) => throw null;
-        public sealed override bool Equals(Meziantou.Framework.Scheduling.RecurrenceRule? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
-        public override int GetHashCode() => throw null;
-        protected override bool PrintMembers(System.Text.StringBuilder builder) => throw null;
-        public static bool operator ==(Meziantou.Framework.Scheduling.DailyRecurrenceRule? left, Meziantou.Framework.Scheduling.DailyRecurrenceRule? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Scheduling.DailyRecurrenceRule? left, Meziantou.Framework.Scheduling.DailyRecurrenceRule? right) => throw null;
+        internal DailyRecurrenceRule() { }
     }
 
     public sealed class Event
@@ -110,20 +102,12 @@ namespace Meziantou.Framework.Scheduling
         Cancelled = 2,
     }
 
-    public sealed class HourlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule, System.IEquatable<Meziantou.Framework.Scheduling.HourlyRecurrenceRule>
+    public sealed class HourlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
         public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<int> ByYearDays { get => throw null; }
-        protected override System.Type EqualityContract { get => throw null; }
         public override string Text { get => throw null; }
-        internal HourlyRecurrenceRule() : base(default(Meziantou.Framework.Scheduling.RecurrenceRule)) { }
-        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.HourlyRecurrenceRule? other) => throw null;
-        public sealed override bool Equals(Meziantou.Framework.Scheduling.RecurrenceRule? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
-        public override int GetHashCode() => throw null;
-        protected override bool PrintMembers(System.Text.StringBuilder builder) => throw null;
-        public static bool operator ==(Meziantou.Framework.Scheduling.HourlyRecurrenceRule? left, Meziantou.Framework.Scheduling.HourlyRecurrenceRule? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Scheduling.HourlyRecurrenceRule? left, Meziantou.Framework.Scheduling.HourlyRecurrenceRule? right) => throw null;
+        internal HourlyRecurrenceRule() { }
     }
 
     public interface IRecurrenceRule
@@ -168,35 +152,19 @@ namespace Meziantou.Framework.Scheduling
         public override string ToString() => throw null;
     }
 
-    public sealed class MinutelyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule, System.IEquatable<Meziantou.Framework.Scheduling.MinutelyRecurrenceRule>
+    public sealed class MinutelyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
         public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<int> ByYearDays { get => throw null; }
-        protected override System.Type EqualityContract { get => throw null; }
         public override string Text { get => throw null; }
-        internal MinutelyRecurrenceRule() : base(default(Meziantou.Framework.Scheduling.RecurrenceRule)) { }
-        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.MinutelyRecurrenceRule? other) => throw null;
-        public sealed override bool Equals(Meziantou.Framework.Scheduling.RecurrenceRule? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
-        public override int GetHashCode() => throw null;
-        protected override bool PrintMembers(System.Text.StringBuilder builder) => throw null;
-        public static bool operator ==(Meziantou.Framework.Scheduling.MinutelyRecurrenceRule? left, Meziantou.Framework.Scheduling.MinutelyRecurrenceRule? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Scheduling.MinutelyRecurrenceRule? left, Meziantou.Framework.Scheduling.MinutelyRecurrenceRule? right) => throw null;
+        internal MinutelyRecurrenceRule() { }
     }
 
-    public sealed class MonthlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule, System.IEquatable<Meziantou.Framework.Scheduling.MonthlyRecurrenceRule>
+    public sealed class MonthlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Scheduling.ByDay> ByWeekDays { get => throw null; }
-        protected override System.Type EqualityContract { get => throw null; }
         public override string Text { get => throw null; }
-        internal MonthlyRecurrenceRule() : base(default(Meziantou.Framework.Scheduling.RecurrenceRule)) { }
-        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.MonthlyRecurrenceRule? other) => throw null;
-        public sealed override bool Equals(Meziantou.Framework.Scheduling.RecurrenceRule? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
-        public override int GetHashCode() => throw null;
-        protected override bool PrintMembers(System.Text.StringBuilder builder) => throw null;
-        public static bool operator ==(Meziantou.Framework.Scheduling.MonthlyRecurrenceRule? left, Meziantou.Framework.Scheduling.MonthlyRecurrenceRule? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Scheduling.MonthlyRecurrenceRule? left, Meziantou.Framework.Scheduling.MonthlyRecurrenceRule? right) => throw null;
+        internal MonthlyRecurrenceRule() { }
     }
 
     public sealed class Organizer
@@ -216,16 +184,15 @@ namespace Meziantou.Framework.Scheduling
         public System.Collections.Generic.IReadOnlyList<int>? BySeconds { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<int>? BySetPositions { get => throw null; }
         public System.DateTime? EndDate { get => throw null; }
-        protected virtual System.Type EqualityContract { get => throw null; }
         public int Interval { get => throw null; }
         public bool IsEndDateDateOnly { get => throw null; }
         public bool IsForever { get => throw null; }
         public int? Occurrences { get => throw null; }
         public abstract string Text { get; }
         public System.DayOfWeek WeekStart { get => throw null; }
-        protected RecurrenceRule(Meziantou.Framework.Scheduling.RecurrenceRule original) { }
-        public virtual bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.RecurrenceRule? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
+        internal RecurrenceRule() { }
+        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.RecurrenceRule? other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public System.Collections.Generic.IEnumerable<System.DateTime> GetEventOccurrences(System.DateTime start, bool isAllDay = false) => throw null;
         public override int GetHashCode() => throw null;
         public virtual System.Collections.Generic.IEnumerable<System.DateTime> GetNextOccurrences(System.DateTime startDate) => throw null;
@@ -233,8 +200,7 @@ namespace Meziantou.Framework.Scheduling
         public System.Collections.Generic.IEnumerable<System.DateTimeOffset> GetNextOccurrences(System.DateTimeOffset startDate, System.TimeZoneInfo timeZone) => throw null;
         public static Meziantou.Framework.Scheduling.RecurrenceRule Parse(System.ReadOnlySpan<char> rrule) => throw null;
         public static Meziantou.Framework.Scheduling.RecurrenceRule Parse(string rrule) => throw null;
-        protected virtual bool PrintMembers(System.Text.StringBuilder builder) => throw null;
-        public sealed override string ToString() => throw null;
+        public override string ToString() => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> rrule, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Scheduling.RecurrenceRule? recurrenceRule) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? rrule, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Scheduling.RecurrenceRule? recurrenceRule) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> rrule, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Scheduling.RecurrenceRule? recurrenceRule, out string? error) => throw null;
@@ -266,51 +232,27 @@ namespace Meziantou.Framework.Scheduling
         public static string? GetHumanText(this Meziantou.Framework.Scheduling.RecurrenceRule rrule, System.Globalization.CultureInfo? cultureInfo) => throw null;
     }
 
-    public sealed class SecondlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule, System.IEquatable<Meziantou.Framework.Scheduling.SecondlyRecurrenceRule>
+    public sealed class SecondlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
         public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<int> ByYearDays { get => throw null; }
-        protected override System.Type EqualityContract { get => throw null; }
         public override string Text { get => throw null; }
-        internal SecondlyRecurrenceRule() : base(default(Meziantou.Framework.Scheduling.RecurrenceRule)) { }
-        public sealed override bool Equals(Meziantou.Framework.Scheduling.RecurrenceRule? other) => throw null;
-        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.SecondlyRecurrenceRule? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
-        public override int GetHashCode() => throw null;
-        protected override bool PrintMembers(System.Text.StringBuilder builder) => throw null;
-        public static bool operator ==(Meziantou.Framework.Scheduling.SecondlyRecurrenceRule? left, Meziantou.Framework.Scheduling.SecondlyRecurrenceRule? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Scheduling.SecondlyRecurrenceRule? left, Meziantou.Framework.Scheduling.SecondlyRecurrenceRule? right) => throw null;
+        internal SecondlyRecurrenceRule() { }
     }
 
-    public sealed class WeeklyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule, System.IEquatable<Meziantou.Framework.Scheduling.WeeklyRecurrenceRule>
+    public sealed class WeeklyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
         public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> ByWeekDays { get => throw null; }
-        protected override System.Type EqualityContract { get => throw null; }
         public override string Text { get => throw null; }
-        internal WeeklyRecurrenceRule() : base(default(Meziantou.Framework.Scheduling.RecurrenceRule)) { }
-        public sealed override bool Equals(Meziantou.Framework.Scheduling.RecurrenceRule? other) => throw null;
-        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.WeeklyRecurrenceRule? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
-        public override int GetHashCode() => throw null;
-        protected override bool PrintMembers(System.Text.StringBuilder builder) => throw null;
-        public static bool operator ==(Meziantou.Framework.Scheduling.WeeklyRecurrenceRule? left, Meziantou.Framework.Scheduling.WeeklyRecurrenceRule? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Scheduling.WeeklyRecurrenceRule? left, Meziantou.Framework.Scheduling.WeeklyRecurrenceRule? right) => throw null;
+        internal WeeklyRecurrenceRule() { }
     }
 
-    public sealed class YearlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule, System.IEquatable<Meziantou.Framework.Scheduling.YearlyRecurrenceRule>
+    public sealed class YearlyRecurrenceRule : Meziantou.Framework.Scheduling.RecurrenceRule
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Scheduling.ByDay>? ByWeekDays { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<int>? ByWeekNumbers { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<int>? ByYearDays { get => throw null; }
-        protected override System.Type EqualityContract { get => throw null; }
         public override string Text { get => throw null; }
-        internal YearlyRecurrenceRule() : base(default(Meziantou.Framework.Scheduling.RecurrenceRule)) { }
-        public sealed override bool Equals(Meziantou.Framework.Scheduling.RecurrenceRule? other) => throw null;
-        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.YearlyRecurrenceRule? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
-        public override int GetHashCode() => throw null;
-        protected override bool PrintMembers(System.Text.StringBuilder builder) => throw null;
-        public static bool operator ==(Meziantou.Framework.Scheduling.YearlyRecurrenceRule? left, Meziantou.Framework.Scheduling.YearlyRecurrenceRule? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Scheduling.YearlyRecurrenceRule? left, Meziantou.Framework.Scheduling.YearlyRecurrenceRule? right) => throw null;
+        internal YearlyRecurrenceRule() { }
     }
 }

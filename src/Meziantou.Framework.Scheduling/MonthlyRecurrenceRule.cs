@@ -16,7 +16,7 @@ namespace Meziantou.Framework.Scheduling;
 ///     nextOccurrences);
 /// </code>
 /// </example>
-public sealed record MonthlyRecurrenceRule : RecurrenceRule
+public sealed class MonthlyRecurrenceRule : RecurrenceRule
 {
     internal MonthlyRecurrenceRule()
     {
@@ -112,10 +112,4 @@ public sealed record MonthlyRecurrenceRule : RecurrenceRule
             return sb.ToString();
         }
     }
-
-    /// <inheritdoc />
-    public bool Equals([NotNullWhen(true)] MonthlyRecurrenceRule? other) => base.Equals(other);
-
-    /// <inheritdoc />
-    public override int GetHashCode() => base.GetHashCode();
 }

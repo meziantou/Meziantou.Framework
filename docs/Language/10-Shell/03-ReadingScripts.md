@@ -45,7 +45,7 @@ Assert.Equal("wip", command.Arguments[2].Value);
 ```
 <!-- endref -->
 
-The value keeps the patterns that a POSIX shell replaces: `{rm,x}` has the value `{rm,x}`, but the shell runs `rm x`. [HasUnquotedPattern](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax.HasUnquotedPattern) is `true` for the words that hold an unquoted glob, braces such as `{a,b}`, or a tilde such as `~/bin`. A tool that allows or refuses commands by name must check it, along with a `null` value.
+The value keeps the patterns that a POSIX shell replaces: `{rm,x}` has the value `{rm,x}`, but the shell runs `rm x`. [HasUnquotedPattern](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax.HasUnquotedPattern) is `true` for the words that hold an unquoted glob, braces such as `{a,b}`, or a tilde such as `~/bin`. A tilde counts at the start of the word, after a `=`, and after a `:` in the value of an assignment such as `PATH=/bin:~/bin`, but not in an argument such as `host:~/file`. A tool that allows or refuses commands by name must check it, along with a `null` value.
 
 In PowerShell, `cmd a,b` passes an array and `cmd 'a,b'` a string, and both words have the value `a,b`. [IsArray](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax.IsArray) tells them apart.
 

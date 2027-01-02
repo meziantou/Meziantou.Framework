@@ -258,6 +258,7 @@ internal sealed class ConversionSettings
             // The formats without options in the command line, with the variant the extension selects
             PnmEncoder pnm => new PnmEncoder { MetadataHandling = Handling, PixelLayout = pnm.PixelLayout, ColorInterpretation = pnm.ColorInterpretation },
             Jpeg2000Encoder jpeg2000 => new Jpeg2000Encoder { MetadataHandling = Handling, Container = jpeg2000.Container, BlockCoder = jpeg2000.BlockCoder },
+            JpegXrEncoder => new JpegXrEncoder { MetadataHandling = Handling },
             PsdEncoder psd => new PsdEncoder { MetadataHandling = Handling, LargeDocument = psd.LargeDocument },
             IcoEncoder ico => new IcoEncoder { MetadataHandling = Handling, Kind = ico.Kind },
             AniEncoder => new AniEncoder { MetadataHandling = Handling },

@@ -76,6 +76,9 @@ internal sealed class ImageSnapshotSerializer : ISnapshotSerializer
         if (type == SnapshotType.Jpeg2000)
             return new Jpeg2000Encoder { Compression = Jpeg2000Compression.Lossless, MetadataHandling = MetadataHandling.DiscardUnsupported };
 
+        if (type == SnapshotType.JpegXr)
+            return new JpegXrEncoder { Compression = JpegXrCompression.Lossless, MetadataHandling = MetadataHandling.DiscardUnsupported };
+
         return null;
     }
 }

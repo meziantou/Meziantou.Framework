@@ -198,6 +198,17 @@ public sealed class JpegXrDecoderTests
             Assert.Equal(ColorTransferFunction.Linear, image.Metadata.TransferFunction);
         }
 
+        // Another pixel format goes through a staging image
+        using (var image = Image.Load<Rgba64>(File(0x3B, half)))
+        {
+            AssertFlat(image, new Rgba64(65535, 65535, 65535, 65535));
+        }
+
+        using (var image = Image.Load<RgbaFloat>(File(0x3B, half)))
+        {
+            AssertFlat(image, new RgbaFloat(1f, 1f, 1f, 1f));
+        }
+
         // 2.13 fixed point: 15360 / 8192
         half.BitDepth = 3;
         using (var image = Assert.IsType<Image<RgbaFloat>>(Image.Load(File(0x12, half))))
@@ -479,6 +490,21 @@ public sealed class JpegXrDecoderTests
         Assert.Equal(ImageFormat.JpegXr, exception.Format);
     }
 
+    [Theory]
+    [InlineData(2, 0)]
+    [InlineData(1, 100_000)]
+    public void InvalidIndexTablesReleaseTheirMemory(int startCode, int offset)
+    {
+        var codestream = Gray(32, 16, 10, 20);
+        codestream.TileWidths.Add(1);
+        codestream.IndexTableStartCode = startCode;
+        codestream.EditOffsets = offsets => offsets[1] += offset;
+        var data = codestream.Build();
+        var scope = new AllocationScope(new ImageResourceLimits());
+        Assert.Throws<InvalidImageContentException>(() => JpegXrCodestreamHeader.Read(data, data.Length, scope, out _));
+        Assert.Equal(0L, scope.LiveBytes);
+    }
+
     [Fact]
     public void EveryTruncationIsReported()
     {
@@ -557,13 +583,5 @@ public sealed class JpegXrDecoderTests
                 vlc.Adapt();
             }
         }
-    }
-
-    [Fact]
-    public void TheFormatIsNotWrittenYet()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>("format", () => ImageEncoder.Create(ImageFormat.JpegXr));
-        Assert.Throws<ArgumentException>("extension", () => ImageEncoder.FromFileExtension(".jxr"));
-        Assert.Throws<ArgumentException>("extension", () => ImageEncoder.FromFileExtension("WDP"));
     }
 }

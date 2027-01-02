@@ -22,37 +22,37 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class JpegXrMacroblockDecoder
 {
     /// <summary>The index of each DC and low-pass coefficient of a macroblock, in raster order, in the blocks stored column by column.</summary>
-    private static ReadOnlySpan<byte> LowPassBlocks => [0, 8, 4, 13, 2, 15, 3, 14, 1, 12, 5, 9, 7, 11, 6, 10];
+    internal static ReadOnlySpan<byte> LowPassBlocks => [0, 8, 4, 13, 2, 15, 3, 14, 1, 12, 5, 9, 7, 11, 6, 10];
 
-    private static ReadOnlySpan<byte> LowPassBlocks420 => [0, 2, 1, 3];
+    internal static ReadOnlySpan<byte> LowPassBlocks420 => [0, 2, 1, 3];
 
-    private static ReadOnlySpan<byte> LowPassBlocks422 => [0, 4, 1, 5, 2, 6, 3, 7];
+    internal static ReadOnlySpan<byte> LowPassBlocks422 => [0, 4, 1, 5, 2, 6, 3, 7];
 
     /// <summary>The block of each bit of a coded block pattern: the blocks of each quarter of a macroblock follow each other.</summary>
-    private static ReadOnlySpan<byte> PatternBlocks => [0, 4, 1, 5, 8, 12, 9, 13, 2, 6, 3, 7, 10, 14, 11, 15];
+    internal static ReadOnlySpan<byte> PatternBlocks => [0, 4, 1, 5, 8, 12, 9, 13, 2, 6, 3, 7, 10, 14, 11, 15];
 
-    private static ReadOnlySpan<byte> PatternBlocks420 => [0, 2, 1, 3];
+    internal static ReadOnlySpan<byte> PatternBlocks420 => [0, 2, 1, 3];
 
-    private static ReadOnlySpan<byte> PatternBlocks422 => [0, 4, 1, 5, 2, 6, 3, 7];
+    internal static ReadOnlySpan<byte> PatternBlocks422 => [0, 4, 1, 5, 2, 6, 3, 7];
 
-    private static ReadOnlySpan<byte> RunBases => [1, 2, 3, 5, 7, 1, 2, 3, 5, 7, 1, 2, 3, 4, 5];
+    internal static ReadOnlySpan<byte> RunBases => [1, 2, 3, 5, 7, 1, 2, 3, 5, 7, 1, 2, 3, 4, 5];
 
-    private static ReadOnlySpan<byte> RunBits => [0, 0, 1, 1, 3, 0, 0, 1, 1, 2, 0, 0, 0, 0, 1];
+    internal static ReadOnlySpan<byte> RunBits => [0, 0, 1, 1, 3, 0, 0, 1, 1, 2, 0, 0, 0, 0, 1];
 
     /// <summary>The group of run codes for each maximal run, from 5 to 14.</summary>
-    private static ReadOnlySpan<byte> RunGroups => [10, 10, 5, 5, 5, 5, 0, 0, 0, 0];
+    internal static ReadOnlySpan<byte> RunGroups => [10, 10, 5, 5, 5, 5, 0, 0, 0, 0];
 
-    private static ReadOnlySpan<byte> LevelBases => [2, 3, 4, 6, 10, 14];
+    internal static ReadOnlySpan<byte> LevelBases => [2, 3, 4, 6, 10, 14];
 
-    private static ReadOnlySpan<byte> LevelBits => [0, 0, 1, 2, 2, 2];
+    internal static ReadOnlySpan<byte> LevelBits => [0, 0, 1, 2, 2, 2];
 
-    private static ReadOnlySpan<byte> PairPatterns => [6, 9, 10, 12];
+    internal static ReadOnlySpan<byte> PairPatterns => [6, 9, 10, 12];
 
-    private static ReadOnlySpan<byte> PatternBits => [0, 2, 1, 2, 2, 0];
+    internal static ReadOnlySpan<byte> PatternBits => [0, 2, 1, 2, 2, 0];
 
-    private static ReadOnlySpan<byte> PatternOffsets => [0, 4, 2, 8, 12, 1];
+    internal static ReadOnlySpan<byte> PatternOffsets => [0, 4, 2, 8, 12, 1];
 
-    private static ReadOnlySpan<byte> Patterns => [0, 15, 3, 12, 1, 2, 4, 8, 5, 6, 9, 10, 7, 11, 13, 14];
+    internal static ReadOnlySpan<byte> Patterns => [0, 15, 3, 12, 1, 2, 4, 8, 5, 6, 9, 10, 7, 11, 13, 14];
 
     private readonly JpegXrPlaneHeader _header;
     private readonly JpegXrInternalColorFormat _colorFormat;
@@ -62,14 +62,8 @@ internal sealed class JpegXrMacroblockDecoder
     private readonly int[] _levels = new int[16 * 16];
     private readonly int[] _patterns = new int[16];
     private readonly int[] _patternDifferences = new int[16];
-    private Prediction[] _current;
-    private Prediction[] _previous;
-    private readonly int _columns;
-
-    // The position of the macroblock
+    private readonly JpegXrPredictor _predictor;
     private int _column;
-    private bool _isLeftmost;
-    private bool _isTopmost;
     private int _lowPassIndex;
     private int _orientation;
 
@@ -81,18 +75,16 @@ internal sealed class JpegXrMacroblockDecoder
         _componentCount = header.ComponentCount;
         _fullComponentCount = header.IsSubsampled ? 1 : header.ComponentCount;
         _isFrequencyOrder = isFrequencyOrder;
-        _columns = macroblockColumns;
-        _current = new Prediction[macroblockColumns * header.ComponentCount];
-        _previous = new Prediction[macroblockColumns * header.ComponentCount];
+        _predictor = new JpegXrPredictor(header.ColorFormat, header.ComponentCount, macroblockColumns);
     }
 
     /// <summary>Gets the index of the high-pass quantizer of the last macroblock.</summary>
     public int HighPassIndex { get; private set; }
 
-    public static long GetStateLength(JpegXrPlaneHeader header, int macroblockColumns) => 2L * macroblockColumns * header.ComponentCount * Unsafe.SizeOf<Prediction>();
+    public static long GetStateLength(JpegXrPlaneHeader header, int macroblockColumns) => JpegXrPredictor.GetStateLength(header.ComponentCount, macroblockColumns);
 
     /// <summary>Ends a row of macroblocks.</summary>
-    public void EndRow() => (_current, _previous) = (_previous, _current);
+    public void EndRow() => _predictor.EndRow();
 
     /// <summary>Decodes a macroblock.</summary>
     /// <param name="context">The state of the tile.</param>
@@ -106,8 +98,7 @@ internal sealed class JpegXrMacroblockDecoder
     public void Decode(JpegXrTileContext context, JpegXrQuantizers quantizers, in JpegXrBandReaders readers, int column, int tileStart, int tileEnd, bool isTopmost, PooledBuffer[] coefficients)
     {
         _column = column;
-        _isLeftmost = column == tileStart;
-        _isTopmost = isTopmost;
+        _predictor.MoveTo(column, isLeftmost: column == tileStart, isTopmost);
         var startsScan = ((column - tileStart) & 15) == 0;
         var adapts = startsScan || column + 1 == tileEnd;
         _levels.AsSpan(0, 16 * _componentCount).Clear();
@@ -172,7 +163,7 @@ internal sealed class JpegXrMacroblockDecoder
             }
 
             DecodePatterns(context, readers.HighPass);
-            PredictPatterns(context);
+            _predictor.PredictPatterns(context, _patternDifferences, _patterns);
             DecodeHighPass(context, quantizers, readers, coefficients);
             if (adapts)
             {
@@ -182,7 +173,8 @@ internal sealed class JpegXrMacroblockDecoder
             PredictHighPass(coefficients);
         }
 
-        SavePrediction();
+        _predictor.Save(_levels, _lowPassIndex);
+        _predictor.SavePatterns(_patterns);
     }
 
     private static int ReadQuantizerIndex(JpegXrBitReader reader, int bits, int count)
@@ -477,20 +469,13 @@ internal sealed class JpegXrMacroblockDecoder
     /// <summary>Adds the prediction of the DC coefficient and of the first row or of the first column of low-pass coefficients (T.832 clause 9.5).</summary>
     private void PredictLowPass()
     {
-        ref var left = ref _isLeftmost ? ref _current[0] : ref _current[_column - 1];
-        ref var top = ref _previous[_column];
-        var dcMode = GetDcMode();
-        var lowPassMode = dcMode switch
-        {
-            1 when _lowPassIndex == top.LowPassIndex => 1,
-            0 when _lowPassIndex == left.LowPassIndex => 0,
-            _ => 2,
-        };
+        var dcMode = _predictor.GetDcMode();
+        var lowPassMode = _predictor.GetLowPassMode(dcMode, _lowPassIndex);
         for (var i = 0; i < _componentCount; i++)
         {
             var levels = GetLevels(i);
-            ref var leftPrediction = ref _isLeftmost ? ref _current[0] : ref _current[(i * _columns) + _column - 1];
-            ref var topPrediction = ref _previous[(i * _columns) + _column];
+            ref readonly var leftPrediction = ref _predictor.GetLeft(i);
+            ref readonly var topPrediction = ref _predictor.GetTop(i);
             var isSubsampled = i > 0 && _header.IsSubsampled;
             levels[0] += dcMode switch
             {
@@ -543,105 +528,7 @@ internal sealed class JpegXrMacroblockDecoder
             }
         }
 
-        _orientation = GetHighPassMode();
-    }
-
-    /// <summary>Gets the prediction of the DC coefficients: 0 from the left, 1 from the top, 2 from both, 3 for none.</summary>
-    private int GetDcMode()
-    {
-        if (_isLeftmost)
-            return _isTopmost ? 3 : 1;
-
-        if (_isTopmost)
-            return 0;
-
-        var (horizontal, vertical) = GetDifferences(0);
-        if (_colorFormat is not (JpegXrInternalColorFormat.Gray or JpegXrInternalColorFormat.Components))
-        {
-            var scale = _colorFormat switch
-            {
-                JpegXrInternalColorFormat.Yuv420 => 8,
-                JpegXrInternalColorFormat.Yuv422 => 4,
-                _ => 2,
-            };
-            var (horizontal1, vertical1) = GetDifferences(1);
-            var (horizontal2, vertical2) = GetDifferences(2);
-            horizontal = (horizontal * scale) + horizontal1 + horizontal2;
-            vertical = (vertical * scale) + vertical1 + vertical2;
-        }
-
-        return GetMode(horizontal, vertical);
-    }
-
-    private (int Horizontal, int Vertical) GetDifferences(int component)
-    {
-        var offset = (component * _columns) + _column;
-        var topLeft = _previous[offset - 1].Dc;
-        return (JpegXrTransform.Magnitude(topLeft - _current[offset - 1].Dc), JpegXrTransform.Magnitude(topLeft - _previous[offset].Dc));
-    }
-
-    private static int GetMode(int horizontal, int vertical) => horizontal * 4 < vertical ? 1 : vertical * 4 < horizontal ? 0 : 2;
-
-    /// <summary>Gets the prediction of the high-pass coefficients: 0 from the left, 1 from the top, 2 for none (T.832 clause 9.6).</summary>
-    private int GetHighPassMode()
-    {
-        var luma = GetLevels(0);
-        var horizontal = JpegXrTransform.Magnitude(luma[1]) + JpegXrTransform.Magnitude(luma[2]) + JpegXrTransform.Magnitude(luma[3]);
-        var vertical = JpegXrTransform.Magnitude(luma[4]) + JpegXrTransform.Magnitude(luma[8]) + JpegXrTransform.Magnitude(luma[12]);
-        if (_colorFormat is not (JpegXrInternalColorFormat.Gray or JpegXrInternalColorFormat.Components))
-        {
-            for (var i = 1; i < 3; i++)
-            {
-                var chroma = GetLevels(i);
-                horizontal += JpegXrTransform.Magnitude(chroma[1]);
-                switch (_colorFormat)
-                {
-                    case JpegXrInternalColorFormat.Yuv420:
-                        vertical += JpegXrTransform.Magnitude(chroma[2]);
-                        break;
-                    case JpegXrInternalColorFormat.Yuv422:
-                        vertical += JpegXrTransform.Magnitude(chroma[2]) + JpegXrTransform.Magnitude(chroma[6]);
-                        horizontal += JpegXrTransform.Magnitude(chroma[5]);
-                        break;
-                    default:
-                        vertical += JpegXrTransform.Magnitude(chroma[4]);
-                        break;
-                }
-            }
-        }
-
-        return GetMode(horizontal, vertical);
-    }
-
-    private void SavePrediction()
-    {
-        for (var i = 0; i < _componentCount; i++)
-        {
-            var levels = GetLevels(i);
-            ref var prediction = ref _current[(i * _columns) + _column];
-            prediction.Dc = levels[0];
-            prediction.LowPassIndex = _lowPassIndex;
-            prediction.Pattern = _patterns[i];
-            prediction.Row0 = levels[1];
-            if (i == 0 || !_header.IsSubsampled)
-            {
-                prediction.Row1 = levels[2];
-                prediction.Row2 = levels[3];
-                prediction.Column0 = levels[4];
-                prediction.Column1 = levels[8];
-                prediction.Column2 = levels[12];
-            }
-            else if (_colorFormat == JpegXrInternalColorFormat.Yuv420)
-            {
-                prediction.Column0 = levels[2];
-            }
-            else
-            {
-                prediction.Row1 = levels[5];
-                prediction.Column1 = levels[6];
-                prediction.Column2 = levels[4];
-            }
-        }
+        _orientation = _predictor.GetHighPassMode(_levels);
     }
 
     private Span<int> GetMacroblock(PooledBuffer[] coefficients, int component)
@@ -761,59 +648,6 @@ internal sealed class JpegXrMacroblockDecoder
                 return pattern << ((group & 1) + ((group & 2) * 2));
             default:
                 return DecodeGroupPattern(reader, context.Codes[JpegXrTileContext.ChromaPatternCode].Read(reader) + 1) << (group * 4);
-        }
-    }
-
-    private void PredictPatterns(JpegXrTileContext context)
-    {
-        for (var i = 0; i < _componentCount; i++)
-        {
-            var offset = (i * _columns) + _column;
-            var model = i == 0 ? context.LumaPatternModel : context.ChromaPatternModel;
-            var bitCount = i == 0 || !_header.IsSubsampled ? 16 : _colorFormat == JpegXrInternalColorFormat.Yuv420 ? 4 : 8;
-            var pattern = _patternDifferences[i];
-            if (model.State == 2)
-            {
-                pattern ^= (1 << bitCount) - 1;
-            }
-            else if (model.State == 0)
-            {
-                // The first block is predicted from its neighbor in the next macroblock, and the other ones from it
-                if (!_isLeftmost)
-                {
-                    pattern ^= (_current[offset - 1].Pattern >> (bitCount == 16 ? 5 : 1)) & 1;
-                }
-                else if (_isTopmost)
-                {
-                    pattern ^= 1;
-                }
-                else
-                {
-                    pattern ^= (_previous[offset].Pattern >> (bitCount == 16 ? 10 : bitCount - 2)) & 1;
-                }
-
-                pattern ^= (pattern << 1) & 0x02;
-                if (bitCount == 16)
-                {
-                    pattern ^= (pattern << 3) & 0x10;
-                    pattern ^= (pattern << 1) & 0x20;
-                    pattern ^= (pattern & 0x33) << 2;
-                    pattern ^= (pattern & 0xCC) << 6;
-                    pattern ^= (pattern & 0x3300) << 2;
-                }
-                else
-                {
-                    pattern ^= (pattern & 0x03) << 2;
-                    if (bitCount == 8)
-                    {
-                        pattern ^= (pattern & 0x0C) << 2;
-                        pattern ^= (pattern & 0x30) << 2;
-                    }
-                }
-            }
-
-            _patterns[i] = pattern;
-            model.Update(BitOperations.PopCount((uint)pattern & 0xFFFF) * (16 / bitCount));
         }
     }
 
@@ -955,20 +789,5 @@ internal sealed class JpegXrMacroblockDecoder
                 }
             }
         }
-    }
-
-    /// <summary>What the next macroblocks need of a component of a macroblock.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Prediction
-    {
-        public int Dc;
-        public int LowPassIndex;
-        public int Pattern;
-        public int Row0;
-        public int Row1;
-        public int Row2;
-        public int Column0;
-        public int Column1;
-        public int Column2;
     }
 }

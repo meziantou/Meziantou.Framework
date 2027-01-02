@@ -390,9 +390,11 @@ To apply the ImageMagick License to your work, attach the following boilerplate 
 - Version: commit f7521879862b9085318e814c6157490dd9dbbdb4
 - Used for: the JPEG XR codec (`Internals/Codecs/JpegXr`), ported from `image/sys`, `image/decode` and `image/encode`: the
   adaptive variable-length codes and their tables (`JpegXrAdaptiveVlc.cs`), the adaptive state of the entropy coding
-  (`JpegXrTileContext.cs`), the coding and the prediction of the coefficients (`JpegXrMacroblockDecoder.cs`), the transforms
-  and the overlap filters (`JpegXrTransform.cs`), and the upsampling of the chroma (`JpegXrRowReader.cs`). The container, the
-  headers, the quantizers and the conversions of the samples are written from ITU-T T.832.
+  (`JpegXrTileContext.cs`), the coding and the prediction of the coefficients (`JpegXrMacroblockDecoder.cs`,
+  `JpegXrMacroblockEncoder.cs`, `JpegXrPredictor.cs`), the transforms and the overlap filters (`JpegXrTransform.cs`), the
+  upsampling and the subsampling of the chroma (`JpegXrRowReader.cs`, `JpegXrSampleReader.cs`), and the quantization
+  parameters of the qualities (`JpegXrQualityTable.cs`, from `jxrencoderdecoder/JxrEncApp.c`). The container, the headers,
+  the quantizers and the other conversions of the samples are written from ITU-T T.832.
 
 ```
 BSD 2-Clause License

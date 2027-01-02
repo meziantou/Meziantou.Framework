@@ -329,6 +329,24 @@ public sealed class ApiSurfaceTests
     }
 
     [Fact]
+    public void JpegXrAdditionsHaveTheirPublicShape()
+    {
+        var type = typeof(JpegXrEncoder);
+        Assert.Equal("Meziantou.Framework.Imaging.Formats", type.Namespace);
+        Assert.True(type.IsPublic && type.IsSealed && type.IsSubclassOf(typeof(ImageEncoder)));
+        Assert.NotNull(type.GetConstructor(Type.EmptyTypes));
+        Assert.Equal(
+            [nameof(JpegXrEncoder.ChromaSubsampling), nameof(JpegXrEncoder.Compression), nameof(JpegXrEncoder.Format), nameof(JpegXrEncoder.Overlap), nameof(JpegXrEncoder.Quality), nameof(JpegXrEncoder.TileHeight), nameof(JpegXrEncoder.TileWidth)],
+            type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly).Select(property => property.Name).Order(StringComparer.Ordinal));
+
+        // The defaults are the zero values
+        Assert.Equal([nameof(JpegXrCompression.Lossless), nameof(JpegXrCompression.Lossy)], Enum.GetNames<JpegXrCompression>());
+        Assert.Equal([nameof(JpegXrChromaSubsampling.Ratio444), nameof(JpegXrChromaSubsampling.Ratio422), nameof(JpegXrChromaSubsampling.Ratio420)], Enum.GetNames<JpegXrChromaSubsampling>());
+        Assert.Equal([nameof(JpegXrOverlap.Auto), nameof(JpegXrOverlap.None), nameof(JpegXrOverlap.OneLevel), nameof(JpegXrOverlap.TwoLevels)], Enum.GetNames<JpegXrOverlap>());
+        Assert.Equal([0, 1, 2, 3], Enum.GetValues<JpegXrOverlap>().Select(value => (int)value));
+    }
+
+    [Fact]
     public void Jpeg2000AdditionsHaveTheirPublicShape()
     {
         // A new format is appended: the values of the existing members never change

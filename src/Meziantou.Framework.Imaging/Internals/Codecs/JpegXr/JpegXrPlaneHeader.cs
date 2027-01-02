@@ -3,6 +3,13 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <summary>The header of an image plane of a JPEG XR codestream (IMAGE_PLANE_HEADER, ITU-T T.832 clause 8.4).</summary>
 internal sealed class JpegXrPlaneHeader
 {
+    // The values that jxrlib chooses for single-precision samples
+    private const int WrittenMantissaLength = 13;
+    private const int WrittenExponentBias = 4;
+
+    private byte[] _lowFrequencyIndexes = [];
+    private byte[] _highPassIndexes = [];
+
     private JpegXrPlaneHeader(JpegXrInternalColorFormat colorFormat)
     {
         ColorFormat = colorFormat;
@@ -43,6 +50,61 @@ internal sealed class JpegXrPlaneHeader
     public bool IsLowPassUniform { get; private set; } = true;
 
     public bool IsHighPassUniform { get; private set; } = true;
+
+    /// <summary>Creates the header of a plane to write, with every band and uniform quantizers.</summary>
+    /// <param name="colorFormat">The color format of the components.</param>
+    /// <param name="isScaled">Whether the transform computes with 3 more bits than the samples.</param>
+    /// <param name="lowFrequency">The quantization parameter of the DC and low-pass coefficients of each component.</param>
+    /// <param name="highPass">The quantization parameter of the high-pass coefficients of each component.</param>
+    public static JpegXrPlaneHeader Create(JpegXrInternalColorFormat colorFormat, bool isScaled, byte[] lowFrequency, byte[] highPass)
+    {
+        var header = new JpegXrPlaneHeader(colorFormat)
+        {
+            ComponentCount = lowFrequency.Length,
+            IsScaled = isScaled,
+            BandCount = 4,
+            _lowFrequencyIndexes = lowFrequency,
+            _highPassIndexes = highPass,
+            MantissaLength = WrittenMantissaLength,
+            ExponentBias = WrittenExponentBias,
+            Quantizers = new JpegXrQuantizers(lowFrequency.Length, isScaled),
+            IsDcUniform = true,
+        };
+        header.Quantizers.Set(lowFrequency, highPass);
+        return header;
+    }
+
+    /// <summary>Writes a header made by <see cref="Create"/>.</summary>
+    public void Write(JpegXrBitstreamWriter writer, JpegXrBitDepth bitDepth)
+    {
+        writer.Write((uint)ColorFormat, 3);
+        writer.Write(IsScaled);
+        writer.Write(0, 4);
+        if (ColorFormat is JpegXrInternalColorFormat.Yuv420 or JpegXrInternalColorFormat.Yuv422 or JpegXrInternalColorFormat.Yuv444)
+        {
+            writer.Write(0, 8);
+        }
+
+        if (bitDepth == JpegXrBitDepth.UInt16)
+        {
+            writer.Write(0, 8);
+        }
+        else if (bitDepth == JpegXrBitDepth.Float)
+        {
+            writer.Write((uint)MantissaLength, 8);
+            writer.Write((byte)(sbyte)ExponentBias, 8);
+        }
+
+        // DC_IMAGE_PLANE_UNIFORM_FLAG; then, for the other bands, whether they use the parameters of the previous one, and
+        // whether their own are uniform
+        writer.Write(true);
+        JpegXrQuantizers.WriteIndexes(writer, _lowFrequencyIndexes);
+        writer.Write(1, 2);
+        JpegXrQuantizers.WriteIndexes(writer, _lowFrequencyIndexes);
+        writer.Write(1, 2);
+        JpegXrQuantizers.WriteIndexes(writer, _highPassIndexes);
+        writer.Align();
+    }
 
     public static JpegXrPlaneHeader Read(JpegXrBitReader reader, JpegXrBitDepth bitDepth, bool isAlpha)
     {

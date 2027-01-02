@@ -137,6 +137,15 @@ public sealed class DefaultsTests
         Assert.Equal((0, 0, 5), (jpeg2000.TileWidth, jpeg2000.TileHeight, jpeg2000.DecompositionLevels));
         Assert.Equal(Jpeg2000BlockCoder.Standard, jpeg2000.BlockCoder);
 
+        var jpegXr = new JpegXrEncoder();
+        Assert.Equal(ImageFormat.JpegXr, jpegXr.Format);
+        Assert.Equal(JpegXrCompression.Lossless, jpegXr.Compression);
+        Assert.Equal(90, jpegXr.Quality);
+        Assert.Equal(JpegXrChromaSubsampling.Ratio444, jpegXr.ChromaSubsampling);
+        Assert.Equal(JpegXrOverlap.Auto, jpegXr.Overlap);
+        Assert.Equal((0, 0), (jpegXr.TileWidth, jpegXr.TileHeight));
+        Assert.Equal(MetadataHandling.Strict, jpegXr.MetadataHandling);
+
         var exr = new OpenExrEncoder();
         Assert.Equal(ImageFormat.OpenExr, exr.Format);
         Assert.Equal(OpenExrCompression.Zip, exr.Compression);
@@ -195,6 +204,15 @@ public sealed class DefaultsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new Jpeg2000Encoder { Compression = (Jpeg2000Compression)2 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new Jpeg2000Encoder { Container = (Jpeg2000Container)2 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new Jpeg2000Encoder { BlockCoder = (Jpeg2000BlockCoder)2 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JpegXrEncoder { Quality = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JpegXrEncoder { Quality = 101 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JpegXrEncoder { Compression = (JpegXrCompression)2 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JpegXrEncoder { ChromaSubsampling = (JpegXrChromaSubsampling)3 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JpegXrEncoder { Overlap = (JpegXrOverlap)4 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JpegXrEncoder { TileWidth = -16 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JpegXrEncoder { TileWidth = 24 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JpegXrEncoder { TileHeight = 1_048_576 });
+        Assert.Equal(1_048_560, new JpegXrEncoder { TileHeight = 1_048_560 }.TileHeight);
         Assert.Throws<ArgumentOutOfRangeException>(() => new OpenExrEncoder { Compression = (OpenExrCompression)10 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new OpenExrEncoder { LineOrder = (OpenExrLineOrder)3 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new OpenExrEncoder { DwaCompressionLevel = -1 });
@@ -260,6 +278,12 @@ public sealed class DefaultsTests
             Assert.Contains("can be read but not written", Assert.Throws<ArgumentException>(() => ImageEncoder.FromPath("a" + extension)).Message, StringComparison.Ordinal);
         }
 
+        // The three extensions of JPEG XR name the same format
+        foreach (var extension in new[] { ".jxr", ".WDP", ".hdp" })
+        {
+            Assert.Equal(JpegXrCompression.Lossless, Assert.IsType<JpegXrEncoder>(ImageEncoder.FromPath("a" + extension)).Compression);
+        }
+
         // Photoshop documents: ".psb" names the large document format
         Assert.False(Assert.IsType<PsdEncoder>(ImageEncoder.FromPath("a.psd")).LargeDocument);
         Assert.True(Assert.IsType<PsdEncoder>(ImageEncoder.FromPath("a.PSB")).LargeDocument);
@@ -280,7 +304,7 @@ public sealed class DefaultsTests
     [Fact]
     public void PublicEncoderSelectionMatchesTheSelectionOfSave()
     {
-        string[] readOnly = [".jpx", ".jpf", ".jxr", ".wdp", ".hdp"];
+        string[] readOnly = [".jpx", ".jpf"];
         foreach (var info in ImageFormatInfo.All)
         {
             foreach (var extension in info.FileExtensions)
@@ -319,8 +343,8 @@ public sealed class DefaultsTests
     [Fact]
     public void EveryFormatHasADefaultEncoder()
     {
-        // Every format is written, except JPEG XR
-        foreach (var format in Enum.GetValues<ImageFormat>().Where(format => format is not (ImageFormat.Unknown or ImageFormat.Custom or ImageFormat.JpegXr)))
+        // Every format is written
+        foreach (var format in Enum.GetValues<ImageFormat>().Where(format => format is not (ImageFormat.Unknown or ImageFormat.Custom)))
         {
             var encoder = ImageEncoder.Create(format);
             Assert.Equal(format, encoder.Format);

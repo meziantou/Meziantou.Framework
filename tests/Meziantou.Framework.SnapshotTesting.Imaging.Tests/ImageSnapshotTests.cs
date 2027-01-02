@@ -102,6 +102,7 @@ public sealed class ImageSnapshotTests
     [InlineData("heic")]
     [InlineData("jxl")]
     [InlineData("jp2")]
+    [InlineData("jxr")]
     public void AddImaging_SerializesImagesWithoutChangingTheirPixels(string extension)
     {
         var type = SnapshotType.Create(extension);
@@ -124,6 +125,7 @@ public sealed class ImageSnapshotTests
     [InlineData("pnm", true)]
     [InlineData("jxl", true)]
     [InlineData("jp2", true)]
+    [InlineData("jxr", true)]
     [InlineData("avif", false)]
     [InlineData("heic", false)]
     [InlineData("qoi", false)]
@@ -452,6 +454,7 @@ public sealed class ImageSnapshotTests
     [InlineData("heic")]
     [InlineData("jxl")]
     [InlineData("jp2")]
+    [InlineData("jxr")]
     [InlineData("j2k")]
     public void AddImageComparer_ComparesSnapshotsOfEveryDecodedFormatByPixels(string extension)
     {
@@ -1421,6 +1424,7 @@ public sealed class ImageSnapshotTests
         "heic" => new HeicEncoder { Compression = HeicCompression.Lossless },
         "jxl" => new JpegXlEncoder { Compression = JpegXlCompression.Lossless },
         "jp2" => new Jpeg2000Encoder { Compression = Jpeg2000Compression.Lossless },
+        "jxr" => new JpegXrEncoder(),
         "j2k" => new Jpeg2000Encoder { Compression = Jpeg2000Compression.Lossless, Container = Jpeg2000Container.Codestream },
         _ => throw new ArgumentOutOfRangeException(nameof(extension), extension, message: null),
     };

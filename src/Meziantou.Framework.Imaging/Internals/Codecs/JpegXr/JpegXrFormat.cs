@@ -10,6 +10,9 @@ internal static class JpegXrFormat
 
     public const int MacroblockSize = 16;
 
+    /// <summary>The largest number of columns, and of rows, of tiles.</summary>
+    public const int MaxTileCount = 4096;
+
     public const ushort TagXmp = 0x02BC;
     public const ushort TagExif = 0x8769;
     public const ushort TagIccProfile = 0x8773;

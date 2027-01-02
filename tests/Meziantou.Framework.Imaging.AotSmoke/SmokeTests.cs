@@ -1216,6 +1216,39 @@ internal static class SmokeTests
         "ns+39/P3ez8+H9//Z/9/gQ/FB+O9pRxD0I99AP5+Ly8Pj/7+/v5e/n9efl7ffv4+f38XA1MhCBveCAAnXAB+vp8fv37/f/3/fYAYpjhfGEHxj3sAwBWQBbT/" +
         "f/9/sAhGU4ECeAD+fr/f7/f7+/v7+/v7CGOnptAAB2kAAKddAP/Z";
 
+    public static void JpegXr()
+    {
+        // Lossless: 8-bit, 16-bit and half-precision samples, the colors of transparent pixels included
+        using var still = CreatePattern(seed: 11);
+        var encoded = Encode(still, new JpegXrEncoder());
+        Check(Image.DetectFormat(encoded) == ImageFormat.JpegXr, "JPEG XR detection");
+        var info = Image.Identify(encoded, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan });
+        Check(info.Width == Width && info.Height == Height && info.FrameCount == 1 && info.PixelFormat == PixelFormat.Rgba32 && info.MayHaveTransparency == true, "JPEG XR identification");
+        using (var decoded = Image.Load(encoded))
+        {
+            CheckEqual(still, decoded, "JPEG XR lossless");
+        }
+
+        using (var deep = still.CloneAs<Rgba64>())
+        using (var decoded = Image.Load(Encode(deep, new JpegXrEncoder { TileWidth = 16, Overlap = JpegXrOverlap.TwoLevels })))
+        {
+            Check(decoded.PixelFormat == PixelFormat.Rgba64, "JPEG XR 16-bit pixel format");
+            CheckEqual(deep, decoded, "JPEG XR 16-bit lossless");
+        }
+
+        // Lossy: the opacity is exact
+        using (var decoded = Image.Load<Rgba32>(Encode(still, new JpegXrEncoder { Compression = JpegXrCompression.Lossy, Quality = 95 })))
+        {
+            var error = MaxError(still, decoded);
+            Check(error is > 0 and <= 48, string.Create(CultureInfo.InvariantCulture, $"JPEG XR lossy error ({error})"));
+            var (source, lossy) = (Pixels(still.Frames[0]), Pixels(decoded.Frames[0]));
+            for (var i = 3; i < source.Length; i += 4)
+            {
+                Check(source[i] == lossy[i], "JPEG XR lossy opacity");
+            }
+        }
+    }
+
     public static void Jpeg2000()
     {
         // Lossless: 8-bit and 16-bit samples, the colors of transparent pixels included, as a file and as a codestream

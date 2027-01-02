@@ -284,6 +284,19 @@ public sealed partial class FaultInjectionTests
 
                 image.Dispose();
                 return null;
+            case "jxr":
+            case "jxr-lossy":
+                // The lossy output adds the quantization, the subsampled chroma, the filters of both levels and the tiles
+                encoder = encoderName is "jxr"
+                    ? new JpegXrEncoder { MetadataHandling = MetadataHandling.Strip }
+                    : new JpegXrEncoder { MetadataHandling = MetadataHandling.Strip, Compression = JpegXrCompression.Lossy, ChromaSubsampling = JpegXrChromaSubsampling.Ratio420, Overlap = JpegXrOverlap.TwoLevels, TileWidth = 32, TileHeight = 16 };
+
+                // Single-precision samples are never stored without loss, and the lossy output rejects the ones that are not finite
+                if (image.Frames.Count == 1 && image.PosterFrame is null && !image.IsAnimated && (encoderName is "jxr" ? image.PixelFormat is not (PixelFormat.RgbaFloat or PixelFormat.GrayFloat) : HasOnlyFiniteSamples(image)))
+                    return image;
+
+                image.Dispose();
+                return null;
             case "exr":
             case "exr-tiled":
             case "exr-dwa":
@@ -434,6 +447,26 @@ public sealed partial class FaultInjectionTests
 
         // From 0 to 2^127, excluded
         static bool IsRgbeColor(float value) => value is >= 0 and < 1.7014118346046923E+38f;
+    }
+
+    private static bool HasOnlyFiniteSamples(Image image)
+    {
+        if (!PixelFormats.IsFloatingPoint(image.PixelFormat))
+            return true;
+
+        using var floats = image.CloneAs<RgbaFloat>();
+        var frame = floats.Frames[0];
+        for (var y = 0; y < frame.Height; y++)
+        {
+            for (var x = 0; x < frame.Width; x++)
+            {
+                var pixel = frame[x, y];
+                if (!float.IsFinite(pixel.R) || !float.IsFinite(pixel.G) || !float.IsFinite(pixel.B) || !float.IsFinite(pixel.A))
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool HasOnlyNumbers(Image<RgbaFloat> image)

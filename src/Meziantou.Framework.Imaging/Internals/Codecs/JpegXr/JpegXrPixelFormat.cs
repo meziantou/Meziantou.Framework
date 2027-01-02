@@ -40,6 +40,10 @@ internal sealed record JpegXrPixelFormat(string Name, JpegXrColorModel ColorMode
         throw JpegXrFormat.Unsupported(reason, string.Create(CultureInfo.InvariantCulture, $"JPEG XR pixel format: {guid}"));
     }
 
+    /// <summary>Gets the GUID of a format to write, as it is stored.</summary>
+    /// <param name="id">The last byte, after the ones that most of the GUIDs start with.</param>
+    public static byte[] GetBytes(byte id) => [.. CommonPrefix, id];
+
     private static JpegXrPixelFormat Rgb(string name, bool hasAlpha = false, bool isPremultiplied = false) => new(name, JpegXrColorModel.Rgb, hasAlpha, isPremultiplied);
 
     private static JpegXrPixelFormat Gray(string name) => new(name, JpegXrColorModel.Gray, HasAlpha: false, IsPremultiplied: false);

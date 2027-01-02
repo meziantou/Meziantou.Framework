@@ -77,6 +77,125 @@ internal sealed class JpegXrCodestreamHeader
     /// <summary>Gets the number of packets of a tile: the number of bands in frequency order, otherwise 1.</summary>
     public int PacketsPerTile => IsFrequencyOrder ? Plane.BandCount : 1;
 
+    /// <summary>Creates the header of a codestream to write, in spatial order and with soft tiles.</summary>
+    /// <param name="size">The size of the image.</param>
+    /// <param name="colorFormat">The color format of the samples.</param>
+    /// <param name="bitDepth">The type of the samples.</param>
+    /// <param name="overlap">The number of transform levels whose blocks overlap.</param>
+    /// <param name="tileColumns">The number of macroblocks of a row of a tile, or 0 for a single column of tiles.</param>
+    /// <param name="tileRows">The number of rows of macroblocks of a tile, or 0 for a single row of tiles.</param>
+    /// <param name="plane">The header of the plane.</param>
+    public static JpegXrCodestreamHeader Create(Size size, JpegXrOutputColorFormat colorFormat, JpegXrBitDepth bitDepth, int overlap, int tileColumns, int tileRows, JpegXrPlaneHeader plane)
+    {
+        var header = new JpegXrCodestreamHeader
+        {
+            Width = size.Width,
+            Height = size.Height,
+            MacroblockColumns = ((size.Width - 1) / JpegXrFormat.MacroblockSize) + 1,
+            MacroblockRows = ((size.Height - 1) / JpegXrFormat.MacroblockSize) + 1,
+            ColorFormat = colorFormat,
+            BitDepth = bitDepth,
+            Overlap = overlap,
+            Plane = plane,
+        };
+        header.TileColumns = CreateTiles(header.MacroblockColumns, tileColumns);
+        header.TileRows = CreateTiles(header.MacroblockRows, tileRows);
+        header.HasIndexTable = header.TileColumns.Length > 2 || header.TileRows.Length > 2;
+        return header;
+    }
+
+    /// <summary>Writes a header made by <see cref="Create"/>, up to the first packet.</summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="packetOffsets">The offset of each packet from the first one.</param>
+    public void Write(JpegXrBitstreamWriter writer, ReadOnlySpan<long> packetOffsets)
+    {
+        foreach (var value in JpegXrFormat.CodestreamSignature)
+        {
+            writer.Write(value, 8);
+        }
+
+        writer.Write(StandardVersion, 4);
+        writer.Write(SubversionSoftTiles, 4);
+        writer.Write(HasIndexTable);
+
+        // FREQUENCY_MODE_CODESTREAM_FLAG, and the spatial transformation, which a file gives in its container
+        writer.Write(0, 4);
+        writer.Write(HasIndexTable);
+        writer.Write((uint)Overlap, 2);
+        var isShortHeader = Width <= 65536 && Height <= 65536 && GetLargestTile(TileColumns) <= 255 && GetLargestTile(TileRows) <= 255;
+        writer.Write(isShortHeader);
+
+        // LONG_WORD_FLAG, WINDOWING_FLAG, TRIM_FLEXBITS_FLAG, then the reserved bit, the order of the packed samples, the
+        // premultiplication and the interleaved alpha plane
+        writer.Write(0b1000_000, 7);
+        writer.Write((uint)ColorFormat, 4);
+        writer.Write((uint)BitDepth, 4);
+        writer.Write((uint)(Width - 1), isShortHeader ? 16 : 32);
+        writer.Write((uint)(Height - 1), isShortHeader ? 16 : 32);
+        if (HasIndexTable)
+        {
+            writer.Write((uint)(TileColumns.Length - 2), 12);
+            writer.Write((uint)(TileRows.Length - 2), 12);
+            foreach (var tiles in (ReadOnlySpan<int[]>)[TileColumns, TileRows])
+            {
+                for (var i = 1; i < tiles.Length - 1; i++)
+                {
+                    writer.Write((uint)(tiles[i] - tiles[i - 1]), isShortHeader ? 8 : 16);
+                }
+            }
+        }
+
+        writer.Align();
+        Plane.Write(writer, BitDepth);
+        if (HasIndexTable)
+        {
+            writer.Write(1, 16);
+            foreach (var offset in packetOffsets)
+            {
+                WriteVariableLengthWord(writer, offset);
+            }
+        }
+
+        // PROFILE_LEVEL_INFO: the advanced profile without limit, which has every feature, and the flag of the last entry
+        WriteVariableLengthWord(writer, 4);
+        writer.Write(111, 8);
+        writer.Write(255, 8);
+        writer.Write(1, 16);
+        writer.Align();
+    }
+
+    private static int[] CreateTiles(int macroblocks, int tileSize)
+    {
+        if (tileSize == 0)
+            return [0, macroblocks];
+
+        var count = ((macroblocks - 1) / tileSize) + 1;
+        var starts = new int[count + 1];
+        for (var i = 1; i < count; i++)
+        {
+            starts[i] = i * tileSize;
+        }
+
+        starts[^1] = macroblocks;
+        return starts;
+    }
+
+    /// <summary>Gets the size of the largest tile whose size is stored: every one but the last.</summary>
+    private static int GetLargestTile(int[] starts) => starts.Length > 2 ? starts[1] : 0;
+
+    private static void WriteVariableLengthWord(JpegXrBitstreamWriter writer, long value)
+    {
+        if (value < 0xFB00)
+        {
+            writer.Write((uint)value, 16);
+        }
+        else
+        {
+            writer.Write(0xFB, 8);
+            writer.Write((uint)value, 32);
+        }
+    }
+
     /// <summary>Reads the header up to the planes: the size and the tile sizes are checked, the index table is not read.</summary>
     /// <param name="data">The codestream.</param>
     /// <param name="length">The number of bytes of the codestream.</param>
@@ -117,7 +236,16 @@ internal sealed class JpegXrCodestreamHeader
             throw JpegXrFormat.Invalid("The index table of the JPEG XR image is truncated.");
 
         charge = scope.Charge(packetCount * sizeof(long), AllocationKind.DecoderState);
-        header.ReadIndexTable(reader, (int)packetCount, length);
+        try
+        {
+            header.ReadIndexTable(reader, (int)packetCount, length);
+        }
+        catch
+        {
+            charge.Dispose();
+            throw;
+        }
+
         return header;
     }
 

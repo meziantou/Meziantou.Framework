@@ -58,7 +58,7 @@ if (!RuntimeFeature.IsDynamicCodeSupported)
     CheckType("QoiDecoder", isPresent: true);
     CheckType("AvifEncoderCodec", isPresent: true);
     CheckType("HeicEncoderCodec", isPresent: true);
-    foreach (var name in (string[])["PngDecoder", "GifDecoder", "WebPDecoder", "HeicDecoder", "JpegXlDecoder", "Ktx2CollectionReader", "DdsEncoderCodec", "GifEncoderCodec", "WebPEncoderCodec", "JpegXlEncoderCodec", "Jpeg2000EncoderCodec", "ExrEncoderCodec"])
+    foreach (var name in (string[])["PngDecoder", "GifDecoder", "WebPDecoder", "HeicDecoder", "JpegXlDecoder", "Ktx2CollectionReader", "DdsEncoderCodec", "GifEncoderCodec", "WebPEncoderCodec", "JpegXlEncoderCodec", "Jpeg2000EncoderCodec", "JpegXrDecoder", "JpegXrEncoderCodec", "ExrEncoderCodec"])
     {
         CheckType(name, isPresent: false);
     }

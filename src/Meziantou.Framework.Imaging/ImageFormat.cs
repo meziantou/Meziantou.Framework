@@ -135,7 +135,7 @@ public enum ImageFormat
 
     /// <summary>
     /// JPEG XR (ITU-T T.832 | ISO/IEC 29199-2), and its former names HD Photo and Windows Media Photo (<c>.jxr</c>,
-    /// <c>.wdp</c>, <c>.hdp</c>). Read only.
+    /// <c>.wdp</c>, <c>.hdp</c>).
     /// </summary>
     JpegXr = 25,
 

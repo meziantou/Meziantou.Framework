@@ -3,12 +3,13 @@ using System.Runtime.CompilerServices;
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// The inverse lapped biorthogonal transform of JPEG XR (ITU-T T.832 clause 9.9): the 4x4 and 2x2 core transforms, and the
-/// filters that overlap the blocks. Every step is a lifting step on integers, which the encoder inverts exactly.
+/// The lapped biorthogonal transform of JPEG XR (ITU-T T.832 clause 9.9): the 4x4 and 2x2 core transforms, and the filters
+/// that overlap the blocks. Every step is a lifting step on integers, so each forward function is the exact inverse of the
+/// function of the decoder: the same steps, undone from the last one.
 /// </summary>
 /// <remarks>
-/// Ported from <c>image/decode/strInvTransform.c</c> and <c>image/sys/strTransform.c</c> of jxrlib (BSD 2-Clause, see
-/// THIRD-PARTY-NOTICES.md). The <c>legacy</c> filters are the ones of the files written before the standard (HD Photo): they
+/// Ported from <c>image/decode/strInvTransform.c</c>, <c>image/encode/strFwdTransform.c</c> and <c>image/sys/strTransform.c</c>
+/// of jxrlib (BSD 2-Clause, see THIRD-PARTY-NOTICES.md). The <c>legacy</c> filters are the ones of the files written before the standard (HD Photo): they
 /// scale the samples slightly differently, which jxrlib still reads and T.832 does not describe.
 /// </remarks>
 internal static class JpegXrTransform
@@ -68,7 +69,57 @@ internal static class JpegXrTransform
         Hadamard(ref p[2], ref p[6], ref p[3], ref p[7], 0);
     }
 
-    /// <summary>The 2x2 Hadamard transform with lifting steps; <paramref name="rounding"/> is 1 for the "up" variant.</summary>
+    /// <summary>Transforms a 4x4 block of samples.</summary>
+    /// <param name="source">The first sample of the block.</param>
+    /// <param name="stride">The distance between two rows.</param>
+    /// <param name="p">Receives the 16 coefficients, in the order that <see cref="InverseFirstLevel"/> reads.</param>
+    public static void ForwardFirstLevel(ReadOnlySpan<int> source, int stride, Span<int> p)
+    {
+        p = p[..16];
+        for (var i = 0; i < 16; i++)
+        {
+            p[i] = source[(SampleRows[i] * stride) + SampleColumns[i]];
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            Hadamard(ref p[i], ref p[i + 4], ref p[i + 8], ref p[i + 12], 0);
+        }
+
+        ForwardOddOdd(ref p[15], ref p[14], ref p[13], ref p[12]);
+        ForwardOdd(ref p[10], ref p[8], ref p[11], ref p[9]);
+        ForwardOdd(ref p[5], ref p[4], ref p[7], ref p[6]);
+        Hadamard(ref p[0], ref p[1], ref p[2], ref p[3], 1);
+    }
+
+    /// <summary>Transforms the 16 DC coefficients of the blocks of a macroblock, stored column by column.</summary>
+    public static void ForwardSecondLevel(Span<int> p)
+    {
+        p = p[..16];
+        Hadamard(ref p[5], ref p[9], ref p[6], ref p[10], 0);
+        Hadamard(ref p[1], ref p[13], ref p[2], ref p[14], 0);
+        Hadamard(ref p[4], ref p[8], ref p[7], ref p[11], 0);
+        Hadamard(ref p[0], ref p[12], ref p[3], ref p[15], 0);
+        Hadamard(ref p[0], ref p[4], ref p[1], ref p[5], 1);
+        ForwardOddOdd(ref p[10], ref p[14], ref p[11], ref p[15]);
+        ForwardOdd(ref p[8], ref p[12], ref p[9], ref p[13]);
+        ForwardOdd(ref p[2], ref p[3], ref p[6], ref p[7]);
+    }
+
+    /// <summary>Transforms the 4 DC coefficients of a 4:2:0 chroma macroblock, stored column by column: this transform is its own inverse.</summary>
+    public static void ForwardSecondLevel420(Span<int> p) => InverseSecondLevel420(p);
+
+    /// <summary>Transforms the 8 DC coefficients of a 4:2:2 chroma macroblock, stored column by column.</summary>
+    public static void ForwardSecondLevel422(Span<int> p)
+    {
+        p = p[..8];
+        Hadamard(ref p[2], ref p[6], ref p[3], ref p[7], 0);
+        Hadamard(ref p[0], ref p[4], ref p[1], ref p[5], 0);
+        p[2] -= p[0];
+        p[0] += (p[2] + 1) >> 1;
+    }
+
+    /// <summary>The 2x2 Hadamard transform with lifting steps, which is its own inverse; <paramref name="rounding"/> is 1 for the "up" variant.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Hadamard(ref int pa, ref int pb, ref int pc, ref int pd, int rounding)
     {
@@ -332,6 +383,202 @@ internal static class JpegXrTransform
             CompensateDc(ref r0[1], ref r0[2], ref r3[1], ref r3[2], legacyQuantizer);
             CompensateDc(ref r0[0], ref r0[3], ref r3[0], ref r3[3], legacyQuantizer);
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ForwardOdd(ref int pa, ref int pb, ref int pc, ref int pd)
+    {
+        var (a, b, c, d) = (pa, pb, pc, pd);
+        a += d;
+        b -= c;
+        d = ((a + 1) >> 1) - d;
+        c += (b + 1) >> 1;
+        ForwardRotate2(ref c, ref d);
+        ForwardRotate2(ref a, ref b);
+        c -= (a + 1) >> 1;
+        d += b >> 1;
+        a += c;
+        b -= d;
+        (pa, pb, pc, pd) = (a, b, c, d);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ForwardOddOdd(ref int pa, ref int pb, ref int pc, ref int pd)
+    {
+        var (a, b, c, d) = (pa, -pb, -pc, pd);
+        d += a;
+        c -= b;
+        var t1 = d >> 1;
+        var t2 = c >> 1;
+        a -= t1;
+        b += t2;
+        a += ((b * 3) + 4) >> 3;
+        b -= ((a * 3) + 3) >> 2;
+        a += ((b * 3) + 3) >> 3;
+        b -= t2;
+        a += t1;
+        c += b;
+        d -= a;
+        (pa, pb, pc, pd) = (a, b, c, d);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ForwardOddOddOverlap(ref int pa, ref int pb, ref int pc, ref int pd)
+    {
+        var (a, b, c, d) = (pa, pb, pc, pd);
+        d += a;
+        c -= b;
+        var t1 = d >> 1;
+        var t2 = c >> 1;
+        a -= t1;
+        b += t2;
+        a += ((b * 3) + 4) >> 3;
+        b -= ((a * 3) + 2) >> 2;
+        a += ((b * 3) + 6) >> 3;
+        b -= t2;
+        a += t1;
+        c += b;
+        d -= a;
+        (pa, pb, pc, pd) = (a, b, c, d);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ForwardRotate1(ref int a, ref int b)
+    {
+        b -= (a + 1) >> 1;
+        a += (b + 1) >> 1;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ForwardRotate2(ref int a, ref int b)
+    {
+        b -= ((a * 3) + 4) >> 3;
+        a += ((b * 3) + 4) >> 3;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ForwardScaleDiagonal(ref int pa, ref int pd)
+    {
+        var (a, d) = (pa, pd);
+        d += a >> 10;
+        d -= a >> 7;
+        d -= (a * 3) >> 4;
+        a -= (d * 3) >> 3;
+        d = (a >> 1) - d;
+        pa = a - d;
+        pd = d;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ForwardScaleEdge(ref int a, ref int d)
+    {
+        d = -d;
+        a -= d;
+        d += a >> 1;
+        a -= ((d * 3) + 4) >> 3;
+        ForwardScaleDiagonal(ref a, ref d);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ForwardScaleHadamard(ref int pa, ref int pb, ref int pc, ref int pd)
+    {
+        var d = pc;
+        var a = pa + pd;
+        var b = pb - d;
+        var c = ((a - b) >> 1) - pd;
+        d += b >> 1;
+        pa = a - (((d * 3) + 4) >> 3);
+        pb = b + c;
+        pc = c;
+        pd = d;
+    }
+
+    /// <summary>Undoes <see cref="OverlapEdge4"/>.</summary>
+    public static void ForwardOverlapEdge4(ref int pa, ref int pb, ref int pc, ref int pd)
+    {
+        var a = pa + pd;
+        var b = pb + pc;
+        var d = pd - ((a + 1) >> 1);
+        var c = pc - ((b + 1) >> 1);
+        ForwardRotate1(ref c, ref d);
+        ForwardScaleEdge(ref b, ref c);
+        ForwardScaleEdge(ref a, ref d);
+        d += (a + 1) >> 1;
+        c += (b + 1) >> 1;
+        a -= d;
+        b -= c;
+        (pa, pb, pc, pd) = (a, b, c, d);
+    }
+
+    /// <summary>Undoes <see cref="OverlapEdge2"/>.</summary>
+    public static void ForwardOverlapEdge2(ref int pa, ref int pb)
+    {
+        var (a, b) = (pa, pb);
+        b -= (a + 2) >> 2;
+        a -= b >> 13;
+        a -= b >> 9;
+        a -= b >> 5;
+        a -= (b + 1) >> 1;
+        b -= (a + 2) >> 2;
+        (pa, pb) = (a, b);
+    }
+
+    /// <summary>Undoes <see cref="Overlap2x2"/>.</summary>
+    public static void ForwardOverlap2x2(ref int pa, ref int pb, ref int pc, ref int pd)
+    {
+        var (a, b, c, d) = (pa, pb, pc, pd);
+        a += d;
+        b += c;
+        d -= (a + 1) >> 1;
+        c -= (b + 1) >> 1;
+        ForwardOverlapEdge2(ref a, ref b);
+        d += (a + 1) >> 1;
+        c += (b + 1) >> 1;
+        a -= d;
+        b -= c;
+        (pa, pb, pc, pd) = (a, b, c, d);
+    }
+
+    /// <summary>Undoes <see cref="Overlap4x4"/>.</summary>
+    /// <param name="r0">The 4 samples of the first row.</param>
+    /// <param name="r1">The 4 samples of the second row.</param>
+    /// <param name="r2">The 4 samples of the third row.</param>
+    /// <param name="r3">The 4 samples of the last row.</param>
+    /// <param name="isSecondLevel">Whether the samples are the coefficients of the second level, whose first step is transposed.</param>
+    public static void ForwardOverlap4x4(Span<int> r0, Span<int> r1, Span<int> r2, Span<int> r3, bool isSecondLevel)
+    {
+        r0 = r0[..4];
+        r1 = r1[..4];
+        r2 = r2[..4];
+        r3 = r3[..4];
+        if (isSecondLevel)
+        {
+            ForwardScaleHadamard(ref r0[0], ref r3[0], ref r0[3], ref r3[3]);
+            ForwardScaleHadamard(ref r0[1], ref r3[1], ref r0[2], ref r3[2]);
+            ForwardScaleHadamard(ref r1[0], ref r2[0], ref r1[3], ref r2[3]);
+            ForwardScaleHadamard(ref r1[1], ref r2[1], ref r1[2], ref r2[2]);
+        }
+        else
+        {
+            ForwardScaleHadamard(ref r1[1], ref r1[2], ref r2[1], ref r2[2]);
+            ForwardScaleHadamard(ref r1[0], ref r1[3], ref r2[0], ref r2[3]);
+            ForwardScaleHadamard(ref r0[1], ref r0[2], ref r3[1], ref r3[2]);
+            ForwardScaleHadamard(ref r0[0], ref r0[3], ref r3[0], ref r3[3]);
+        }
+
+        ForwardScaleDiagonal(ref r0[0], ref r3[3]);
+        ForwardScaleDiagonal(ref r0[1], ref r3[2]);
+        ForwardScaleDiagonal(ref r1[0], ref r2[3]);
+        ForwardScaleDiagonal(ref r1[1], ref r2[2]);
+        ForwardRotate1(ref r1[2], ref r0[2]);
+        ForwardRotate1(ref r1[3], ref r0[3]);
+        ForwardRotate1(ref r2[1], ref r2[0]);
+        ForwardRotate1(ref r3[1], ref r3[0]);
+        ForwardOddOddOverlap(ref r2[2], ref r2[3], ref r3[2], ref r3[3]);
+        Hadamard(ref r0[0], ref r0[3], ref r3[0], ref r3[3], 0);
+        Hadamard(ref r0[1], ref r0[2], ref r3[1], ref r3[2], 0);
+        Hadamard(ref r1[0], ref r1[3], ref r2[0], ref r2[3], 0);
+        Hadamard(ref r1[1], ref r1[2], ref r2[1], ref r2[2], 0);
     }
 
     private static void CompensateDc(ref int a, ref int b, ref int c, ref int d, int quantizer)

@@ -68,6 +68,35 @@ internal sealed class JpegXrQuantizers
         }
     }
 
+    /// <summary>Sets the quantization parameters of each component, which every macroblock uses.</summary>
+    /// <param name="lowFrequency">The parameter of the DC and low-pass coefficients of each component.</param>
+    /// <param name="highPass">The parameter of the high-pass coefficients of each component.</param>
+    public void Set(ReadOnlySpan<byte> lowFrequency, ReadOnlySpan<byte> highPass)
+    {
+        for (var i = 0; i < _componentCount; i++)
+        {
+            _dcIndexes[i] = lowFrequency[i];
+            _dc[i] = GetQuantizer(lowFrequency[i], isChroma: i > 0);
+            _lowPassIndexes[i * MaxCount] = lowFrequency[i];
+            _lowPass[i * MaxCount] = _dc[i];
+            _highPass[i * MaxCount] = GetQuantizer(highPass[i], isChroma: false);
+        }
+    }
+
+    /// <summary>Writes the parameter of a band for each component, all different.</summary>
+    public static void WriteIndexes(JpegXrBitstreamWriter writer, ReadOnlySpan<byte> indexes)
+    {
+        if (indexes.Length > 1)
+        {
+            writer.Write(2, 2);
+        }
+
+        foreach (var index in indexes)
+        {
+            writer.Write(index, 8);
+        }
+    }
+
     public void UseDcForLowPass()
     {
         for (var i = 0; i < _componentCount; i++)

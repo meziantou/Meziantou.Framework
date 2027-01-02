@@ -34,8 +34,7 @@ internal static class JpegXrDecoder
             mayHaveTransparency: document.PixelFormat.HasAlpha,
             animation: null,
             document.Metadata,
-            mode,
-            collectionEntryCount: mode == ImageIdentifyMode.FullScan ? 1 : null);
+            mode);
     }
 
     /// <summary>Decodes a file into a still image.</summary>
@@ -83,18 +82,22 @@ internal static class JpegXrDecoder
         {
             using var staging = CreateStaging(sourcePixelFormat, document.Size, context);
             var frame = staging.FrameCore(0);
-            using var rows = frame.GetStorage().AcquireLease();
-            for (var y = 0; y < document.Size.Height; y++)
+            using (var rows = frame.GetStorage().AcquireLease())
             {
-                reader.ReadRow(y, rows.GetRowBytes(y));
+                for (var y = 0; y < document.Size.Height; y++)
+                {
+                    reader.ReadRow(y, rows.GetRowBytes(y));
+                }
             }
 
+            // The conversion reads the samples itself: the staging image cannot be leased here
             Image.PrepareConversion(sink.Plan, [frame]);
             sink.BeginFrame(FrameDuration.Zero);
+            using var stagingRows = frame.GetStorage().AcquireLease();
             using var destination = sink.LeaseCurrentFrame();
             for (var y = 0; y < document.Size.Height; y++)
             {
-                sink.WriteRow(destination, y, rows.GetRowBytes(y));
+                sink.WriteRow(destination, y, stagingRows.GetRowBytes(y));
             }
         }
         else

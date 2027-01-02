@@ -26,6 +26,9 @@ internal sealed class JpegXrAdaptiveScan
         }
     }
 
+    /// <summary>Gets the position of the coefficient at an index of the scan.</summary>
+    public int Get(int index) => _order[index];
+
     /// <summary>Gets the position of the coefficient at an index of the scan, from 1 to 15, and counts it.</summary>
     public int Next(int index)
     {

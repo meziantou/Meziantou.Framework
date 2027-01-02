@@ -410,10 +410,10 @@ public sealed class AdfToMarkdownTests
     {
         // There are no links in links: the destination of the outer one is read as text
         var link = new AdfLinkMark { Href = href };
-        var card = new AdfInlineCard { Url = "https://example.com/", Data = JsonDocument.Parse("""{"name":"card"}""").RootElement, Marks = [link] };
-        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "a ", Marks = [link] }, card] }] };
-        var markdown = document.ToMarkdown();
-        Assert.Equal("[a [card](https://example.com/)](" + expected + ")", markdown);
+        var mention = new AdfMention { Id = "1", Text = "b", Marks = [link] };
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfText { Text = "a ", Marks = [link] }, mention] }] };
+        var markdown = document.ToMarkdown(new AdfToMarkdownOptions { MentionFormat = "[{text}](https://example.com/)" });
+        Assert.Equal("[a [b](https://example.com/)](" + expected + ")", markdown);
         AssertNoRawHtml(markdown);
     }
 
@@ -1136,6 +1136,17 @@ public sealed class AdfToMarkdownTests
             new AdfToMarkdownOptions { MentionFormat = "{text} ({id})" });
     }
 
+    [Theory]
+    [InlineData("@{text}", "{id}", "@{id}")]
+    [InlineData("{text} ({id})", "{id}", "{id} (123)")]
+    [InlineData("{id}: {text}, {id}", "{id}{text}", "123: {id}{text}, 123")]
+    [InlineData("{other} {{text}}", "{text}", "{other} {{text}}")]
+    public void PlaceholderInTheNameOfAMentionIsText(string format, string name, string expected)
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfMention { Id = "123", Text = name }] }] };
+        Assert.Equal(expected, document.ToMarkdown(new AdfToMarkdownOptions { MentionFormat = format }));
+    }
+
     [Fact]
     public void MentionWithResolver()
     {
@@ -1245,6 +1256,15 @@ public sealed class AdfToMarkdownTests
             Doc(Paragraph("""{"type":"status","attrs":{"text":"In progress","color":"blue"}}""")),
             "**[In progress]**",
             new AdfToMarkdownOptions { StatusFormat = "**[{text}]**" });
+    }
+
+    [Theory]
+    [InlineData("**{text}** ({color})", "{color}", "**{color}** (blue)")]
+    [InlineData("{color}: {text}, {color}", "{text}{color}", "blue: {text}{color}, blue")]
+    public void PlaceholderInTheTextOfAStatusIsText(string format, string text, string expected)
+    {
+        var document = new AdfDocument { Content = [new AdfParagraph { Content = [new AdfStatus { Text = text, Color = "blue" }] }] };
+        Assert.Equal(expected, document.ToMarkdown(new AdfToMarkdownOptions { StatusFormat = format }));
     }
 
     [Theory]
@@ -1422,7 +1442,7 @@ public sealed class AdfToMarkdownTests
     {
         AdfNode Code() => new AdfText { Text = "a <img src=x onerror=alert(1)>", Marks = [new AdfCodeMark()] };
         var link = new AdfLinkMark { Href = "https://example.com/" };
-        var card = new AdfInlineCard { Url = "https://example.com/", Data = JsonDocument.Parse("""{"name":"card"}""").RootElement, Marks = [link] };
+        var mention = new AdfMention { Id = "https://example.com/", Text = "@b", Marks = [link] };
         var document = new AdfDocument
         {
             Content =
@@ -1430,8 +1450,8 @@ public sealed class AdfToMarkdownTests
                 // A blank line ends the paragraph, and the link: there is one on each side
                 new AdfParagraph { Content = [new AdfText { Text = "a\n\nb", Marks = [link] }, Code()] },
 
-                // There are no links in links: the brackets around the card are text
-                new AdfParagraph { Content = [new AdfText { Text = "a ", Marks = [link] }, card, new AdfText { Text = " https://example.com/x", Marks = [link] }, Code()] },
+                // There are no links in links: the brackets around the mention are text
+                new AdfParagraph { Content = [new AdfText { Text = "a ", Marks = [link] }, mention, new AdfText { Text = " https://example.com/x", Marks = [link] }, Code()] },
 
                 // An identifier with spaces is not a destination
                 new AdfParagraph { Content = [new AdfMention { Id = "https://example.com/x y", Text = "@a" }, Code()] },
@@ -1441,7 +1461,7 @@ public sealed class AdfToMarkdownTests
         var markdown = document.ToMarkdown(new AdfToMarkdownOptions { MentionFormat = "[{text}]({id})" });
         Assert.Equal(
             "[a](https://example.com/)\n\n[b](https://example.com/)`a <img src=x onerror=alert(1)>`\n\n" +
-            "[a [card](https://example.com/) https\\://example.com/x](https\\://example.com/)`a <img src=x onerror=alert(1)>`\n\n" +
+            "[a [b](https://example.com/) https\\://example.com/x](https\\://example.com/)`a <img src=x onerror=alert(1)>`\n\n" +
             "[a](https\\://example.com/x y)`a <img src=x onerror=alert(1)>`",
             markdown);
         AssertNoRawHtml(markdown);
@@ -1762,6 +1782,89 @@ public sealed class AdfToMarkdownTests
             Doc(MediaSingle(ExternalMediaJson)),
             "[A picture](https://example.com/a.png)",
             new AdfToMarkdownOptions { MediaRendering = AdfMediaRendering.Link });
+    }
+
+    [Theory]
+    [InlineData(true, AdfMediaType.External, AdfMediaRendering.Link, "a*b", @"[a\*b](https://example.com/mark ""title"")")]
+    [InlineData(false, AdfMediaType.External, AdfMediaRendering.Link, "a*b", @"[a\*b](https://example.com/mark ""title"")")]
+    [InlineData(true, AdfMediaType.Link, AdfMediaRendering.Image, "a*b", @"[a\*b](https://example.com/mark ""title"")")]
+    [InlineData(false, AdfMediaType.Link, AdfMediaRendering.Image, "a*b", @"[a\*b](https://example.com/mark ""title"")")]
+    [InlineData(true, AdfMediaType.External, AdfMediaRendering.Link, null, @"[https://example.com/\[a\]](https://example.com/mark ""title"")")]
+    [InlineData(true, AdfMediaType.External, AdfMediaRendering.Image, "a*b", @"[![a\*b](https://example.com/[a])](https://example.com/mark ""title"")")]
+    public void MediaWrittenAsALinkUsesTheLinkOfItsMark(bool isMarkOnMedia, AdfMediaType type, AdfMediaRendering rendering, string? alt, string expected)
+    {
+        AdfMark[] marks = [new AdfLinkMark { Href = "https://example.com/mark", Title = "title" }];
+        var media = new AdfMedia { Type = type, Url = "https://example.com/[a]", Alt = alt, Marks = isMarkOnMedia ? marks : [] };
+        var mediaSingle = new AdfMediaSingle { Content = [media], Marks = isMarkOnMedia ? [] : marks };
+        var markdown = new AdfDocument { Content = [mediaSingle] }.ToMarkdown(new AdfToMarkdownOptions { MediaRendering = rendering });
+        Assert.Equal(expected, markdown);
+
+        var links = MarkdownSyntaxTree.ParseText(markdown).GetRoot().DescendantNodes().OfType<MarkdownLinkSyntax>().Where(link => !link.IsImage);
+        Assert.Equal("https://example.com/mark", Assert.Single(links).Destination);
+    }
+
+    [Theory]
+    [InlineData("inlineCard", "a*b", @"[a\*b](https://example.com/mark)")]
+    [InlineData("inlineCard", null, @"[https://example.com/\[a\]](https://example.com/mark)")]
+    [InlineData("blockCard", "a*b", @"[a\*b](https://example.com/mark)")]
+    [InlineData("mediaInline", "a*b", @"[a\*b](https://example.com/mark)")]
+    [InlineData("mediaInline", null, @"[https://example.com/\[a\]](https://example.com/mark)")]
+    [InlineData("media", "a*b", @"[a\*b](https://example.com/mark)")]
+    [InlineData("paragraph", "a*b", @"[a\*b](https://example.com/mark)")]
+    public void InlineNodeWrittenAsALinkUsesTheLinkOfItsMark(string type, string? name, string expected)
+    {
+        const string Url = "https://example.com/[a]";
+        AdfMark[] marks = [new AdfLinkMark { Href = "https://example.com/mark" }];
+        JsonElement? data = name is null ? null : JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["name"] = name });
+        AdfNode node = type switch
+        {
+            "inlineCard" => new AdfInlineCard { Url = Url, Data = data, Marks = marks },
+            "blockCard" => new AdfBlockCard { Url = Url, Data = data, Marks = marks },
+            "mediaInline" => new AdfMediaInline { Type = AdfMediaType.File, Id = "1", Alt = name, Marks = marks },
+            "media" => new AdfMedia { Type = AdfMediaType.External, Url = Url, Alt = name, Marks = marks },
+            _ => new AdfParagraph { Content = [new AdfText { Text = name!, Marks = [new AdfLinkMark { Href = Url }] }], Marks = marks },
+        };
+
+        var markdown = new AdfDocument { Content = [new AdfParagraph { Content = [node] }] }.ToMarkdown(new AdfToMarkdownOptions { MediaRendering = AdfMediaRendering.Link, MediaUrlResolver = _ => Url });
+        Assert.Equal(expected, markdown);
+    }
+
+    [Fact]
+    public void InlineImageInALinkMarkIsKept()
+    {
+        AdfMark[] marks = [new AdfLinkMark { Href = "https://example.com/mark" }];
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfParagraph { Content = [new AdfMediaInline { Type = AdfMediaType.Image, Id = "1", Alt = "a", Marks = marks }] },
+                new AdfParagraph { Content = [new AdfMedia { Type = AdfMediaType.File, Id = "1", Alt = "a", Marks = marks }] },
+            ],
+        };
+
+        const string Expected = "[![a](https://example.com/a.png)](https://example.com/mark)";
+        Assert.Equal(Expected + "\n\n" + Expected, document.ToMarkdown(new AdfToMarkdownOptions { MediaUrlResolver = _ => "https://example.com/a.png" }));
+    }
+
+    [Fact]
+    public void LinkMarkWithASchemeThatIsNotAllowedKeepsTheLinkOfTheNode()
+    {
+        AdfMark[] marks = [new AdfLinkMark { Href = "javascript:alert(1)" }];
+        static AdfMedia Media(params AdfMark[] marks) => new() { Type = AdfMediaType.External, Url = "https://example.com/a", Alt = "a", Marks = marks };
+        var document = new AdfDocument
+        {
+            Content =
+            [
+                new AdfMediaSingle { Content = [Media(marks)] },
+                new AdfMediaSingle { Content = [Media()], Marks = marks },
+                new AdfParagraph { Content = [new AdfMediaInline { Type = AdfMediaType.Link, Id = "1", Alt = "a", Marks = marks }] },
+                new AdfParagraph { Content = [new AdfInlineCard { Url = "https://example.com/a", Marks = marks }] },
+            ],
+        };
+
+        var options = new AdfToMarkdownOptions { MediaRendering = AdfMediaRendering.Link, AllowedUrlSchemes = ["https"], MediaUrlResolver = _ => "https://example.com/a" };
+        const string Expected = "[a](https://example.com/a)";
+        Assert.Equal(Expected + "\n\n" + Expected + "\n\n" + Expected + "\n\n<https://example.com/a>", document.ToMarkdown(options));
     }
 
     [Fact]

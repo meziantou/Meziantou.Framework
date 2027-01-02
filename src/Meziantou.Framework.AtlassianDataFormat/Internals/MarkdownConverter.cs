@@ -12,7 +12,12 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
     // Greater than zero while converting the cells of a pipe table
     private int _tableCellDepth;
 
+    // Greater than zero while converting the content of a link: there are no links in links
+    private int _linkDepth;
+
     private bool IsInTableCell => _tableCellDepth > 0;
+
+    private bool IsInLink => _linkDepth > 0;
 
     public string Convert(AdfDocument document) => ConvertBlocks(document.Content).Markdown.Trim('\n');
 
@@ -425,6 +430,9 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         var url = options.MediaUrlResolver?.Invoke(media) ?? media.Url;
         var alt = MarkdownHelper.Escape(media.Alt ?? "");
 
+        // The link of the mark is the one the author chose: it replaces the link to the media
+        var linkMark = !IsInLink && link is not null && IsAllowedUrl(link.Href) ? link : null;
+
         string result;
         if (options.MediaRendering is AdfMediaRendering.AltText || url is null or { Length: 0 } || !IsAllowedUrl(url))
         {
@@ -432,16 +440,20 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         }
         else if (options.MediaRendering is AdfMediaRendering.Link || media.Type is AdfMediaType.Link)
         {
-            result = MarkdownHelper.Link(alt.Length > 0 ? alt : MarkdownHelper.Escape(url), url, title: null, IsInTableCell);
+            result = alt.Length > 0 ? alt : MarkdownHelper.Escape(url);
+            if (linkMark is null && !IsInLink)
+            {
+                result = MarkdownHelper.Link(result, url, title: null, IsInTableCell);
+            }
         }
         else
         {
             result = "!" + MarkdownHelper.Link(alt, url, title: null, IsInTableCell);
         }
 
-        if (result.Length > 0 && link is not null && IsAllowedUrl(link.Href))
+        if (result.Length > 0 && linkMark is not null)
         {
-            result = MarkdownHelper.Link(result, link.Href, link.Title, IsInTableCell);
+            result = MarkdownHelper.Link(result, linkMark.Href, linkMark.Title, IsInTableCell);
         }
 
         return result;
@@ -455,7 +467,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         if (url is null or { Length: 0 })
             return name is null ? "" : MarkdownHelper.Escape(name);
 
-        if (!IsAllowedUrl(url))
+        if (IsInLink || !IsAllowedUrl(url))
             return MarkdownHelper.Escape(name is { Length: > 0 } ? name : url);
 
         if (name is { Length: > 0 })
@@ -694,9 +706,25 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
                     break;
 
                 default:
-                    writer.AppendMarkdown(ConvertInlineContent(node), style);
+                    writer.AppendMarkdown(ConvertInlineContent(node, style), style);
                     break;
             }
+        }
+    }
+
+    private string ConvertInlineContent(AdfNode node, InlineStyle style)
+    {
+        if (!style.Has(InlineMarks.Link))
+            return ConvertInlineContent(node);
+
+        _linkDepth++;
+        try
+        {
+            return ConvertInlineContent(node);
+        }
+        finally
+        {
+            _linkDepth--;
         }
     }
 
@@ -733,9 +761,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
         // The text stored in the document usually already carries the '@' prefix.
         name = name.TrimStart('@');
 
-        return options.MentionFormat
-            .Replace("{text}", MarkdownHelper.Escape(name), StringComparison.Ordinal)
-            .Replace("{id}", MarkdownHelper.Escape(mention.Id), StringComparison.Ordinal);
+        return FormatTemplate(options.MentionFormat, "{text}", MarkdownHelper.Escape(name), "{id}", MarkdownHelper.Escape(mention.Id));
     }
 
     private string ConvertDate(AdfDate date)
@@ -755,9 +781,44 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
 
         // In another format, the values are text. A status is one line, as in a code span: the escaping of the line
         // starts would add a backslash after its line endings.
-        return options.StatusFormat
-            .Replace("{text}", MarkdownHelper.Escape(MarkdownHelper.ReplaceLineEndingsWithSpaces(status.Text)), StringComparison.Ordinal)
-            .Replace("{color}", MarkdownHelper.Escape(MarkdownHelper.ReplaceLineEndingsWithSpaces(status.Color ?? "")), StringComparison.Ordinal);
+        return FormatTemplate(
+            options.StatusFormat,
+            "{text}", MarkdownHelper.Escape(MarkdownHelper.ReplaceLineEndingsWithSpaces(status.Text)),
+            "{color}", MarkdownHelper.Escape(MarkdownHelper.ReplaceLineEndingsWithSpaces(status.Color ?? "")));
+    }
+
+    /// <summary>Replaces two placeholders in one pass: a value that holds the text of a placeholder is written as it is.</summary>
+    private static string FormatTemplate(string template, string placeholder1, string value1, string placeholder2, string value2)
+    {
+        var sb = new StringBuilder(template.Length + value1.Length + value2.Length);
+        var remaining = template.AsSpan();
+        while (true)
+        {
+            var index = remaining.IndexOf('{');
+            if (index < 0)
+                break;
+
+            sb.Append(remaining[..index]);
+            remaining = remaining[index..];
+            if (remaining.StartsWith(placeholder1, StringComparison.Ordinal))
+            {
+                sb.Append(value1);
+                remaining = remaining[placeholder1.Length..];
+            }
+            else if (remaining.StartsWith(placeholder2, StringComparison.Ordinal))
+            {
+                sb.Append(value2);
+                remaining = remaining[placeholder2.Length..];
+            }
+            else
+            {
+                sb.Append('{');
+                remaining = remaining[1..];
+            }
+        }
+
+        sb.Append(remaining);
+        return sb.ToString();
     }
 
     private string ConvertMediaInline(AdfMediaInline media)
@@ -798,7 +859,7 @@ internal sealed class MarkdownConverter(AdfToMarkdownOptions options)
                 AdfSubSupMark subsup => style.Add(subsup.Type is AdfSubSupType.Subscript ? InlineMarks.Subscript : InlineMarks.Superscript),
 
                 // There are no links in links
-                AdfLinkMark link when !style.Has(InlineMarks.Link) && IsAllowedUrl(link.Href) => new InlineStyle(style.Marks | InlineMarks.Link, link.Href, link.Title),
+                AdfLinkMark link when !IsInLink && !style.Has(InlineMarks.Link) && IsAllowedUrl(link.Href) => new InlineStyle(style.Marks | InlineMarks.Link, link.Href, link.Title),
                 _ => style,
             };
         }

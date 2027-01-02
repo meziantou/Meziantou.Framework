@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Imaging.Tests</RootNamespace>
+    <ImagingTestFixtureFormats>jxr</ImagingTestFixtureFormats>
     <ImagingTestEncoders>jxr;jxr-lossy</ImagingTestEncoders>
   </PropertyGroup>
 

@@ -177,7 +177,10 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    /// <summary>Files of each pixel format that the encoder writes, lossless and not, with each overlap, subsampling and layout of tiles.</summary>
+    /// <summary>
+    /// Files of each pixel format that the encoder writes, lossless and not, with each overlap, subsampling and layout of tiles,
+    /// then the golden corpus: files of jxrlib and malformed ones.
+    /// </summary>
     private static IEnumerable<(string Name, byte[] Data)> GetJpegXrSeeds()
     {
         var index = 0;
@@ -201,6 +204,12 @@ public static partial class ImagingFuzzTargets
                 using var image = CreateJpegXrSeedImage(format, 18 + (index % 7), 17 + (index % 4));
                 yield return ($"{format}-{compression}", Save(image, encoder));
             }
+        }
+
+        // The files with six tiles are longer than the inputs of the target
+        foreach (var (name, file) in GetEmbeddedSeeds("Seeds/decoders/jxr/").Where(seed => seed.Data.Length < 8 * 1024))
+        {
+            yield return ("corpus-" + name, file);
         }
     }
 
@@ -237,7 +246,7 @@ public static partial class ImagingFuzzTargets
             // The last byte of the GUID of the file, then its first codestream
             var codestream = file.AsSpan().IndexOf("WMPHOTO"u8);
             var prefix = file.AsSpan().IndexOf(JpegXrGuidPrefix);
-            if (prefix >= 0 && JpegXrFileFormats.IndexOf(file[prefix + 15]) is var index and >= 0)
+            if (codestream >= 0 && prefix >= 0 && JpegXrFileFormats.IndexOf(file[prefix + 15]) is var index and >= 0)
             {
                 yield return (name, [(byte)index, .. file.AsSpan(codestream)]);
             }

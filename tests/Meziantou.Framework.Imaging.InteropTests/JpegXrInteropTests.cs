@@ -118,12 +118,22 @@ public sealed class JpegXrInteropTests
             var decoded = Decode(await File.ReadAllBytesAsync(path, XunitCancellationToken), toolFormat switch
             {
                 JxrSampleFormat.RgbHalf => PixelFormat.RgbaHalf,
+                JxrSampleFormat.GrayFixed16 => PixelFormat.GrayFloat,
+                JxrSampleFormat.RgbFixed16 => PixelFormat.RgbaFloat,
                 _ => Enum.Parse<PixelFormat>(toolFormat.ToString()),
             });
             if (toolFormat == JxrSampleFormat.RgbHalf)
             {
                 // The library gives the colors an opaque alpha
                 decoded = [.. decoded.Where((_, position) => position % 8 < 6)];
+            }
+
+            else if (toolFormat is JxrSampleFormat.GrayFixed16 or JxrSampleFormat.RgbFixed16)
+            {
+                // The library gives the value of the 2.13 fixed-point samples, and an opaque alpha to the colors
+                var floats = decoded;
+                expected = [.. Enumerable.Range(0, expected.Length / 2).SelectMany(index => BitConverter.GetBytes(BinaryPrimitives.ReadInt16LittleEndian(expected.AsSpan(index * 2)) / 8192f))];
+                decoded = sampleCount == 1 ? floats : [.. floats.Where((_, position) => position % 16 < 12)];
             }
 
             Assert.True(expected.AsSpan().SequenceEqual(decoded), $"{path}: the samples are not those of {(isLossless ? "the source" : "jxrlib " + JxrTool.Version)} ({width}x{height}, {string.Join(' ', options)}).");

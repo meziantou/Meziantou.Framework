@@ -57,6 +57,29 @@ internal static class ErrorFixtureStages
         "limit/dng/frame-pixels-over-limit",
         "limit/dng/metadata-bytes-over-limit",
 
+        // JPEG XR: the directory and the headers of the codestream
+        "invalid/jxr/bands-4",
+        "invalid/jxr/bit-depth-5",
+        "invalid/jxr/cmyk-alpha",
+        "invalid/jxr/codestream-signature",
+        "invalid/jxr/codestream-subversion-2",
+        "invalid/jxr/codestream-version-2",
+        "invalid/jxr/color-format-9",
+        "invalid/jxr/no-image-byte-count",
+        "invalid/jxr/no-image-offset",
+        "invalid/jxr/no-index-table",
+        "invalid/jxr/no-pixel-format",
+        "invalid/jxr/overlap-3",
+        "invalid/jxr/pixel-format-mismatch",
+        "invalid/jxr/three-channels",
+        "invalid/jxr/tile-stretching",
+        "invalid/jxr/tiles-wider-than-image",
+        "invalid/jxr/truncated-samples",
+        "limit/jxr/frame-pixels-over-limit",
+        "limit/jxr/height-over-limit",
+        "limit/jxr/metadata-bytes-over-limit",
+        "limit/jxr/width-over-limit",
+
         // DDS: the headers (DDS_HEADER, DDS_PIXELFORMAT, DDS_HEADER_DXT10), and the pixel formats the library rejects
         "invalid/dds/alpha-mode-invalid",
         "invalid/dds/array-size-zero",
@@ -555,6 +578,11 @@ internal static class ErrorFixtureStages
 
     private static readonly HashSet<string> PixelDefects = new(StringComparer.Ordinal)
     {
+        // JPEG XR: the index table and the tiles of the codestream
+        "invalid/jxr/index-table-offset",
+        "invalid/jxr/index-table-start-code",
+        "invalid/jxr/tile-start-code",
+
         // PSD: rejected by a load only
         "invalid/psd/cmyk16",
         "invalid/psd/cmyk8",

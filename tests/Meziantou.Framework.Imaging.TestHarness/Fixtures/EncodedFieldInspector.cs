@@ -38,6 +38,7 @@ public static class EncodedFieldInspector
         "hdr" => InspectRadiance(data),
         "psd" => InspectPsd(data),
         "dng" => InspectDng(data),
+        "jxr" => InspectJpegXr(data),
         "dds" => InspectDds(data),
         "dpx" => InspectDpx(data),
         "cin" => InspectCineon(data),
@@ -96,6 +97,48 @@ public static class EncodedFieldInspector
         var ifd0 = file.ReadDirectory(file.FirstDirectory);
         var result = new EncodedFields { TransferFunction = "linear" };
         if (ifd0.TryBytes(700) is { } xmp)
+        {
+            result.Xmp = xmp;
+        }
+
+        if (Dng.DngExifReference.Build(data.ToArray()) is { } exif)
+        {
+            result.Exif = exif;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// JPEG XR: the resolution, the ICC profile and the XMP packet of the directory (ITU-T T.832 annex A), and the EXIF profile
+    /// the decoder assembles from the EXIF IFD; the fixed-point, floating-point and RGBE samples of the codestream are linear
+    /// light without ICC profile.
+    /// </summary>
+    private static EncodedFields InspectJpegXr(ReadOnlySpan<byte> data)
+    {
+        var file = new Dng.TiffFile(data.ToArray());
+        var directory = file.ReadDirectory(file.FirstDirectory);
+        var result = new EncodedFields();
+        if (directory.TryNumber(0xBC82) is > 0 and var x && directory.TryNumber(0xBC83) is > 0 and var y)
+        {
+            result.Resolution = new EncodedResolution { Unit = ResolutionExpectation.Inch, X = (int)x, Y = (int)y };
+        }
+
+        if (directory.TryBytes(34675) is { } icc)
+        {
+            result.Icc = icc;
+        }
+        else
+        {
+            // OUTPUT_CLR_FMT and OUTPUT_BITDEPTH, after the signature and three bytes of versions and flags
+            var format = data[(int)directory.Number(0xBCC0) + 11];
+            if (format >> 4 == 8 || (format & 15) is 3 or 4 or 6 or 7)
+            {
+                result.TransferFunction = "linear";
+            }
+        }
+
+        if (directory.TryBytes(700) is { } xmp)
         {
             result.Xmp = xmp;
         }

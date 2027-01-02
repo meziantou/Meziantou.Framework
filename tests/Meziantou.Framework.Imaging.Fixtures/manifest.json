@@ -98114,6 +98114,491 @@
       "notes": "A lossy image whose samples are to be rendered from XYB to the color space of an ICC profile that converts from the profile connection space with a lookup table (BToA0), which takes precedence over its colorants and tone curves."
     },
     {
+      "id": "invalid/jxr/bands-4",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/bands-4.jxr",
+        "sha256": "46a91d3639f61f325c703016f186ec607eaca1257134c0cb860052fc86d505b1",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "BANDS_PRESENT 4, which is reserved."
+    },
+    {
+      "id": "invalid/jxr/bit-depth-5",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/bit-depth-5.jxr",
+        "sha256": "33adcb58b2607b11d61f40a35392afc9731d6912d319e99c2281074062547187",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "OUTPUT_BITDEPTH 5, which is reserved."
+    },
+    {
+      "id": "invalid/jxr/cmyk-alpha",
+      "kind": "unsupported",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/cmyk-alpha.jxr",
+        "sha256": "5a10f3ce4b635337def07999013dc9c5a3e0dd3dcdb020f7f89f36626e887ec4",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildUnsupported)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "UnsupportedImageFeatureException",
+        "format": "JpegXr",
+        "feature": "JPEG XR pixel format: 6fddc324-4e03-4bfe-b185-3d77768dc92c"
+      },
+      "notes": "The pixel format 40bppCMYKAlpha."
+    },
+    {
+      "id": "invalid/jxr/codestream-signature",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/codestream-signature.jxr",
+        "sha256": "d2e4e091049a1c6c8963e69ba09f1ffe328a1f14fbca9a604ad08d1a5c5ae021",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "A codestream that does not start with WMPHOTO."
+    },
+    {
+      "id": "invalid/jxr/codestream-subversion-2",
+      "kind": "unsupported",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/codestream-subversion-2.jxr",
+        "sha256": "9ac214c7addb2e842d4ec92445ee6558d52520bd985ebe453214339b5ffdca0f",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildUnsupported)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "UnsupportedImageFeatureException",
+        "format": "JpegXr",
+        "feature": "JPEG XR codestream subversion: 2"
+      },
+      "notes": "The subversion 2 of the codestream."
+    },
+    {
+      "id": "invalid/jxr/codestream-version-2",
+      "kind": "unsupported",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/codestream-version-2.jxr",
+        "sha256": "2dd633b25f34b30f8dfa0e77a8cc3636ebc26d4d18db7bacf5fd5e246246f5d9",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildUnsupported)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "UnsupportedImageFeatureException",
+        "format": "JpegXr",
+        "feature": "JPEG XR codestream version: 2"
+      },
+      "notes": "The version 2 of the codestream."
+    },
+    {
+      "id": "invalid/jxr/color-format-9",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/color-format-9.jxr",
+        "sha256": "7c13f5d34d8d3260c0e127a08fba29dd27257c76fd6bb3d55285192a2ec75a9e",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "OUTPUT_CLR_FMT 9, which is reserved."
+    },
+    {
+      "id": "invalid/jxr/index-table-offset",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/index-table-offset.jxr",
+        "sha256": "b99cde7209d471cd9111f71470c38635bb5013e6782c24f6a3662b960dba5bfb",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "An index table that locates the second tile 100,000 bytes after the first one."
+    },
+    {
+      "id": "invalid/jxr/index-table-start-code",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/index-table-start-code.jxr",
+        "sha256": "bd45d278fb2e9683a92683a7ae67f2894aeb6167afeef8d9d3cbac6a26d52318",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "An index table that starts with the code 2."
+    },
+    {
+      "id": "invalid/jxr/no-image-byte-count",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/no-image-byte-count.jxr",
+        "sha256": "6b70e5537c307858c4931de28ca1429ddd8a65919f1de9867106d85c9fe83b0c",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "No IMAGE_BYTE_COUNT tag."
+    },
+    {
+      "id": "invalid/jxr/no-image-offset",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/no-image-offset.jxr",
+        "sha256": "c01cfa078ef568a6da870c5eca4bb8f270b1d00a223d79e1e464ab70c8284b55",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "No IMAGE_OFFSET tag."
+    },
+    {
+      "id": "invalid/jxr/no-index-table",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/no-index-table.jxr",
+        "sha256": "a1dc8ea5c3fb4def978799181d0303d3e00f9d4ec138847cf2fb467e109282b5",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "Two tiles without the index table that locates them."
+    },
+    {
+      "id": "invalid/jxr/no-pixel-format",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/no-pixel-format.jxr",
+        "sha256": "72e5cc32029fff37b8c3793fe9ddb7685aaeb4151ad411bd4fce84e14c722e9d",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "No PIXEL_FORMAT tag."
+    },
+    {
+      "id": "invalid/jxr/overlap-3",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/overlap-3.jxr",
+        "sha256": "3573cf84c91ec6e943eddf4e3fb29e3711e04d14a0566aa2c67b35848033dcc2",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "OVERLAP_MODE 3, which is reserved."
+    },
+    {
+      "id": "invalid/jxr/pixel-format-mismatch",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/pixel-format-mismatch.jxr",
+        "sha256": "77610c042d34ea0839f1a7dba344079f70aadcc13ddd3e8b611fe44aa7371c5c",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "The pixel format is 24bppRGB and the codestream has one component."
+    },
+    {
+      "id": "invalid/jxr/three-channels",
+      "kind": "unsupported",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/three-channels.jxr",
+        "sha256": "9f1e6fda5642db7e0bbb4c029f0622b1e0cea3c138b61aef4a6a760fc1846e80",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildUnsupported)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "UnsupportedImageFeatureException",
+        "format": "JpegXr",
+        "feature": "JPEG XR pixel format: 6fddc324-4e03-4bfe-b185-3d77768dc920"
+      },
+      "notes": "The pixel format 24bpp3Channels, whose channels have no color."
+    },
+    {
+      "id": "invalid/jxr/tile-start-code",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/tile-start-code.jxr",
+        "sha256": "88819bec5769f0b9c478041b8ada605208fdba175f9a3e4442d0aa13ae98c1d3",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "An index table that locates the second tile one byte too far, where it has no start code."
+    },
+    {
+      "id": "invalid/jxr/tile-stretching",
+      "kind": "unsupported",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/tile-stretching.jxr",
+        "sha256": "91c7d4322591a5a47fae40936bd353c870d07ae2d3d169eb09905dc95f2b6491",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildUnsupported)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "UnsupportedImageFeatureException",
+        "format": "JpegXr",
+        "feature": "JPEG XR tile stretching"
+      },
+      "notes": "TILING_STRETCHING_FLAG, which is reserved."
+    },
+    {
+      "id": "invalid/jxr/tiles-wider-than-image",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/tiles-wider-than-image.jxr",
+        "sha256": "adc2221737456952e9aa3126418c440e0ac8b1af73383bbf8fd833c04425325e",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "A column of tiles as wide as the image, before another one."
+    },
+    {
+      "id": "invalid/jxr/truncated-samples",
+      "kind": "invalid",
+      "format": "jxr",
+      "input": {
+        "path": "invalid/jxr/truncated-samples.jxr",
+        "sha256": "5c4e5b5fea977144b56f997a01ab4b1fe3513347c5816934414184df9ffaaaad",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildInvalid)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "InvalidImageContentException",
+        "format": "JpegXr"
+      },
+      "notes": "The file ends in the middle of its samples."
+    },
+    {
       "id": "invalid/png/apng-default-fctl-partial",
       "kind": "invalid",
       "format": "png",
@@ -126633,6 +127118,4165 @@
       "notes": "The image header says the image is rotated 90 degrees clockwise for display; the reference decoders apply it, the fixture expects the stored samples."
     },
     {
+      "id": "jxr/bgra8-alpha-plane",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/bgra8-alpha-plane.jxr",
+        "sha256": "41668461777ba51288d16286f5a04db208fdc3831bf018533a2c6bfc64d8e0cd",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 22 -l 1 -a 3"
+        ]
+      },
+      "features": [
+        "jxr.alpha=plane",
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=bgra8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit BGRA samples, the alpha in a plane of the codestream. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Rgba32",
+        "colorModel": "Rgba",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/bgra8-alpha-plane.frame-0.rgba8.raw",
+                "sha256": "09121b388e5094fbba79896a37630ff02edd73ae1f8cfbf9c86848203824fee3",
+                "layout": "rgba8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 84,
+                "byteLength": 1512,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/bgra8-lossy",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/bgra8-lossy.jxr",
+        "sha256": "18445bfc82ea3b32143ad05494d964a79bc9239c0ade5682a33fca28cd952ad8",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 22 -q 60 -d 3 -l 1 -a 2"
+        ]
+      },
+      "features": [
+        "jxr.alpha=codestream",
+        "jxr.chroma=444",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=bgra8"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit BGRA samples. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 22",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "Rgba32",
+        "colorModel": "Rgba",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/bgra8-lossy.frame-0.rgba8.raw",
+                "sha256": "104603a8d29d2e66e6ee54a88502b490d8b4a4165d87406670615420c9c3d59b",
+                "layout": "rgba8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 148,
+                "byteLength": 3108,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/bgra8-planar-alpha",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/bgra8-planar-alpha.jxr",
+        "sha256": "5aad5e5a24e35a18405bc93d9c3a2dade671c38117f8fc6b33b0bb30f4ee6797",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 22 -l 1 -a 2"
+        ]
+      },
+      "features": [
+        "jxr.alpha=codestream",
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=bgra8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit BGRA samples, the alpha in its own codestream. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Rgba32",
+        "colorModel": "Rgba",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/bgra8-planar-alpha.frame-0.rgba8.raw",
+                "sha256": "09121b388e5094fbba79896a37630ff02edd73ae1f8cfbf9c86848203824fee3",
+                "layout": "rgba8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 84,
+                "byteLength": 1512,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/container-version-0",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/container-version-0.jxr",
+        "sha256": "48bc7503d342d86e8d048d860f585957a98c439933ff653857b8174cdf6be76b",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildContainers)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.container-version=0",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples, in a container with the version 0 of the container, the one of HD Photo. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/container-version-0.frame-0.rgba8.raw",
+                "sha256": "05e6b27b802f703511b47c7936f5435d4a588156eb52b284626192dfd587d7ca",
+                "layout": "rgba8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 84,
+                "byteLength": 1512,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/container-version-0.frame-0.rgb8.raw",
+                "sha256": "bbb4dfe70f5d0d4e616d9f4feb2e40a77fcc40c2412b092571ae7873014c319d",
+                "layout": "rgb8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 63,
+                "byteLength": 1134,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/gray-fixed16",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/gray-fixed16.jxr",
+        "sha256": "7586a5d535e75ecebb53b17aacb48efbde99f83c16542d69b2bf44e26352a32e",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 4 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=gray-fixed16"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: gray samples in 2.13 fixed point. The reference is the pattern. A sample is divided by 8192.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "GrayFloat",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/gray-fixed16.frame-0.rgbaf32le.raw",
+                "sha256": "f2aa945439adeb939c2bd27c90ef4f0d47001fcd44afbe67b718cdc23397320e",
+                "layout": "rgbaf32le",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 336,
+                "byteLength": 6048,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/gray-float",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/gray-float.jxr",
+        "sha256": "2f834fa4a46a7197cc1a609466e5f7a45b36898ff7eeff111d6b9bb67fa72dba",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 8 -q 20 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=gray-float"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: single-precision gray samples. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 8",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "GrayFloat",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 32,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/gray-float.frame-0.rgbaf32le.raw",
+                "sha256": "589f79137b12bac280a00367ec8e8befb300a1487196109d5f520265c982f89a",
+                "layout": "rgbaf32le",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 592,
+                "byteLength": 12432,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/gray-half",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/gray-half.jxr",
+        "sha256": "ebaeffcacd17ae7aee6c8764c368d040e98567729c7b7c1aceeec04887d8ea5c",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 5 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=gray-half"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: half-precision gray samples. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "GrayHalf",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/gray-half.frame-0.rgbaf32le.raw",
+                "sha256": "f34a258d6571e0e8cec845159d3fb5297d615c11742a16a8a745d67054589b5d",
+                "layout": "rgbaf32le",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 336,
+                "byteLength": 6048,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/gray16",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/gray16.jxr",
+        "sha256": "ef0025b735b890afd1e1ca33aeaebead6a1d53020982bf364ffb7dca943a4ffb",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 3 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=gray16"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 16-bit gray samples. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Gray16",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/gray16.frame-0.rgba16le.raw",
+                "sha256": "31a080b149eb73760cd2381e645a79f615f755fbc9d2fb0c46af72f283a9d2e3",
+                "layout": "rgba16le",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 168,
+                "byteLength": 3024,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/gray16.frame-0.gray16le.raw",
+                "sha256": "375940bd5aec0c2f820b290493069fe654085578a91f968a91ae114b17049eab",
+                "layout": "gray16le",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 42,
+                "byteLength": 756,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/gray8",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/gray8.jxr",
+        "sha256": "cf2711d2c06c39afdfc1d5c4532d33bda9e0e4621d2fec7b1e125287a68a00ae",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 33,
+          "height": 17
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 2 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=gray8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit gray samples. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 33,
+        "height": 17,
+        "pixelFormat": "Gray8",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/gray8.frame-0.rgba8.raw",
+                "sha256": "3771b021e81e9791fb298c69cb45a4088ccdcc425daab3fac17b64d4ef40e8ff",
+                "layout": "rgba8",
+                "width": 33,
+                "height": 17,
+                "rowBytes": 132,
+                "byteLength": 2244,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/gray8.frame-0.gray8.raw",
+                "sha256": "8ff58f48aa7f16cc6add2726b0ef90015145f649716ecea40f83d9a2e95750f5",
+                "layout": "gray8",
+                "width": 33,
+                "height": 17,
+                "rowBytes": 33,
+                "byteLength": 561,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/gray8-lossy",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/gray8-lossy.jxr",
+        "sha256": "a175facb5eb8ca1b42bf328d55fb6c3d18931d85715319bbba11a7f12835b224",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 2 -q 60 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=gray8"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit gray samples. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 2",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "Gray8",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/gray8-lossy.frame-0.rgba8.raw",
+                "sha256": "f09eca910b4df44409f06dee8a8e21209059f459cfe2dc4a7a3976989aa2dc37",
+                "layout": "rgba8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 148,
+                "byteLength": 3108,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/gray8-lossy.frame-0.gray8.raw",
+                "sha256": "ee8cf34054125d8aef5cca2e06e9cffe370e93d31dba19494e2f64e1781594fa",
+                "layout": "gray8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 37,
+                "byteLength": 777,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/icc-profile",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/icc-profile.jxr",
+        "sha256": "93093705f8c6315d7b3f67c9c39746b975240077ef266f28c1a9c2779d235105",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildContainers)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.icc",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples, in a container with an RGB ICC profile. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "rgb",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": {
+            "sha256": "582cd4ecc31eb15a2493a97a75d5039bb270f4eb6e3c58b812cbe980fdbeb650",
+            "length": 444
+          },
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/icc-profile.frame-0.rgba8.raw",
+                "sha256": "05e6b27b802f703511b47c7936f5435d4a588156eb52b284626192dfd587d7ca",
+                "layout": "rgba8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 84,
+                "byteLength": 1512,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/icc-profile.frame-0.rgb8.raw",
+                "sha256": "bbb4dfe70f5d0d4e616d9f4feb2e40a77fcc40c2412b092571ae7873014c319d",
+                "layout": "rgb8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 63,
+                "byteLength": 1134,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/orientation-6",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/orientation-6.jxr",
+        "sha256": "4d98b86a65b16bf1eadd6478e518616df79e07ed9413aa483b52b6ef1dd58239",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildContainers)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.orientation",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples, in a container with the spatial transformation 4, a clockwise rotation of 90 degrees. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference turned by 90 degrees clockwise, as the file asks."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 6,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/orientation-6.frame-0.rgba8.raw",
+                "sha256": "05e6b27b802f703511b47c7936f5435d4a588156eb52b284626192dfd587d7ca",
+                "layout": "rgba8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 84,
+                "byteLength": 1512,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/orientation-6.frame-0.rgb8.raw",
+                "sha256": "bbb4dfe70f5d0d4e616d9f4feb2e40a77fcc40c2412b092571ae7873014c319d",
+                "layout": "rgb8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 63,
+                "byteLength": 1134,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/resolution",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/resolution.jxr",
+        "sha256": "c47ab7a23155315c8ea4e7826f12ab1babd5e40802cd2edbc0c21bf6d062dd33",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildContainers)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.resolution",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples, in a container with a resolution of 300 by 150 pixels per inch. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 300.0,
+          "verticalDpi": 150.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 300,
+            "y": 150
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/resolution.frame-0.rgba8.raw",
+                "sha256": "05e6b27b802f703511b47c7936f5435d4a588156eb52b284626192dfd587d7ca",
+                "layout": "rgba8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 84,
+                "byteLength": 1512,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/resolution.frame-0.rgb8.raw",
+                "sha256": "bbb4dfe70f5d0d4e616d9f4feb2e40a77fcc40c2412b092571ae7873014c319d",
+                "layout": "rgb8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 63,
+                "byteLength": 1134,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb-fixed16",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb-fixed16.jxr",
+        "sha256": "ac34cf4c0233c04af11bfe4a1837e9923efae70da01e9884f33512683882a62e",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 11 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb-fixed16"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: RGB samples in 2.13 fixed point. The reference is the pattern. A sample is divided by 8192.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "RgbaFloat",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb-fixed16.frame-0.rgbaf32le.raw",
+                "sha256": "673149788fe1c4dc701c03eb7f1675eb1140f92f51ddee77324a756d80df513f",
+                "layout": "rgbaf32le",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 336,
+                "byteLength": 6048,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb-half",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb-half.jxr",
+        "sha256": "a4b7eac964736b9e73f58cdc8878c3f87d574e62edf32b92dd48ea2128e28363",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 12 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb-half"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: half-precision RGB samples. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "RgbaHalf",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb-half.frame-0.rgbaf32le.raw",
+                "sha256": "94053d0bbf8d1826c35eb58cc77ed13af4e7e8531d874adf9f4e33c75212316f",
+                "layout": "rgbaf32le",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 336,
+                "byteLength": 6048,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb16",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb16.jxr",
+        "sha256": "50873c916892d1d05128dc37e69bc6bdb56ebb8157e3a6f19bcd1d3605d42b4b",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 10 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb16"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 16-bit RGB samples. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Rgb48",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb16.frame-0.rgba16le.raw",
+                "sha256": "baf5b4fb706c480d92f31cf93b561f6868ce96434d2d77f68a861449bc62a9f4",
+                "layout": "rgba16le",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 168,
+                "byteLength": 3024,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb16-lossy",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb16-lossy.jxr",
+        "sha256": "eba59514eeb4bf70936aeb1ce6d80ce26b2b7753125b89eaeee8fb6f5f44d139",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 10 -q 60 -d 3 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.chroma=444",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb16"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 16-bit RGB samples. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 10",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "Rgb48",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb16-lossy.frame-0.rgba16le.raw",
+                "sha256": "81ffe0be2b85f2cb72c34d2536cc6e46e320eca36589b8f8aca63bf0e7906906",
+                "layout": "rgba16le",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 296,
+                "byteLength": 6216,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8.jxr",
+        "sha256": "9d011cd7b003a7ba8c95ad0c50b01abe922086f71ebbc7e1eec44a913ce29f99",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8.frame-0.rgba8.raw",
+                "sha256": "0d1660d53f13e508a17a941d49b042d17857388bb818d9758a0455db37bfeaf2",
+                "layout": "rgba8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 148,
+                "byteLength": 3108,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8.frame-0.rgb8.raw",
+                "sha256": "6bf40c5318bfbb8e06c3bc9df827588e849ec61dcbe6ef8841b02101381de049",
+                "layout": "rgb8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 111,
+                "byteLength": 2331,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-1x1",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-1x1.jxr",
+        "sha256": "90b07474cd0d42ed0a94d40e762a8141a66a3125561bc6e97e6bbac01939213d",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 1,
+          "height": 1
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: one pixel of 8-bit RGB samples. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 1,
+        "height": 1,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-1x1.frame-0.rgba8.raw",
+                "sha256": "9391843ff459b63c74eb7a3f86da6acbd4eeafde50136eef4d43a18780835449",
+                "layout": "rgba8",
+                "width": 1,
+                "height": 1,
+                "rowBytes": 4,
+                "byteLength": 4,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-1x1.frame-0.rgb8.raw",
+                "sha256": "4018ffcb6285d428401f78382b03788ba93d2c7a272d98b0defed5db6e719a89",
+                "layout": "rgb8",
+                "width": 1,
+                "height": 1,
+                "rowBytes": 3,
+                "byteLength": 3,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-lossy-420",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-lossy-420.jxr",
+        "sha256": "e7a3aeb5ae0c85bc61f8f59a6bc783a8bdf3921ae2dfbf44d51415a3f7d684be",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 50,
+          "height": 35
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -q 60 -d 1 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.chroma=420",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit RGB samples, chroma 4:2:0. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 9",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "differs",
+            "maxAbsoluteError": 12,
+            "meanAbsoluteError": 1.6695,
+            "excludedFromTolerance": true,
+            "notes": "Recorded. WIC interpolates the chroma samples with another filter: ITU-T T.832 clause 9.10.3 leaves the filter to the decoder, and jxrlib uses the one of its example (table 180)."
+          }
+        ]
+      },
+      "expected": {
+        "width": 50,
+        "height": 35,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-lossy-420.frame-0.rgba8.raw",
+                "sha256": "919b31e9b24c7481f73f3e0f50e152a4f3170a7a1de7220ccae4ed8f3ff760cf",
+                "layout": "rgba8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 200,
+                "byteLength": 7000,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-lossy-420.frame-0.rgb8.raw",
+                "sha256": "c34b03264604010e531e9030bf322fb9b0c42a7bf979694ca59e8fa1bf452928",
+                "layout": "rgb8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 150,
+                "byteLength": 5250,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-lossy-420-overlap-2",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-lossy-420-overlap-2.jxr",
+        "sha256": "bc80e192f971c890ec8c153021b35a4a9b27d77fa60f68d80373243bdfeeb34e",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 67,
+          "height": 50
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -q 90 -d 1 -l 2 -f -V 1 2 -H 1"
+        ]
+      },
+      "features": [
+        "jxr.chroma=420",
+        "jxr.compression=lossy",
+        "jxr.order=spatial",
+        "jxr.overlap=2",
+        "jxr.samples=rgb8",
+        "jxr.tiles"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit RGB samples, chroma 4:2:0, two levels of overlap filters, six tiles in spatial order. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 9",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "differs",
+            "maxAbsoluteError": 13,
+            "meanAbsoluteError": 1.5084,
+            "excludedFromTolerance": true,
+            "notes": "Recorded. WIC interpolates the chroma samples with another filter: ITU-T T.832 clause 9.10.3 leaves the filter to the decoder, and jxrlib uses the one of its example (table 180)."
+          }
+        ]
+      },
+      "expected": {
+        "width": 67,
+        "height": 50,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-lossy-420-overlap-2.frame-0.rgba8.raw",
+                "sha256": "56def9d16e6f9d0f6845871c031147cb1ede8e852b26a9e011ccba917c4044ad",
+                "layout": "rgba8",
+                "width": 67,
+                "height": 50,
+                "rowBytes": 268,
+                "byteLength": 13400,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-lossy-420-overlap-2.frame-0.rgb8.raw",
+                "sha256": "f92136c28c82588a5fe2095761f348ce74bbf1bee23a188b56aeaebc658cbb18",
+                "layout": "rgb8",
+                "width": 67,
+                "height": 50,
+                "rowBytes": 201,
+                "byteLength": 10050,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-lossy-422",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-lossy-422.jxr",
+        "sha256": "ab789bf26008be25827a4b72b457f9ef0ceb226850a9fa2932d7fd5dbc565073",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 50,
+          "height": 35
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -q 60 -d 2 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.chroma=422",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit RGB samples, chroma 4:2:2. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 9",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "differs",
+            "maxAbsoluteError": 12,
+            "meanAbsoluteError": 1.5173,
+            "excludedFromTolerance": true,
+            "notes": "Recorded. WIC interpolates the chroma samples with another filter: ITU-T T.832 clause 9.10.3 leaves the filter to the decoder, and jxrlib uses the one of its example (table 180)."
+          }
+        ]
+      },
+      "expected": {
+        "width": 50,
+        "height": 35,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-lossy-422.frame-0.rgba8.raw",
+                "sha256": "2ddc93cb4b3678256b65eec2365975b024d656b67bdb7aa2d1e451c2cf518962",
+                "layout": "rgba8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 200,
+                "byteLength": 7000,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-lossy-422.frame-0.rgb8.raw",
+                "sha256": "bc382d29c2b59918b96fd6a08d2b6e328e058c00b4af32a36ad9a5523cc22302",
+                "layout": "rgb8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 150,
+                "byteLength": 5250,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-lossy-444",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-lossy-444.jxr",
+        "sha256": "3bfd031c41615820bc9cf1ae346e59f772aa3e4392c8ce9df4a1b5d18ef74ffb",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 50,
+          "height": 35
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -q 60 -d 3 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.chroma=444",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit RGB samples, chroma 4:4:4. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 9",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 50,
+        "height": 35,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-lossy-444.frame-0.rgba8.raw",
+                "sha256": "f76df71bd90c57d7725e58ffc64bde570b31a4cb5e7b4393c865a65dd1b90932",
+                "layout": "rgba8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 200,
+                "byteLength": 7000,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-lossy-444.frame-0.rgb8.raw",
+                "sha256": "80db203e33752dfee613fb47f7a0f729961589541aa0e48e296e39b8b55833b6",
+                "layout": "rgb8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 150,
+                "byteLength": 5250,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-lossy-dc-only",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-lossy-dc-only.jxr",
+        "sha256": "2fc278425d487bb4342d09506a87935585ca6acc817c277634b21de26a5f33e2",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 50,
+          "height": 35
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -q 20 -d 3 -l 1 -s 3"
+        ]
+      },
+      "features": [
+        "jxr.bands=dc-only",
+        "jxr.chroma=444",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit RGB samples with the DC band only. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 9",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 50,
+        "height": 35,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-lossy-dc-only.frame-0.rgba8.raw",
+                "sha256": "57102d837d7ec6a5a71f34365943150fde8c65b56675c9c5f8b72af551a068ca",
+                "layout": "rgba8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 200,
+                "byteLength": 7000,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-lossy-dc-only.frame-0.rgb8.raw",
+                "sha256": "aeb0e5864ea6adc1d754883e00bacd674c68a92869c0a38e8c83d72622d1a4b0",
+                "layout": "rgb8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 150,
+                "byteLength": 5250,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-lossy-luma-only",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-lossy-luma-only.jxr",
+        "sha256": "a5a5ef8ab888d3748992dc1409a413dad14f3bd8607313a46e5df61ec7991726",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -q 60 -d 0 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.chroma=400",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit RGB samples whose chroma is dropped. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 9",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-lossy-luma-only.frame-0.rgba8.raw",
+                "sha256": "48e501d0cf4a1b1d712f37eb7ae88f9d0fed1d57be6a506fb7013cf3bd656a32",
+                "layout": "rgba8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 148,
+                "byteLength": 3108,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-lossy-luma-only.frame-0.rgb8.raw",
+                "sha256": "8001171721dac43887c049843324140d39f39afae549ebf525f504cecfe61ad1",
+                "layout": "rgb8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 111,
+                "byteLength": 2331,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-lossy-no-flexbits",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-lossy-no-flexbits.jxr",
+        "sha256": "8f70636f0a6bffdfbf0c0da38922f4288922bee16152387f03c2ac0b054bd08c",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 50,
+          "height": 35
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -q 20 -d 3 -l 1 -s 1"
+        ]
+      },
+      "features": [
+        "jxr.bands=no-flexbits",
+        "jxr.chroma=444",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit RGB samples without flexbits. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 9",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 50,
+        "height": 35,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-lossy-no-flexbits.frame-0.rgba8.raw",
+                "sha256": "ccc58e1449b3ddebe364b8654d2cf9f72429c76ff81ae78af790d09bf330b83b",
+                "layout": "rgba8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 200,
+                "byteLength": 7000,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-lossy-no-flexbits.frame-0.rgb8.raw",
+                "sha256": "05e561055746bef8326bb1d7de2d826c92d3892934b63dca856025090f0def22",
+                "layout": "rgb8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 150,
+                "byteLength": 5250,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-lossy-no-highpass",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-lossy-no-highpass.jxr",
+        "sha256": "828652490c60b6402cde7a7e43de62e159e43e8a7045c343efc68dd3f1ed86cf",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 50,
+          "height": 35
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -q 20 -d 3 -l 1 -s 2"
+        ]
+      },
+      "features": [
+        "jxr.bands=no-highpass",
+        "jxr.chroma=444",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit RGB samples without the high-pass band. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 9",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 50,
+        "height": 35,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-lossy-no-highpass.frame-0.rgba8.raw",
+                "sha256": "2d2540de2a7574a5b0c9fbd549e326495097daa1432f4835fc5d82ebe8abfe76",
+                "layout": "rgba8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 200,
+                "byteLength": 7000,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-lossy-no-highpass.frame-0.rgb8.raw",
+                "sha256": "016b1455192148141ac6afc7580015159affd6eba60d685b2c8102faf0a30e6e",
+                "layout": "rgb8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 150,
+                "byteLength": 5250,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-lossy-trimmed-flexbits",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-lossy-trimmed-flexbits.jxr",
+        "sha256": "944f68f37b0d54bd8087fffa9882faaf92a10d0f17b2948f9852f299157ffce5",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 50,
+          "height": 35
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -q 10 -d 3 -l 1 -F 3"
+        ]
+      },
+      "features": [
+        "jxr.chroma=444",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8",
+        "jxr.trimmed-flexbits"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: 8-bit RGB samples with 3 trimmed flexbits. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 9",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 50,
+        "height": 35,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-lossy-trimmed-flexbits.frame-0.rgba8.raw",
+                "sha256": "a8b9338f900ab0e62382c8216f823bc385fe26f42248bd286d068ea1b39b4b91",
+                "layout": "rgba8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 200,
+                "byteLength": 7000,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-lossy-trimmed-flexbits.frame-0.rgb8.raw",
+                "sha256": "e763046bee9f3fd5581da2752bba9bbdb72ea944b17bc949985fa288e644d666",
+                "layout": "rgb8",
+                "width": 50,
+                "height": 35,
+                "rowBytes": 150,
+                "byteLength": 5250,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-overlap-0",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-overlap-0.jxr",
+        "sha256": "f4ffc0bea829b1fecda56f397161f7c78e03bbdf75ae67bb2e79b1cc94ca2eac",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 0"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=0",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples without overlap filter. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-overlap-0.frame-0.rgba8.raw",
+                "sha256": "0d1660d53f13e508a17a941d49b042d17857388bb818d9758a0455db37bfeaf2",
+                "layout": "rgba8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 148,
+                "byteLength": 3108,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-overlap-0.frame-0.rgb8.raw",
+                "sha256": "6bf40c5318bfbb8e06c3bc9df827588e849ec61dcbe6ef8841b02101381de049",
+                "layout": "rgb8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 111,
+                "byteLength": 2331,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-overlap-2",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-overlap-2.jxr",
+        "sha256": "915386dc86e0d56576842a2f8db8d26e1c6686ed2d854e12742220129d1df4cc",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 2"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=2",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples with two levels of overlap filters. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-overlap-2.frame-0.rgba8.raw",
+                "sha256": "0d1660d53f13e508a17a941d49b042d17857388bb818d9758a0455db37bfeaf2",
+                "layout": "rgba8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 148,
+                "byteLength": 3108,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-overlap-2.frame-0.rgb8.raw",
+                "sha256": "6bf40c5318bfbb8e06c3bc9df827588e849ec61dcbe6ef8841b02101381de049",
+                "layout": "rgb8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 111,
+                "byteLength": 2331,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-spatial",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-spatial.jxr",
+        "sha256": "97f30b2f66347a09f5467cbc8779ff8331e52717f3566044702af04e88330688",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 1 -f"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=spatial",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples in spatial order. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-spatial.frame-0.rgba8.raw",
+                "sha256": "0d1660d53f13e508a17a941d49b042d17857388bb818d9758a0455db37bfeaf2",
+                "layout": "rgba8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 148,
+                "byteLength": 3108,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-spatial.frame-0.rgb8.raw",
+                "sha256": "6bf40c5318bfbb8e06c3bc9df827588e849ec61dcbe6ef8841b02101381de049",
+                "layout": "rgb8",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 111,
+                "byteLength": 2331,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-tiles",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-tiles.jxr",
+        "sha256": "7079539bd3d13787a39cbc1b2622eda1168beea933b65af0bae94caed3568d89",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 67,
+          "height": 50
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 2 -V 1 2 -H 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=2",
+        "jxr.samples=rgb8",
+        "jxr.tiles"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples in six tiles, whose bands are separate. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 67,
+        "height": 50,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-tiles.frame-0.rgba8.raw",
+                "sha256": "9f297417438e5ce3784502622329d694e9ca3bffcedef36b09d2e1b7eb84de31",
+                "layout": "rgba8",
+                "width": 67,
+                "height": 50,
+                "rowBytes": 268,
+                "byteLength": 13400,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-tiles.frame-0.rgb8.raw",
+                "sha256": "473bd8e19f78cb0b969ea5a6ba7b41b41d64fe431d50996a7d69db8f93b1c803",
+                "layout": "rgb8",
+                "width": 67,
+                "height": 50,
+                "rowBytes": 201,
+                "byteLength": 10050,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgb8-tiles-spatial",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgb8-tiles-spatial.jxr",
+        "sha256": "1cfdd5c9f606ccec0001c063fadc68598995b10310c1cace73f4caa9bfab35a5",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 67,
+          "height": 50
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 1 -f -V 1 2 -H 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=spatial",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8",
+        "jxr.tiles"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples in six tiles in spatial order. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 67,
+        "height": 50,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgb8-tiles-spatial.frame-0.rgba8.raw",
+                "sha256": "9f297417438e5ce3784502622329d694e9ca3bffcedef36b09d2e1b7eb84de31",
+                "layout": "rgba8",
+                "width": 67,
+                "height": 50,
+                "rowBytes": 268,
+                "byteLength": 13400,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/rgb8-tiles-spatial.frame-0.rgb8.raw",
+                "sha256": "473bd8e19f78cb0b969ea5a6ba7b41b41d64fe431d50996a7d69db8f93b1c803",
+                "layout": "rgb8",
+                "width": 67,
+                "height": 50,
+                "rowBytes": 201,
+                "byteLength": 10050,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgba-float",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgba-float.jxr",
+        "sha256": "909205a8d1b5e8334411c48d274d06c6be045b9e8439934cee3488756fcc101d",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 28 -q 20 -d 3 -l 1 -a 2"
+        ]
+      },
+      "features": [
+        "jxr.alpha=codestream",
+        "jxr.chroma=444",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgba-float"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: single-precision RGBA samples. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 28",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "RgbaFloat",
+        "colorModel": "Rgba",
+        "bitsPerComponent": 32,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgba-float.frame-0.rgbaf32le.raw",
+                "sha256": "9c8520c456e543e512b6a07a4c2e8e422b541b534e19c118ec6ea935b702dc64",
+                "layout": "rgbaf32le",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 592,
+                "byteLength": 12432,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgba-half",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgba-half.jxr",
+        "sha256": "99ab68100b085d80ca78ed101a07ab0f3a738be2ed5aa89079e22e00f6de11ad",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 25 -l 1 -a 2"
+        ]
+      },
+      "features": [
+        "jxr.alpha=codestream",
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgba-half"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: half-precision RGBA samples, the alpha in its own codestream. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "RgbaHalf",
+        "colorModel": "Rgba",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgba-half.frame-0.rgbaf32le.raw",
+                "sha256": "2790d8e80f704166d51eccc06c5f7f2fadafb06543b99066149152f17d44cc7f",
+                "layout": "rgbaf32le",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 336,
+                "byteLength": 6048,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgba-half-lossy",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgba-half-lossy.jxr",
+        "sha256": "515f52270b92a3b6e53814d5b6c308d31876df09a471d425204c8332bc4fd68d",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossy)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 37,
+          "height": 21
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 25 -q 20 -d 3 -l 1 -a 2"
+        ]
+      },
+      "features": [
+        "jxr.alpha=codestream",
+        "jxr.chroma=444",
+        "jxr.compression=lossy",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgba-half"
+      ],
+      "reference": {
+        "method": "decoded",
+        "description": "Lossy: half-precision RGBA samples. The reference is the output of JxrDecApp (jxrlib 1.1+f752187).",
+        "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+        "backend": "jxrlib 1.1+f752187 (scalar transform and entropy decoder)",
+        "command": "JxrDecApp -i {input} -o {output} -c 25",
+        "crossChecks": [
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference. WIC and jxrlib have the same author."
+          }
+        ]
+      },
+      "expected": {
+        "width": 37,
+        "height": 21,
+        "pixelFormat": "RgbaHalf",
+        "colorModel": "Rgba",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgba-half-lossy.frame-0.rgbaf32le.raw",
+                "sha256": "18e23dfca8f8a64d9d74f7da33a59f2bb9b1cb896efcb266d35bae7ad40f3c4f",
+                "layout": "rgbaf32le",
+                "width": 37,
+                "height": 21,
+                "rowBytes": 592,
+                "byteLength": 12432,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/rgba16",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/rgba16.jxr",
+        "sha256": "a228ab0740389ac9e4cd93826f06a3d7f791d79c16f88885f6084e53a0db1422",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLossless)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 23 -l 1 -a 2"
+        ]
+      },
+      "features": [
+        "jxr.alpha=codestream",
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgba16"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 16-bit RGBA samples, the alpha in its own codestream. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Rgba64",
+        "colorModel": "Rgba",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": {
+          "horizontalDpi": 96.0,
+          "verticalDpi": 96.0,
+          "encoded": {
+            "unit": "inch",
+            "x": 96,
+            "y": 96
+          }
+        },
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/rgba16.frame-0.rgba16le.raw",
+                "sha256": "0e34b8530bc0fb7ebd43e43968c11d182701c6fe2a9cc5a981b860b2594b4961",
+                "layout": "rgba16le",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 168,
+                "byteLength": 3024,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "jxr/xmp",
+      "kind": "valid",
+      "format": "jxr",
+      "input": {
+        "path": "jxr/xmp.jxr",
+        "sha256": "6ff9b6226341710f6a274f5924ce0b9fc474c87769cba90bca34fba365cede70",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildContainers)",
+        "tools": [
+          "jxrlib 1.1+f752187 (JxrEncApp, JxrDecApp)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "pattern": "Pattern",
+          "width": 21,
+          "height": 18
+        },
+        "commands": [
+          "JxrEncApp -i {pattern} -o {output} -c 9 -l 1"
+        ]
+      },
+      "features": [
+        "jxr.compression=lossless",
+        "jxr.order=frequency",
+        "jxr.overlap=1",
+        "jxr.samples=rgb8",
+        "jxr.xmp"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Lossless: 8-bit RGB samples, in a container with an XMP packet. The reference is the pattern.",
+        "crossChecks": [
+          {
+            "decoder": "jxrlib 1.1+f752187 (JxrDecApp)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The samples of the pattern, exactly."
+          },
+          {
+            "decoder": "Windows Imaging Component, Windows 11 (BitmapDecoder.Frames[0].CopyPixels)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "Recorded: the SHA-256 of its samples is the one of the reference."
+          }
+        ]
+      },
+      "expected": {
+        "width": 21,
+        "height": 18,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": {
+            "sha256": "77e32a621a278d4949cfe949a561385a1d44e495c5697aaaf9b4bf8e39883d9a",
+            "length": 114
+          }
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "jxr/xmp.frame-0.rgba8.raw",
+                "sha256": "05e6b27b802f703511b47c7936f5435d4a588156eb52b284626192dfd587d7ca",
+                "layout": "rgba8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 84,
+                "byteLength": 1512,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "jxr/xmp.frame-0.rgb8.raw",
+                "sha256": "bbb4dfe70f5d0d4e616d9f4feb2e40a77fcc40c2412b092571ae7873014c319d",
+                "layout": "rgb8",
+                "width": 21,
+                "height": 18,
+                "rowBytes": 63,
+                "byteLength": 1134,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
       "id": "limit/avif/encoded-bytes-over-limit",
       "kind": "limit",
       "format": "avif",
@@ -128222,6 +132866,122 @@
         }
       },
       "notes": "The image is 13 pixels wide."
+    },
+    {
+      "id": "limit/jxr/frame-pixels-over-limit",
+      "kind": "limit",
+      "format": "jxr",
+      "input": {
+        "path": "limit/jxr/frame-pixels-over-limit.jxr",
+        "sha256": "ea4db88f6432a4efdbee06d6ae7b792853d37bf65cae80f7d65a791b7308dadf",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLimits)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "ImageResourceLimitException",
+        "limitKind": "FramePixels"
+      },
+      "decodeOptions": {
+        "limits": {
+          "MaxFramePixels": 511
+        }
+      },
+      "notes": "The image has 512 pixels."
+    },
+    {
+      "id": "limit/jxr/height-over-limit",
+      "kind": "limit",
+      "format": "jxr",
+      "input": {
+        "path": "limit/jxr/height-over-limit.jxr",
+        "sha256": "ea4db88f6432a4efdbee06d6ae7b792853d37bf65cae80f7d65a791b7308dadf",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLimits)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "ImageResourceLimitException",
+        "limitKind": "Height"
+      },
+      "decodeOptions": {
+        "limits": {
+          "MaxHeight": 15
+        }
+      },
+      "notes": "The image has 16 rows."
+    },
+    {
+      "id": "limit/jxr/metadata-bytes-over-limit",
+      "kind": "limit",
+      "format": "jxr",
+      "input": {
+        "path": "limit/jxr/metadata-bytes-over-limit.jxr",
+        "sha256": "3b7a278c87befac32906abcc96db2d1e84772338eac081e0de6ee42578a5a46a",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLimits)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "ImageResourceLimitException",
+        "limitKind": "MetadataBytes"
+      },
+      "decodeOptions": {
+        "limits": {
+          "MaxMetadataBytes": 1000
+        }
+      },
+      "notes": "An XMP packet of more than 2,000 bytes."
+    },
+    {
+      "id": "limit/jxr/width-over-limit",
+      "kind": "limit",
+      "format": "jxr",
+      "input": {
+        "path": "limit/jxr/width-over-limit.jxr",
+        "sha256": "ea4db88f6432a4efdbee06d6ae7b792853d37bf65cae80f7d65a791b7308dadf",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs (BuildLimits)",
+        "tools": [
+          ".NET 11.0"
+        ]
+      },
+      "expectedError": {
+        "exception": "ImageResourceLimitException",
+        "limitKind": "Width"
+      },
+      "decodeOptions": {
+        "limits": {
+          "MaxWidth": 31
+        }
+      },
+      "notes": "The image has 32 columns."
     },
     {
       "id": "limit/png/apng-frames-over-limit",

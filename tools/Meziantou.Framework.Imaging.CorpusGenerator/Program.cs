@@ -39,6 +39,8 @@ const string Usage = """
         exr           OpenEXR fixtures: every compression, sample type, tiles and levels, windows, line orders and
                       chromaticities, malformed, unsupported and over-limit files (exr-from-raw and exr-to-raw, built with
                       OpenEXR, and the ffmpeg of the pinned meziantou/prebuilt release; the sample images of OpenEXR)
+        jxr           JPEG XR fixtures: sample formats, orders, overlap filters, tiles, chroma subsampling, bands, containers,
+                      malformed, unsupported and over-limit files (JxrEncApp and JxrDecApp of jxrlib)
         dng           DNG fixtures: color filter arrays and linear raw data, bit depths, compressions, predictors, tiles,
                       the mapping to linear values, camera profiles, opcode lists, files rewritten by the DNG SDK,
                       malformed, unsupported and over-limit files (assembled from the specification, and dng_validate of
@@ -202,6 +204,8 @@ try
             return RadianceCorpus.Run(options);
         case "psd":
             return PsdCorpus.Run(options);
+        case "jxr":
+            return JxrCorpus.Run(options);
         case "dng":
             return DngCorpus.Run(options);
         case "dds":

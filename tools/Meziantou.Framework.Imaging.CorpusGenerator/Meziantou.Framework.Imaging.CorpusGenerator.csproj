@@ -60,6 +60,15 @@
     <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\Dng\*.cs" LinkBase="TestHarness\Dng" />
     <!-- The builder of DDS files, the independent reader of their headers and uncompressed pixels, and the exact reference of the S3TC and RGTC blocks -->
     <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\Dds\*.cs" LinkBase="TestHarness\Dds" />
+    <!-- The builders of JPEG XR codestreams and files, and the wrapper of the tools of jxrlib -->
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\JpegXr\*.cs" LinkBase="TestHarness\JpegXr" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\ExternalTools\ExternalToolUnavailableException.cs" LinkBase="TestHarness\ExternalTools" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\ExternalTools\InteropSettings.cs" LinkBase="TestHarness\ExternalTools" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\ExternalTools\JxrSampleFormat.cs" LinkBase="TestHarness\ExternalTools" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\ExternalTools\JxrTool.cs" LinkBase="TestHarness\ExternalTools" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\ExternalTools\PosixSpawnProcess.cs" LinkBase="TestHarness\ExternalTools" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\ExternalTools\ProcessResult.cs" LinkBase="TestHarness\ExternalTools" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\ExternalTools\ProcessRunner.cs" LinkBase="TestHarness\ExternalTools" />
     <!-- The builders of DPX and Cineon files -->
     <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\Dpx\*.cs" LinkBase="TestHarness\Dpx" />
   </ItemGroup>

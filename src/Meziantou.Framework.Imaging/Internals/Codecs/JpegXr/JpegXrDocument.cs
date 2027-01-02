@@ -101,10 +101,14 @@ internal sealed class JpegXrDocument
         if (!directory.TryGetUnsigned(lengthTag, out var length))
             throw JpegXrFormat.Invalid("The JPEG XR file does not give the length of a codestream.");
 
-        // jxrlib writes the position of the end of the alpha channel for its length: a length that goes past the end of the
-        // file is cut there, and a codestream that is really truncated is found when its tiles are read
-        source.EnsureRange((long)offset, 1);
-        return ((long)offset, Math.Min((long)length, source.Length - (long)offset));
+        // jxrlib writes the position of the end of the alpha channel, which is in the file, for its length
+        if (lengthTag == JpegXrFormat.TagAlphaByteCount && length > offset && length <= (ulong)source.Length && length > (ulong)source.Length - offset)
+        {
+            length -= offset;
+        }
+
+        source.EnsureRange((long)offset, (long)length);
+        return ((long)offset, (long)length);
     }
 
     private static JpegXrCodestreamHeader ReadHeader(RandomAccessSource source, (long Offset, long Length) range)
@@ -127,7 +131,7 @@ internal sealed class JpegXrDocument
         // The transformation of the codestream is ignored in a file, whose tag defaults to none (clause A.7.19)
         var transform = directory.TryGetUnsigned(JpegXrFormat.TagSpatialTransform, out var value) && value <= 7 ? (int)value : 0;
         builder.Metadata.Orientation = GetOrientation(transform);
-        if (directory.TryReadBytes(JpegXrFormat.TagIccProfile, context.Limits.MaxMetadataBytes) is { } icc)
+        if (ReadPayload(directory, JpegXrFormat.TagIccProfile, context.Limits.MaxMetadataBytes, builder) is { } icc)
         {
             builder.Charge(icc.Length);
             builder.TryAdoptIccProfile(icc, PixelFormat.ColorModel switch
@@ -138,7 +142,7 @@ internal sealed class JpegXrDocument
             });
         }
 
-        if (directory.TryReadBytes(JpegXrFormat.TagXmp, context.Limits.MaxMetadataBytes) is { } xmp)
+        if (ReadPayload(directory, JpegXrFormat.TagXmp, context.Limits.MaxMetadataBytes, builder) is { } xmp)
         {
             builder.TryAdoptXmp(xmp);
         }
@@ -155,6 +159,17 @@ internal sealed class JpegXrDocument
         }
 
         Metadata = builder.Metadata;
+    }
+
+    /// <exception cref="ImageResourceLimitException">The payload alone is larger than the metadata limit.</exception>
+    private static byte[]? ReadPayload(TiffDirectory directory, ushort tag, long limit, DecodedMetadataBuilder builder)
+    {
+        if (directory.Find(tag) is { } field && TiffDirectory.GetValueLength(field) is var length && length > limit)
+        {
+            builder.Charge(length);
+        }
+
+        return directory.TryReadBytes(tag, limit);
     }
 
     private static float? ReadSingle(TiffDirectory directory, ushort tag)

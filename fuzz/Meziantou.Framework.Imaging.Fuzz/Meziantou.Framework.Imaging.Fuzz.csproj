@@ -80,6 +80,8 @@
     <DecoderSeed Include="$(DecoderFixtures)invalid\jxl\*.jxl" Format="jxl" Prefix="invalid-" />
     <DecoderSeed Include="$(DecoderFixtures)jp2\*.j2c;$(DecoderFixtures)jp2\*.j2k;$(DecoderFixtures)jp2\*.jp2;$(DecoderFixtures)jp2\*.jph" Format="jp2" Prefix="" />
     <DecoderSeed Include="$(DecoderFixtures)invalid\jp2\*.j2c;$(DecoderFixtures)invalid\jp2\*.j2k;$(DecoderFixtures)invalid\jp2\*.jp2" Format="jp2" Prefix="invalid-" />
+    <DecoderSeed Include="$(DecoderFixtures)jxr\*.jxr" Format="jxr" Prefix="" />
+    <DecoderSeed Include="$(DecoderFixtures)invalid\jxr\*.jxr" Format="jxr" Prefix="invalid-" />
     <DecoderSeed Include="$(DecoderFixtures)exr\*.exr" Exclude="$(DecoderFixtures)exr\openexr-images-allhalfvalues.exr" Format="exr" Prefix="" />
     <DecoderSeed Include="$(DecoderFixtures)invalid\exr\*.exr" Format="exr" Prefix="invalid-" />
     <DecoderSeed Include="$(DecoderFixtures)limit\exr\*.exr" Format="exr" Prefix="limit-" />

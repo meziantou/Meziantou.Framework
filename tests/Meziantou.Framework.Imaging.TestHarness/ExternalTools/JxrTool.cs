@@ -87,10 +87,10 @@ public sealed class JxrTool
     public static (int SampleCount, int BitsPerSample) GetLayout(JxrSampleFormat format) => format switch
     {
         JxrSampleFormat.Gray8 => (1, 8),
-        JxrSampleFormat.Gray16 or JxrSampleFormat.GrayHalf => (1, 16),
+        JxrSampleFormat.Gray16 or JxrSampleFormat.GrayFixed16 or JxrSampleFormat.GrayHalf => (1, 16),
         JxrSampleFormat.GrayFloat => (1, 32),
         JxrSampleFormat.Rgb24 => (3, 8),
-        JxrSampleFormat.Rgb48 or JxrSampleFormat.RgbHalf => (3, 16),
+        JxrSampleFormat.Rgb48 or JxrSampleFormat.RgbFixed16 or JxrSampleFormat.RgbHalf => (3, 16),
         JxrSampleFormat.Bgra32 => (4, 8),
         JxrSampleFormat.Rgba64 or JxrSampleFormat.RgbaHalf => (4, 16),
         JxrSampleFormat.RgbaFloat => (4, 32),
@@ -128,7 +128,7 @@ public sealed class JxrTool
             entries.Add((338, 3, [2]));
         }
 
-        entries.Add((339, 3, [.. Enumerable.Repeat(isFloat ? 3u : 1u, count)]));
+        entries.Add((339, 3, [.. Enumerable.Repeat(isFloat ? 3u : format is JxrSampleFormat.GrayFixed16 or JxrSampleFormat.RgbFixed16 ? 2u : 1u, count)]));
         var directory = 8 + samples.Length + (samples.Length % 2);
         var extra = directory + 2 + (entries.Count * 12) + 4;
         var file = new byte[extra + (entries.Count * 8)];

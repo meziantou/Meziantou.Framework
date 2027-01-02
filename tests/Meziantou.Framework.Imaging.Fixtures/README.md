@@ -8,7 +8,7 @@ Independent reference data for the conformance and interop tests, extended with 
   `bmp`, `BmpCorpus.cs`; TGA entries: `tga`, `TgaCorpus.cs`; Netpbm entries: `pnm`, `PnmCorpus.cs`; ICC profiles and
   color conversion vectors: `icc`, `IccCorpus.cs`; the AV1 conformance vectors of the `av1Vectors` section: `avif`,
   `AvifCorpus.cs`; AVIF entries: `avif-container`, `AvifCorpus.Container.cs`; HEIC entries: `heic-container`,
-  `HeicCorpus.Container.cs`; JPEG XL entries: `jxl`, `JxlCorpus.cs`; JPEG 2000 entries: `jp2`, `Jp2Corpus.cs`; OpenEXR entries: `exr`, `ExrCorpus.cs`; Radiance HDR entries: `hdr`, `RadianceCorpus.cs`; PSD entries: `psd`, `PsdCorpus.cs`; DNG entries: `dng`, `DngCorpus.cs`; DDS entries: `dds`, `DdsCorpus.cs`; DPX and Cineon entries: `dpx`, `DpxCorpus.cs`; the HEVC
+  `HeicCorpus.Container.cs`; JPEG XL entries: `jxl`, `JxlCorpus.cs`; JPEG 2000 entries: `jp2`, `Jp2Corpus.cs`; OpenEXR entries: `exr`, `ExrCorpus.cs`; Radiance HDR entries: `hdr`, `RadianceCorpus.cs`; PSD entries: `psd`, `PsdCorpus.cs`; DNG entries: `dng`, `DngCorpus.cs`; JPEG XR entries: `jxr`, `JxrCorpus.cs`; DDS entries: `dds`, `DdsCorpus.cs`; DPX and Cineon entries: `dpx`, `DpxCorpus.cs`; the HEVC
   conformance vectors of the `hevcVectors` section: `hevc`, `HevcCorpus.cs`). Every file of this folder except this README, the manifest, the schema and `LICENSES/` is listed with
   its SHA-256 hash, provenance and license.
 - The tests read this folder from the Git repository root (`FixtureRoot.GetDirectory()`). They never download anything
@@ -23,7 +23,7 @@ Independent reference data for the conformance and interop tests, extended with 
 
 ```
 tests/Meziantou.Framework.Imaging.Fixtures/
-  png/   apng/   gif/   jpeg/   webp/   qoi/   bmp/   tga/   pnm/   avif/   heic/   jxl/   jp2/   exr/   hdr/   psd/   dng/   dds/   dpx/   cin/
+  png/   apng/   gif/   jpeg/   webp/   qoi/   bmp/   tga/   pnm/   avif/   heic/   jxl/   jp2/   exr/   hdr/   psd/   dng/   jxr/   dds/   dpx/   cin/
                                       encoded inputs and their raw references
   invalid/<format>/                   malformed, unsupported or over-limit inputs (expected errors, no expected pixels)
   limit/avif/                         over-limit inputs that are not valid fixtures (an AVIF sequence with hidden frames)
@@ -40,9 +40,9 @@ tests/Meziantou.Framework.Imaging.Fixtures/
   (`png` for PNG and APNG, `gif`, `jpeg`, `webp`, `qoi`, `bmp`, `tga`, `pnm` for every Netpbm variant, `avif` for AVIF
   still images and image sequences, `heic` for HEIC still images and image sequences, `jxl` for JPEG XL codestreams and
   containers, `jp2` for JPEG 2000 codestreams and files of the JP2 family, whatever their block coder, `exr` for OpenEXR
-  files, `hdr` for Radiance HDR files, `psd` for PSD and PSB files, `dng` for DNG files, `dds` for DDS textures, `dpx`
-  for DPX files, `cin` for Kodak Cineon files). The expected frames of an OpenEXR, a Radiance HDR, a 32-bit PSD, a DNG or
-  a floating-point DPX fixture, and of a DDS fixture of a floating-point format, are `rgbaf32le` buffers: the 32-bit floats of its `RgbaHalf` or `RgbaFloat` pixels (a half converts to a float
+  files, `hdr` for Radiance HDR files, `psd` for PSD and PSB files, `dng` for DNG files, `jxr` for JPEG XR files, `dds` for DDS textures, `dpx`
+  for DPX files, `cin` for Kodak Cineon files). The expected frames of an OpenEXR, a Radiance HDR, a 32-bit PSD, a DNG, a fixed-point
+  or floating-point JPEG XR or a floating-point DPX fixture, and of a DDS fixture of a floating-point format, are `rgbaf32le` buffers: the 32-bit floats of its `RgbaHalf` or `RgbaFloat` pixels (a half converts to a float
   exactly), compared bit for bit; they are no source of the encoder suites.
   A DDS fixture of several surfaces (mipmaps, cube map faces, array elements, depth slices) lists them in `ddsSurfaces`,
   in file order, each with its place in the texture and its pixels in the layout of the frame; the first one is the
@@ -850,6 +850,7 @@ follows it, so keep both headings unique in this file.
 | jpeg | 72 | 19 | 5 | 1 |
 | jp2 | 95 | 17 | 10 | 5 |
 | jxl | 54 | 7 | 3 | 6 |
+| jxr | 38 | 15 | 5 | 4 |
 | png | 109 | 31 | 1 | 6 |
 | pnm | 16 | 11 | 1 | 2 |
 | psd | 40 | 24 | 7 | 4 |
@@ -1658,6 +1659,42 @@ follows it, so keep both headings unique in this file.
 | DNG orientation other than 1 | `dng.orientation` | 1 | 0 | 0 | 0 |
 | DNG RowInterleaveFactor and ColumnInterleaveFactor | `dng.interleave` | 1 | 0 | 0 | 0 |
 | DNG XMP packet | `dng.xmp` | 1 | 0 | 0 | 0 |
+| JPEG XR 8-bit gray samples | `jxr.samples=gray8` | 2 | 0 | 0 | 0 |
+| JPEG XR 16-bit gray samples | `jxr.samples=gray16` | 1 | 0 | 0 | 0 |
+| JPEG XR 2.13 fixed-point gray samples | `jxr.samples=gray-fixed16` | 1 | 0 | 0 | 0 |
+| JPEG XR half-precision gray samples | `jxr.samples=gray-half` | 1 | 0 | 0 | 0 |
+| JPEG XR single-precision gray samples | `jxr.samples=gray-float` | 1 | 0 | 0 | 0 |
+| JPEG XR 8-bit RGB samples | `jxr.samples=rgb8` | 21 | 0 | 0 | 0 |
+| JPEG XR 16-bit RGB samples | `jxr.samples=rgb16` | 2 | 0 | 0 | 0 |
+| JPEG XR 2.13 fixed-point RGB samples | `jxr.samples=rgb-fixed16` | 1 | 0 | 0 | 0 |
+| JPEG XR half-precision RGB samples | `jxr.samples=rgb-half` | 1 | 0 | 0 | 0 |
+| JPEG XR 8-bit BGRA samples | `jxr.samples=bgra8` | 3 | 0 | 0 | 0 |
+| JPEG XR 16-bit RGBA samples | `jxr.samples=rgba16` | 1 | 0 | 0 | 0 |
+| JPEG XR half-precision RGBA samples | `jxr.samples=rgba-half` | 2 | 0 | 0 | 0 |
+| JPEG XR single-precision RGBA samples | `jxr.samples=rgba-float` | 1 | 0 | 0 | 0 |
+| JPEG XR lossless | `jxr.compression=lossless` | 23 | 0 | 0 | 0 |
+| JPEG XR lossy | `jxr.compression=lossy` | 15 | 0 | 0 | 0 |
+| JPEG XR spatial order | `jxr.order=spatial` | 3 | 0 | 0 | 0 |
+| JPEG XR frequency order | `jxr.order=frequency` | 35 | 0 | 0 | 0 |
+| JPEG XR without overlap filter | `jxr.overlap=0` | 1 | 0 | 0 | 0 |
+| JPEG XR one level of overlap filters | `jxr.overlap=1` | 34 | 0 | 0 | 0 |
+| JPEG XR two levels of overlap filters | `jxr.overlap=2` | 3 | 0 | 0 | 0 |
+| JPEG XR dropped chroma | `jxr.chroma=400` | 1 | 0 | 0 | 0 |
+| JPEG XR 4:2:0 chroma | `jxr.chroma=420` | 2 | 0 | 0 | 0 |
+| JPEG XR 4:2:2 chroma | `jxr.chroma=422` | 1 | 0 | 0 | 0 |
+| JPEG XR 4:4:4 chroma | `jxr.chroma=444` | 9 | 0 | 0 | 0 |
+| JPEG XR without flexbits | `jxr.bands=no-flexbits` | 1 | 0 | 0 | 0 |
+| JPEG XR without high-pass band | `jxr.bands=no-highpass` | 1 | 0 | 0 | 0 |
+| JPEG XR DC band only | `jxr.bands=dc-only` | 1 | 0 | 0 | 0 |
+| JPEG XR trimmed flexbits | `jxr.trimmed-flexbits` | 1 | 0 | 0 | 0 |
+| JPEG XR alpha in its own codestream | `jxr.alpha=codestream` | 6 | 0 | 0 | 0 |
+| JPEG XR alpha plane in the codestream | `jxr.alpha=plane` | 1 | 0 | 0 | 0 |
+| JPEG XR tiles | `jxr.tiles` | 3 | 0 | 0 | 0 |
+| JPEG XR version 0 of the container (HD Photo) | `jxr.container-version=0` | 1 | 0 | 0 | 0 |
+| JPEG XR resolution | `jxr.resolution` | 1 | 0 | 0 | 0 |
+| JPEG XR orientation other than 1 | `jxr.orientation` | 1 | 0 | 0 | 0 |
+| JPEG XR ICC profile | `jxr.icc` | 1 | 0 | 0 | 0 |
+| JPEG XR XMP packet | `jxr.xmp` | 1 | 0 | 0 | 0 |
 | DDS DX10 header | `dds.header=dx10` | 56 | 0 | 0 | 0 |
 | DDS legacy header | `dds.header=legacy` | 51 | 0 | 0 | 0 |
 | DDS BC1 blocks | `dds.format=bc1` | 13 | 0 | 0 | 0 |
@@ -2937,6 +2974,23 @@ tool version to see what changes; the interop CI job runs it on every build to d
   ```shell
   dotnet run --project tools/Meziantou.Framework.Imaging.CorpusGenerator -- dng          # check
   dotnet run --project tools/Meziantou.Framework.Imaging.CorpusGenerator -- dng --write  # replace the DNG fixtures, then review the diff
+  ```
+
+- `jxr` (`JxrCorpus.cs`) generates the JPEG XR fixtures; it replaces only the entries of format `jxr` and their files (`jxr/`,
+  `invalid/jxr/`, `limit/jxr/`). The valid files are patterns encoded by `JxrEncApp` of jxrlib, the reference
+  implementation (pinned in `PinnedJxrlib`, by the meziantou/prebuilt release of the `Meziantou.Prebuilt` package), in
+  its sample formats, orders, overlap modes, chroma subsamplings and bands; some are put in a container assembled by the
+  test harness (`JpegXrFileBuilder`) to add metadata. The reference of a lossless file is its pattern, which `JxrDecApp`
+  must give back; the reference of a lossy file is the output of `JxrDecApp`. Every file was also decoded by the Windows
+  Imaging Component, which only runs on Windows: the generator has the digests of its samples (`WicSamples`) and checks
+  that the references have the same ones, except for 4:2:0 and 4:2:2 chroma, which WIC interpolates with another filter
+  (the specification leaves it to the decoder). The CMYK files are not covered: the tools of jxrlib write a wrong number
+  of samples for them. The malformed and unsupported files are hand-assembled codestreams (`JpegXrCodestreamBuilder`)
+  with one defect each:
+
+  ```shell
+  dotnet run --project tools/Meziantou.Framework.Imaging.CorpusGenerator -- jxr          # check
+  dotnet run --project tools/Meziantou.Framework.Imaging.CorpusGenerator -- jxr --write  # replace the JPEG XR fixtures, then review the diff
   ```
 
 - `hdr` (`RadianceCorpus.cs`) generates the Radiance HDR fixtures; it replaces only the entries of format `hdr` and their

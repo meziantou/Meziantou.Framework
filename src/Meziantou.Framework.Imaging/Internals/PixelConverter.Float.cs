@@ -696,7 +696,7 @@ internal static partial class PixelConverter
 
     /// <summary>
     /// Converts the leading <see cref="RgbaHalf"/> pixels, by blocks of <see cref="UnitPixelBlock"/>, whose samples are all
-    /// finite, to <see cref="RgbaFloat"/> (<see cref="HalfToSingle"/>, exact).
+    /// finite, to <see cref="RgbaFloat"/> (<see cref="HalfToSingle(Vector128{uint})"/>, exact).
     /// </summary>
     /// <returns>The number of pixels converted.</returns>
     private static int ConvertFiniteHalfPixels<TSource, TDestination>(ReadOnlySpan<TSource> source, Span<TDestination> destination)
@@ -863,6 +863,18 @@ internal static partial class PixelConverter
         var subnormal = Vector128.ConvertToSingle(magnitude.AsInt32()) * Vector128.Create(1f / (1 << 24));
         var isSubnormal = Vector128.LessThan(magnitude, Vector128.Create(0x0400u));
         return Vector128.ConditionalSelect(isSubnormal.AsSingle(), subnormal, normal.AsSingle()) | sign.AsSingle();
+    }
+
+    /// <inheritdoc cref="HalfToSingle(Vector128{uint})"/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector256<float> HalfToSingle(Vector256<uint> half)
+    {
+        var magnitude = half & Vector256.Create(0x7FFFu);
+        var sign = Vector256.ShiftLeft(half & Vector256.Create(0x8000u), 16);
+        var normal = Vector256.ShiftLeft(magnitude, 13) + Vector256.Create((127u - 15u) << 23);
+        var subnormal = Vector256.ConvertToSingle(magnitude.AsInt32()) * Vector256.Create(1f / (1 << 24));
+        var isSubnormal = Vector256.LessThan(magnitude, Vector256.Create(0x0400u));
+        return Vector256.ConditionalSelect(isSubnormal.AsSingle(), subnormal, normal.AsSingle()) | sign.AsSingle();
     }
 
     /// <summary>

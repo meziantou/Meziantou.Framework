@@ -1,9 +1,11 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Exr;
 using Meziantou.Framework.Imaging.TestHarness.Streams;
+using Meziantou.Framework.Imaging.Tests.Conformance.Hardening;
 
 namespace Meziantou.Framework.Imaging.Tests;
 
@@ -1388,6 +1390,126 @@ public sealed class ExrDecoderTests
             var bytes = new byte[image.Width * image.Height * bytesPerPixel];
             image.Frames[0].CopyPixelBytesTo(bytes);
             return bytes;
+        }
+    }
+
+    /// <summary>
+    /// The pixels of an image that the chunks cover are not zeroed before they are written, and the others are: the pixels do
+    /// not depend on what the buffers of the pool held, whatever the position of the data window in the image, the channels
+    /// of the file, the pixel format and the number of workers.
+    /// </summary>
+    [Theory]
+    [InlineData(None, false)]
+    [InlineData(None, true)]
+    [InlineData(Zip, false)]
+    [InlineData(Zip, true)]
+    [InlineData(Piz, false)]
+    public void PixelsDoNotDependOnTheContentOfThePooledBuffers(int compression, bool tiled)
+    {
+        ExrChannelDescription[][] layouts =
+        [
+            [HalfChannel("B"), HalfChannel("G"), HalfChannel("R")],
+            [HalfChannel("A"), HalfChannel("B"), HalfChannel("G"), HalfChannel("R")],
+            [HalfChannel("B"), HalfChannel("R")],
+            [HalfChannel("A"), HalfChannel("G")],
+            [HalfChannel("Y")],
+            [ExrChannelDescription.FloatingPoint("B"), ExrChannelDescription.FloatingPoint("G"), ExrChannelDescription.FloatingPoint("R")],
+            [ExrChannelDescription.FloatingPoint("B"), HalfChannel("G"), ExrChannelDescription.UnsignedInt("R")],
+            [ExrChannelDescription.FloatingPoint("R")],
+        ];
+
+        // The data window is the image, larger than it, inside it, across its corner, one row or one column short, and apart
+        (int MinX, int MinY, int MaxX, int MaxY)[] windows = [(0, 0, 299, 250), (37, 21, 290, 240), (-20, -30, 340, 270), (-10, 10, 250, 200), (0, 0, 299, 251), (-1, 0, 299, 250), (400, 300, 410, 310)];
+        foreach (var channels in layouts)
+        {
+            foreach (var window in windows)
+            {
+                var data = WorkerFile(compression, tiled, channels).Set("displayWindow", "box2i", ExrFileBuilder.Box(window.MinX, window.MinY, window.MaxX, window.MaxY)).Build();
+                foreach (var format in (PixelFormat?[])[null, PixelFormat.RgbaFloat, PixelFormat.RgbaHalf])
+                {
+                    // Every buffer is zeroed when it is rented
+                    var zeroed = new SlabPool { RentObserver = static buffer => buffer.AsSpan().Clear() };
+                    var expected = Decode(data, format, workers: 1, zeroed);
+                    foreach (var workers in (int[])[1, 2, 16])
+                    {
+                        var dirty = new DirtySlabPool();
+                        Assert.Equal(expected, Decode(data, format, workers, dirty.Pool));
+                        dirty.AssertEveryRentalWasDirty("OpenEXR");
+                    }
+                }
+            }
+        }
+
+        static byte[] Decode(byte[] data, PixelFormat? format, int workers, SlabPool pool)
+        {
+            using var tracking = new AllocationTracking(pool);
+            var options = new ImageDecodeOptions
+            {
+                Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers, OpenExrDecoding = new OpenExrDecodingOptions { WindowMode = OpenExrWindowMode.CropToDisplayWindow } },
+                Conversion = new PixelConversionOptions { OutOfRangeSamples = OutOfRangeSampleHandling.Clip },
+            };
+            using var image = format switch
+            {
+                PixelFormat.RgbaFloat => Image.Load<RgbaFloat>(data, options),
+                PixelFormat.RgbaHalf => Image.Load<RgbaHalf>(data, options),
+                _ => Image.Load(data, options),
+            };
+            var bytes = new byte[image.Width * image.Height * (image is Image<RgbaHalf> ? 8 : 16)];
+            image.Frames[0].CopyPixelBytesTo(bytes);
+            return bytes;
+        }
+    }
+
+    /// <summary>
+    /// Every half (the values that are not numbers with their payloads, infinities, subnormal numbers and both zeros), alone
+    /// among finite samples or not, gives the float of the conversion of the image: the bits are compared.
+    /// </summary>
+    [Theory]
+    [InlineData(None)]
+    [InlineData(Zip)]
+    public void EveryHalfIsConvertedToTheFloatOfTheConvertedImage(int compression)
+    {
+        const int Width = 293;
+        const int Height = 65536 / 256 * 2;
+        var halves = new ushort[Width * Height * 3];
+        for (var i = 0; i < halves.Length; i++)
+        {
+            // The first half of the image has each value next to finite ones, the second half has them in sequence
+            halves[i] = i < halves.Length / 2 ? (i % 37 == 0 ? (ushort)(i / 37 * 11) : (ushort)(i % 0x7C00)) : (ushort)i;
+        }
+
+        var builder = ExrFileBuilder.ScanLines(Width, Height, compression, HalfChannel("B"), HalfChannel("G"), HalfChannel("R"));
+        var linesPerChunk = compression == Zip ? 16 : 1;
+        for (var y = 0; y < Height; y += linesPerChunk)
+        {
+            var samples = unsafe(MemoryMarshal.AsBytes(halves.AsSpan(y * Width * 3, Math.Min(linesPerChunk, Height - y) * Width * 3))).ToArray();
+            var predicted = new byte[samples.Length];
+            ExrPredictor.EncodeScalar(samples, predicted);
+            var stored = compression == Zip ? Zlib(predicted) : samples;
+            builder.AddScanLineChunk(y, stored.Length < samples.Length ? stored : samples);
+        }
+
+        var data = builder.Build();
+        using var native = Image.Load<RgbaHalf>(data);
+        var nativeBytes = new byte[Width * Height * 8];
+        native.Frames[0].CopyPixelBytesTo(nativeBytes);
+        var pixels = unsafe(MemoryMarshal.Cast<byte, ushort>(nativeBytes));
+        for (var i = 0; i < Width * Height; i++)
+        {
+            var line = (i / Width * Width * 3) + (i % Width);
+            if (pixels[4 * i] != halves[line + (2 * Width)] || pixels[(4 * i) + 1] != halves[line + Width] || pixels[(4 * i) + 2] != halves[line] || pixels[(4 * i) + 3] != 0x3C00)
+                Assert.Fail($"The pixel {i} does not have the samples of the file.");
+        }
+
+        using var converted = native.CloneAs<RgbaFloat>();
+        var expected = new byte[Width * Height * 16];
+        converted.Frames[0].CopyPixelBytesTo(expected);
+        foreach (var workers in (int[])[1, 2, 16])
+        {
+            using var image = Image.Load<RgbaFloat>(data, new ImageDecodeOptions { Configuration = Workers(workers) });
+            var actual = new byte[expected.Length];
+            image.Frames[0].CopyPixelBytesTo(actual);
+            Assert.Equal(expected, actual);
         }
     }
 

@@ -1592,7 +1592,6 @@ public sealed class VectorizedKernelTests
                 var actualDecoded = new byte[length];
                 ExrPredictor.DecodeScalar(expectedSource, expectedDecoded);
                 ExrPredictor.Decode(actualSource, actualDecoded);
-                Assert.Equal(expectedSource, actualSource);
                 Assert.Equal(expectedDecoded, actualDecoded);
 
                 ExrPredictor.Decode(actualEncoded, actualDecoded);
@@ -1636,6 +1635,15 @@ public sealed class VectorizedKernelTests
                 ExrLineKernels.WriteHalfPixelsScalar(red, green, blue, expectedHalves);
                 ExrLineKernels.WriteHalfPixels(red, green, blue, actualHalves);
                 Assert.Equal(expectedHalves, actualHalves);
+
+                // The blocks of finite samples of the opaque pixels, up to the first one that has another sample
+                expectedFloats.AsSpan().Fill(-7f);
+                actualFloats.AsSpan().Fill(-7f);
+                var written = ExrLineKernels.WriteOpaqueFloatPixels(red, green, blue, actualFloats);
+                var finite = Enumerable.Range(0, count).TakeWhile(x => ((ushort[])[red[x], green[x], blue[x]]).All(half => (half & 0x7C00) != 0x7C00)).Count();
+                Assert.Equal(Vector128.IsHardwareAccelerated ? finite - (finite % ExrLineKernels.OpaquePixelBlock) : 0, written);
+                ExrLineKernels.WriteFloatPixelsScalar(red.AsSpan(0, written), green.AsSpan(0, written), blue.AsSpan(0, written), Enumerable.Repeat((ushort)0x3C00, written).ToArray(), expectedFloats);
+                Assert.Equal(expectedFloats.Select(BitConverter.SingleToInt32Bits), actualFloats.Select(BitConverter.SingleToInt32Bits));
             }
         }
 

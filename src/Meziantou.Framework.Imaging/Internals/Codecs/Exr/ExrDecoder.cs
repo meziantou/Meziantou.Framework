@@ -65,6 +65,9 @@ internal sealed class ExrDecoder : IImageDecodeObserver
     private bool _convertsChunks;
     private PooledBuffer? _rows;
     private int _rowLength;
+
+    // Whether the chunks give every component of every pixel of the image, which then does not need to be zeroed
+    private bool _writesEveryPixel;
     private LinePlanes _planes;
 
     public ExrDecoder(ImageDecodeRequest request, ImageCodecContext context)
@@ -90,6 +93,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         _structure = structure;
         _header = structure.Header;
         _planes = LinePlanes.Create(_header);
+        _writesEveryPixel = WritesEveryPixel(_header);
         ChargeIgnoredChannels(_header);
 
         // The chunks are written to a staging image of RGBA samples: a luminance image has its level in the three colors
@@ -113,6 +117,21 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         }
 
         _convertsChunks = CanConvertChunks(_sink, _header, out _rowLength);
+    }
+
+    /// <summary>
+    /// Determines whether the chunks give every component of every pixel of the image: the data window covers the image and
+    /// no color is missing (the alpha is written when it is missing). The structure parser completes only once it gave every
+    /// chunk, and a decoding that fails disposes of the image. Deep data are flattened over zeros.
+    /// </summary>
+    private static bool WritesEveryPixel(ExrHeader header)
+    {
+        var (data, image) = (header.DataWindow, header.ImageWindow);
+        if (header.IsDeep || data.MinX > image.MinX || data.MinY > image.MinY || data.MaxX < image.MaxX || data.MaxY < image.MaxY)
+            return false;
+
+        ReadOnlySpan<ExrChannelRole> roles = header.Roles.AsSpan();
+        return roles.Contains(ExrChannelRole.Luminance) || (roles.Contains(ExrChannelRole.Red) && roles.Contains(ExrChannelRole.Green) && roles.Contains(ExrChannelRole.Blue));
     }
 
     /// <summary>
@@ -273,7 +292,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
             // The peak of a tone mapping, and the samples a conversion rejects, are those of the whole image
             var frame = staging.FrameCore(0);
             Image.PrepareConversion(sink.Plan, [frame], sink.GetRowWorkerCount());
-            sink.BeginFrame(FrameDuration.Zero);
+            sink.BeginFrame(FrameDuration.Zero, isFullyWritten: _context.Sequential is null);
             _frameStarted = true;
             using var source = frame.GetStorage().AcquireLease();
             sink.WriteRows(source.Storage);
@@ -399,6 +418,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         var bytesPerPixel = header.UsesHalfPixels ? 8 : 16;
         var image = header.ImageWindow;
         var lineLength = planes.LineBytes * layout.Width;
+        var convertsToSingle = _sink!.Plan.DestinationFormat == PixelFormat.RgbaFloat;
         for (var line = 0; line < layout.Lines; line++)
         {
             var y = (long)y0 + line;
@@ -428,6 +448,11 @@ internal sealed class ExrDecoder : IImageDecodeObserver
                     var alpha = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Alpha * layout.Width) + (firstColumn * 2), count * 2)));
                     ExrLineKernels.WriteFloatPixels(red, green, blue, alpha, unsafe(MemoryMarshal.Cast<byte, float>(pixels)));
                 }
+                else if (!conversionRow.IsEmpty && convertsToSingle)
+                {
+                    WriteOpaqueSinglePixels(red, green, blue, conversionRow, row, column);
+                    continue;
+                }
                 else
                 {
                     ExrLineKernels.WriteHalfPixels(red, green, blue, unsafe(MemoryMarshal.Cast<byte, ushort>(pixels)));
@@ -438,6 +463,28 @@ internal sealed class ExrDecoder : IImageDecodeObserver
             {
                 ConvertPixels(conversionRow, row, column, count);
             }
+        }
+    }
+
+    /// <summary>
+    /// Writes RGB HALF samples to <see cref="RgbaFloat"/> pixels of a row of the frame: straight from the samples, but through
+    /// <paramref name="conversionRow"/> for the blocks that <see cref="ExrLineKernels.WriteOpaqueFloatPixels"/> does not take.
+    /// </summary>
+    private void WriteOpaqueSinglePixels(ReadOnlySpan<ushort> red, ReadOnlySpan<ushort> green, ReadOnlySpan<ushort> blue, Span<byte> conversionRow, Span<byte> row, int column)
+    {
+        var pixels = unsafe(MemoryMarshal.Cast<byte, float>(row.Slice(column * 16, red.Length * 16)));
+        var x = 0;
+        while (true)
+        {
+            x += ExrLineKernels.WriteOpaqueFloatPixels(red[x..], green[x..], blue[x..], pixels[(x * 4)..]);
+            var count = Math.Min(red.Length - x, ExrLineKernels.OpaquePixelBlock);
+            if (count == 0)
+                return;
+
+            var block = conversionRow[..(count * 8)];
+            ExrLineKernels.WriteHalfPixels(red.Slice(x, count), green.Slice(x, count), blue.Slice(x, count), unsafe(MemoryMarshal.Cast<byte, ushort>(block)));
+            ConvertPixels(block, row, column + x, count);
+            x += count;
         }
     }
 
@@ -649,7 +696,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
 
         if (!_frameStarted)
         {
-            sink.BeginFrame(FrameDuration.Zero);
+            sink.BeginFrame(FrameDuration.Zero, isFullyWritten: _writesEveryPixel && _context.Sequential is null);
             _frameStarted = true;
         }
 
@@ -665,7 +712,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         try
         {
             _rows = _context.Scope.Rent(_rowLength * _workers, AllocationKind.DecoderState, clear: false);
-            sink.BeginFrame(FrameDuration.Zero);
+            sink.BeginFrame(FrameDuration.Zero, isFullyWritten: _writesEveryPixel && _context.Sequential is null);
             _frameStarted = true;
             return true;
         }
@@ -748,8 +795,8 @@ internal sealed class ExrDecoder : IImageDecodeObserver
     {
         var size = _structure!.Size;
         return _header!.UsesHalfPixels
-            ? new Image<RgbaHalf>(_context.Configuration, size, _context.Scope, layoutOptions: null)
-            : new Image<RgbaFloat>(_context.Configuration, size, _context.Scope, layoutOptions: null);
+            ? new Image<RgbaHalf>(_context.Configuration, size, _context.Scope, layoutOptions: null, clearPixels: !_writesEveryPixel)
+            : new Image<RgbaFloat>(_context.Configuration, size, _context.Scope, layoutOptions: null, clearPixels: !_writesEveryPixel);
     }
 
     /// <summary>

@@ -8,9 +8,10 @@ namespace Meziantou.Framework.Imaging.Benchmarks;
 
 /// <summary>
 /// OpenEXR decoding and encoding of a 3840x2160 photo-like image of half samples, with an alpha channel (it loads as
-/// <see cref="RgbaFloat"/>, its colors divided by alpha) and without one (it loads as <see cref="RgbaHalf"/>, the samples
-/// copied): the files are written by <see cref="OpenExrEncoder"/> with each of its compressions. The colors of the image
-/// with alpha go up to 4, as in high dynamic range renders; the image without alpha is written from 8-bit pixels.
+/// <see cref="RgbaFloat"/>, its colors divided by alpha) and without one (it loads as <see cref="RgbaHalf"/>, the
+/// samples copied, or as <see cref="RgbaFloat"/>, converted): the files are written by <see cref="OpenExrEncoder"/>
+/// with each of its compressions. The colors of the image with alpha go up to 4, as in high dynamic range renders; the
+/// image without alpha is written from 8-bit pixels.
 /// </summary>
 [Config(typeof(WorkloadConfig))]
 public class ExrBenchmarks : IDisposable
@@ -110,6 +111,14 @@ public class ExrBenchmarks : IDisposable
     [Benchmark]
     [Workload("3840x2160 OpenEXR RGB half, ZIP -> RgbaHalf")]
     public int DecodeZipRgb() => Decode(_zipRgb);
+
+    [Benchmark]
+    [Workload("3840x2160 OpenEXR RGB half, ZIP -> RgbaFloat (converted)")]
+    public int DecodeZipRgbToFloat()
+    {
+        using var image = Image.Load<RgbaFloat>(_zipRgb, new ImageDecodeOptions { Configuration = _configuration });
+        return image.Width;
+    }
 
     [Benchmark]
     [Workload("3840x2160 RgbaHalf -> OpenEXR NONE")]

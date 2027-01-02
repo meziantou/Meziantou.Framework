@@ -13,7 +13,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// difference with the previous one plus 128, modulo 256.
 /// </summary>
 /// <remarks>
-/// <see cref="EncodeScalar"/> and <see cref="DecodeScalar"/> are the reference; the vector paths (16 bytes at a time) give
+/// <see cref="EncodeScalar"/> and <see cref="DecodeScalar"/> are the reference; the vector paths (16 or 32 bytes at a time) give
 /// the same bytes: the arithmetic is modulo 256 and the reordering moves bytes.
 /// </remarks>
 internal static class ExrPredictor
@@ -100,8 +100,13 @@ internal static class ExrPredictor
     }
 
     /// <summary>Undoes <see cref="Encode"/>.</summary>
-    /// <param name="source">The transformed bytes; overwritten with the reordered bytes.</param>
+    /// <param name="source">The transformed bytes; they hold unspecified data after.</param>
     /// <param name="destination">Receives the uncompressed data (as many bytes as <paramref name="source"/>).</param>
+    /// <remarks>
+    /// Each byte is the sum modulo 256 of the first byte and of the differences up to it. The last sum of the bytes at even
+    /// offsets, which the sums of the bytes at odd offsets start from, is computed first: the two halves are then summed and
+    /// interleaved in one pass.
+    /// </remarks>
     public static void Decode(Span<byte> source, Span<byte> destination)
     {
         if (!UseVectors || source.Length < 2 * Vector128<byte>.Count)
@@ -112,53 +117,68 @@ internal static class ExrPredictor
 
         var length = source.Length;
         destination = destination[..length];
+        var half = (length + 1) / 2;
+        var pairs = (nuint)(length / 2);
         ref var src = ref unsafe(MemoryMarshal.GetReference(source));
+        ref var odd = ref unsafe(Unsafe.Add(ref src, half));
         ref var dst = ref unsafe(MemoryMarshal.GetReference(destination));
 
-        // Each byte is the sum modulo 256 of the first byte and of the differences up to it: the sums of a vector are its
-        // shifted copies added for distances 1, 2, 4 and 8, plus the last sum of the vector before
-        var bias = Vector128.Create((byte)128);
-        var last = Vector128.Create(src);
-        nuint i = 1;
-        for (; i + (nuint)Vector128<byte>.Count <= (nuint)length; i += (nuint)Vector128<byte>.Count)
-        {
-            var value = unsafe(Vector128.LoadUnsafe(ref src, i)) - bias;
-            value += ShiftBytesUp(value, 1);
-            value += ShiftBytesUp(value, 2);
-            value += ShiftBytesUp(value, 4);
-            value += ShiftBytesUp(value, 8);
-            value += last;
-            unsafe { value.StoreUnsafe(ref src, i); }
-            last = Vector128.Shuffle(value, Vector128.Create((byte)15));
-        }
-
-        for (; i < (nuint)length; i++)
-        {
-            unsafe { Unsafe.Add(ref src, i) = (byte)(Unsafe.Add(ref src, i - 1) + Unsafe.Add(ref src, i) - 128); }
-        }
-
-        var half = (length + 1) / 2;
-        var pairs = length / 2;
-        ref var odd = ref unsafe(Unsafe.Add(ref src, half));
+        // The bytes before the first one of each half: 128, which leaves the first byte as it is, and the last even byte
+        var previousEven = (byte)128;
+        var previousOdd = (byte)(128 + SumDifferences(source[..half]));
         nuint k = 0;
-        for (; k + (nuint)Vector128<byte>.Count <= (nuint)pairs; k += (nuint)Vector128<byte>.Count)
+        if (Avx2.IsSupported && pairs >= (nuint)Vector256<byte>.Count)
         {
-            var even = unsafe(Vector128.LoadUnsafe(ref src, k));
-            var odds = unsafe(Vector128.LoadUnsafe(ref odd, k));
-            Interleave(even, odds, out var low, out var high);
-            unsafe { low.StoreUnsafe(ref dst, 2 * k); }
-            unsafe { high.StoreUnsafe(ref dst, (2 * k) + (nuint)Vector128<byte>.Count); }
+            var even = Vector256.Create(previousEven);
+            var odds = Vector256.Create(previousOdd);
+            for (; k + (nuint)Vector256<byte>.Count <= pairs; k += (nuint)Vector256<byte>.Count)
+            {
+                var evenSums = SumPrefixes(unsafe(Vector256.LoadUnsafe(ref src, k)));
+                var oddSums = SumPrefixes(unsafe(Vector256.LoadUnsafe(ref odd, k)));
+                var a = evenSums + even;
+                var b = oddSums + odds;
+                even += BroadcastLast(evenSums);
+                odds += BroadcastLast(oddSums);
+                var low = Avx2.UnpackLow(a, b);
+                var high = Avx2.UnpackHigh(a, b);
+                unsafe { Avx2.Permute2x128(low, high, 0x20).StoreUnsafe(ref dst, 2 * k); }
+                unsafe { Avx2.Permute2x128(low, high, 0x31).StoreUnsafe(ref dst, (2 * k) + (nuint)Vector256<byte>.Count); }
+            }
+
+            previousEven = even.ToScalar();
+            previousOdd = odds.ToScalar();
         }
 
-        for (; k < (nuint)pairs; k++)
+        if (k + (nuint)Vector128<byte>.Count <= pairs)
         {
-            unsafe { Unsafe.Add(ref dst, 2 * k) = Unsafe.Add(ref src, k); }
-            unsafe { Unsafe.Add(ref dst, (2 * k) + 1) = Unsafe.Add(ref odd, k); }
+            var even = Vector128.Create(previousEven);
+            var odds = Vector128.Create(previousOdd);
+            for (; k + (nuint)Vector128<byte>.Count <= pairs; k += (nuint)Vector128<byte>.Count)
+            {
+                var evenSums = SumPrefixes(unsafe(Vector128.LoadUnsafe(ref src, k)));
+                var oddSums = SumPrefixes(unsafe(Vector128.LoadUnsafe(ref odd, k)));
+                Interleave(evenSums + even, oddSums + odds, out var low, out var high);
+                even += Vector128.Shuffle(evenSums, Vector128.Create((byte)15));
+                odds += Vector128.Shuffle(oddSums, Vector128.Create((byte)15));
+                unsafe { low.StoreUnsafe(ref dst, 2 * k); }
+                unsafe { high.StoreUnsafe(ref dst, (2 * k) + (nuint)Vector128<byte>.Count); }
+            }
+
+            previousEven = even.ToScalar();
+            previousOdd = odds.ToScalar();
+        }
+
+        for (var i = (int)k; i < length / 2; i++)
+        {
+            previousEven = (byte)(previousEven + source[i] - 128);
+            previousOdd = (byte)(previousOdd + source[half + i] - 128);
+            destination[2 * i] = previousEven;
+            destination[(2 * i) + 1] = previousOdd;
         }
 
         if ((length & 1) != 0)
         {
-            destination[length - 1] = source[half - 1];
+            destination[length - 1] = (byte)(previousEven + source[half - 1] - 128);
         }
     }
 
@@ -183,6 +203,79 @@ internal static class ExrPredictor
         {
             destination[(2 * k) + 1] = source[half + k];
         }
+    }
+
+    /// <summary>Gets the sum modulo 256 of the bytes, each minus 128.</summary>
+    private static byte SumDifferences(ReadOnlySpan<byte> values)
+    {
+        // The bytes are added modulo 256 in each lane, and an even number of 128 is 0
+        ref var value = ref unsafe(MemoryMarshal.GetReference(values));
+        var length = (nuint)values.Length;
+        var sum = (byte)((values.Length & 1) * 128);
+        nuint i = 0;
+        if (Vector256.IsHardwareAccelerated)
+        {
+            var (sum0, sum1) = (Vector256<byte>.Zero, Vector256<byte>.Zero);
+            for (; i + (2 * (nuint)Vector256<byte>.Count) <= length; i += 2 * (nuint)Vector256<byte>.Count)
+            {
+                sum0 += unsafe(Vector256.LoadUnsafe(ref value, i));
+                sum1 += unsafe(Vector256.LoadUnsafe(ref value, i + (nuint)Vector256<byte>.Count));
+            }
+
+            sum += Vector256.Sum(sum0 + sum1);
+        }
+        else
+        {
+            var (sum0, sum1) = (Vector128<byte>.Zero, Vector128<byte>.Zero);
+            for (; i + (2 * (nuint)Vector128<byte>.Count) <= length; i += 2 * (nuint)Vector128<byte>.Count)
+            {
+                sum0 += unsafe(Vector128.LoadUnsafe(ref value, i));
+                sum1 += unsafe(Vector128.LoadUnsafe(ref value, i + (nuint)Vector128<byte>.Count));
+            }
+
+            sum += Vector128.Sum(sum0 + sum1);
+        }
+
+        foreach (var last in values[(int)i..])
+        {
+            sum += last;
+        }
+
+        return sum;
+    }
+
+    /// <summary>Gets, for each byte of a vector, the sum of the bytes up to it, each minus 128: the shifted copies of the vector are added for distances 1, 2, 4 and 8.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> SumPrefixes(Vector128<byte> value)
+    {
+        value -= Vector128.Create((byte)128);
+        value += ShiftBytesUp(value, 1);
+        value += ShiftBytesUp(value, 2);
+        value += ShiftBytesUp(value, 4);
+        value += ShiftBytesUp(value, 8);
+        return value;
+    }
+
+    /// <inheritdoc cref="SumPrefixes(Vector128{byte})"/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<byte> SumPrefixes(Vector256<byte> value)
+    {
+        value -= Vector256.Create((byte)128);
+        value += Avx2.ShiftLeftLogical128BitLane(value, 1);
+        value += Avx2.ShiftLeftLogical128BitLane(value, 2);
+        value += Avx2.ShiftLeftLogical128BitLane(value, 4);
+        value += Avx2.ShiftLeftLogical128BitLane(value, 8);
+
+        // The last sum of the low lane is added to the high lane
+        var last = Avx2.Shuffle(value, Vector256.Create((byte)15));
+        return value + Avx2.Permute2x128(last, last, 0x08);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<byte> BroadcastLast(Vector256<byte> value)
+    {
+        var last = Avx2.Shuffle(value, Vector256.Create((byte)15));
+        return Avx2.Permute2x128(last, last, 0x11);
     }
 
     /// <summary>Moves the bytes of a vector <paramref name="count"/> lanes up (to higher indices), shifting in zeros.</summary>

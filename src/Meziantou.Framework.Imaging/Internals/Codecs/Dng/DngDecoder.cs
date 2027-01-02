@@ -184,7 +184,7 @@ internal static class DngDecoder
             builder.TryAdoptXmp(xmp);
         }
 
-        if (DngExifExtractor.TryExtract(document, context.Limits.MaxMetadataBytes) is { } exif)
+        if (DngExifExtractor.TryExtract(document.Ifd0, context.Limits.MaxMetadataBytes) is { } exif)
         {
             builder.TryAdoptExif(exif, adoptOrientation: false);
         }

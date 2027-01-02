@@ -51,6 +51,7 @@ internal sealed class ImageCodecRegistry
         ImageDecoderSwitches.Dpx ? DpxCodec.Instance : new DisabledImageCodec(ImageFormat.Dpx, DpxFormat.MatchesSignature),
         ImageDecoderSwitches.Cineon ? CineonCodec.Instance : new DisabledImageCodec(ImageFormat.Cineon, CineonFormat.MatchesSignature),
         ImageDecoderSwitches.Ktx2 ? Ktx2Codec.Instance : new DisabledImageCodec(ImageFormat.Ktx2, Ktx2Format.MatchesSignature),
+        ImageDecoderSwitches.JpegXr ? JpegXrCodec.Instance : new DisabledImageCodec(ImageFormat.JpegXr, JpegXrFormat.MatchesSignature),
         ImageDecoderSwitches.Ico ? IcoCodec.Icon : new DisabledImageCodec(ImageFormat.Ico, static prefix => IcoFormat.MatchesSignature(prefix, IcoFormat.IconType)),
         ImageDecoderSwitches.Cur ? IcoCodec.Cursor : new DisabledImageCodec(ImageFormat.Cur, static prefix => IcoFormat.MatchesSignature(prefix, IcoFormat.CursorType)),
         ImageDecoderSwitches.Pnm ? PnmCodec.Instance : new DisabledImageCodec(ImageFormat.Pnm, PnmCodec.MatchesSignature),

@@ -210,7 +210,7 @@ public sealed class ImageWriterTests
     {
         // Static PNG, APNG, GIF and JPEG: PngEncoderTests, ApngEncoderTests, GifEncoderTests,
         // JpegEncoderTests. Creating a writer creates the codec session and writes nothing before the first frame.
-        foreach (var format in Enum.GetValues<ImageFormat>().Except([ImageFormat.Unknown, ImageFormat.Custom]))
+        foreach (var format in Enum.GetValues<ImageFormat>().Except([ImageFormat.Unknown, ImageFormat.Custom, ImageFormat.JpegXr]))
         {
             Assert.Equal(format, ImageEncoder.Create(format).Codec.Format);
         }

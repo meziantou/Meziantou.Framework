@@ -540,7 +540,8 @@ public sealed class ApiSurfaceTests
     {
         // A new format is appended: the values of the existing members never change
         Assert.Equal(24, (int)ImageFormat.Ktx2);
-        Assert.Equal(24, Enum.GetValues<ImageFormat>().Where(format => format != ImageFormat.Custom).Max(format => (int)format));
+        Assert.Equal(25, (int)ImageFormat.JpegXr);
+        Assert.Equal(25, Enum.GetValues<ImageFormat>().Where(format => format != ImageFormat.Custom).Max(format => (int)format));
         Assert.Equal(3, (int)ImageCollectionKind.TextureSurfaces);
 
         // Where a texture entry is: an immutable description, created by the decoders or for a texture to save

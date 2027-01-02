@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// Builds the EXIF profile of a DNG file: the EXIF and GPS IFDs that IFD 0 points to (DNG prefers that location to the TIFF-EP
+/// Builds the EXIF profile of a DNG file, or of a JPEG XR file, whose directories have the same layout: the EXIF and GPS IFDs that IFD 0 points to (DNG prefers that location to the TIFF-EP
 /// tags of IFD 0, chapter 2) and the tags of IFD 0 that EXIF keeps there (make, model, orientation, software, date, artist,
 /// copyright, description), copied into a little-endian TIFF structure of their own, as the EXIF data of other formats is.
 /// </summary>
@@ -20,15 +20,14 @@ internal static class DngExifExtractor
     private static readonly ushort[] Ifd0Tags = [TiffFormat.ImageDescriptionTag, DngFormat.MakeTag, DngFormat.ModelTag, TiffFormat.OrientationTag, TiffFormat.SoftwareTag, 306, 315, 33432];
 
     /// <summary>Extracts the EXIF profile, or returns <see langword="null"/>.</summary>
-    /// <param name="document">The DNG file.</param>
+    /// <param name="ifd0">The first directory of the file.</param>
     /// <param name="maxBytes">The largest profile that is built.</param>
-    public static byte[]? TryExtract(DngDocument document, long maxBytes)
+    public static byte[]? TryExtract(TiffDirectory ifd0, long maxBytes)
     {
-        var ifd0 = document.Ifd0;
         var children = new List<(ushort PointerTag, List<Entry> Entries)>();
         foreach (var tag in (ReadOnlySpan<ushort>)[TiffFormat.ExifIfdPointerTag, GpsIfdTag])
         {
-            if (TryCopyChild(document, tag, maxBytes) is { } entries)
+            if (TryCopyChild(ifd0, tag, maxBytes) is { } entries)
             {
                 children.Add((tag, entries));
             }
@@ -73,14 +72,14 @@ internal static class DngExifExtractor
     }
 
     /// <summary>Copies the directory that a tag of IFD 0 points to, or returns <see langword="null"/> when there is none that can be read.</summary>
-    private static List<Entry>? TryCopyChild(DngDocument document, ushort pointerTag, long maxBytes)
+    private static List<Entry>? TryCopyChild(TiffDirectory ifd0, ushort pointerTag, long maxBytes)
     {
-        if (!document.Ifd0.TryGetUnsigned(pointerTag, out var offset))
+        if (!ifd0.TryGetUnsigned(pointerTag, out var offset))
             return null;
 
         try
         {
-            using var directory = TiffDirectory.Read(document.Ifd0.Source, document.Header, offset);
+            using var directory = TiffDirectory.Read(ifd0.Source, ifd0.Header, offset);
             return Copy(directory, directory.Fields.ToArray().Where(field => field.Tag is not (InteroperabilityIfdTag or GpsIfdTag or TiffFormat.ExifIfdPointerTag)), maxBytes);
         }
         catch (InvalidImageContentException)

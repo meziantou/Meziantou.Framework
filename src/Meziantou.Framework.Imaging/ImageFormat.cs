@@ -134,6 +134,12 @@ public enum ImageFormat
     Ktx2 = 24,
 
     /// <summary>
+    /// JPEG XR (ITU-T T.832 | ISO/IEC 29199-2), and its former names HD Photo and Windows Media Photo (<c>.jxr</c>,
+    /// <c>.wdp</c>, <c>.hdp</c>). Read only.
+    /// </summary>
+    JpegXr = 25,
+
+    /// <summary>
     /// A format read or written by a <see cref="CustomImageCodec"/> of <see cref="ImageConfiguration.Codecs"/>, not by the
     /// library itself. <see cref="ImageInfo.FormatInfo"/> and <see cref="Formats.CustomImageEncoder.FormatInfo"/> tell which one.
     /// </summary>

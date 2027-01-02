@@ -153,6 +153,7 @@ public abstract class ImageEncoder
         ImageFormat.Dpx => new DpxEncoder(),
         ImageFormat.Cineon => new CineonEncoder(),
         ImageFormat.Ktx2 => new Ktx2Encoder(),
+        ImageFormat.JpegXr => throw new ArgumentOutOfRangeException(nameof(format), format, "JPEG XR files can be read but not written."),
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "The format is unknown or not a defined value."),
     };
 
@@ -239,6 +240,9 @@ public abstract class ImageEncoder
         // The files of these extensions are read, never written: the extended file format
         if (extension.Equals(".jpx", StringComparison.OrdinalIgnoreCase) || extension.Equals(".jpf", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"JPEG 2000 files of the extended format ('{extension}') can be read but not written. Use the extension '.jp2', or specify an encoder explicitly.", parameterName);
+
+        if (extension.Equals(".jxr", StringComparison.OrdinalIgnoreCase) || extension.Equals(".wdp", StringComparison.OrdinalIgnoreCase) || extension.Equals(".hdp", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException($"JPEG XR files ('{extension}') can be read but not written. Specify an encoder of another format explicitly.", parameterName);
 
         if (extension.Equals(".psb", StringComparison.OrdinalIgnoreCase))
             return new PsdEncoder { LargeDocument = true };

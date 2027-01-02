@@ -6,7 +6,7 @@ namespace Meziantou.Framework.Compression.Internals.Zip;
 /// Reads the raw content of a streamed entry whose size is not known, up to its data descriptor. A position is the end of
 /// the content when a data descriptor that matches the bytes read so far starts there: its compressed size is the number
 /// of bytes before it (and, for a stored entry that is not encrypted, its CRC-32 and its uncompressed size are the ones of
-/// these bytes), and it is followed by the signature of a header. Content that contains such a descriptor is read
+/// these bytes), and it is followed by the signature of a local header or of the central directory. Content that contains such a descriptor is read
 /// incorrectly; it is very unlikely by chance (the size must match), as SharpCompress and Info-ZIP assume too.
 /// The content is read from the buffer of the input, which is then at the byte that follows the descriptor.
 /// </summary>

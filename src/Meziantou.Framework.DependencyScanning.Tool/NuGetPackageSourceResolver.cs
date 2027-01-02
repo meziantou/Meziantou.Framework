@@ -23,7 +23,7 @@ internal static class NuGetPackageSourceResolver
         if (configFiles.Count is 0)
             return new NuGetSourceResolution([], [], HasSourceMappings: false, []);
 
-        var settings = Settings.LoadSettingsGivenConfigPaths(configFiles);
+        var settings = LoadSettings(configFiles);
         var sourceProvider = new PackageSourceProvider(settings);
         var allSources = new List<PackageSource>();
         var skippedSources = new List<(string Name, string Message)>();
@@ -56,6 +56,19 @@ internal static class NuGetPackageSourceResolver
         return new NuGetSourceResolution(mappedSources, allSources, HasSourceMappings: true, [.. skippedSources.Where(source => IsMapped(source.Name)).Select(static source => source.Message)]);
 
         bool IsMapped(string sourceName) => mappedNames.Contains(sourceName, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static ISettings LoadSettings(List<string> configFiles)
+    {
+        try
+        {
+            return Settings.LoadSettingsGivenConfigPaths(configFiles);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            // NuGet reads the 'key' attribute of the duplicated elements of a section to report them, including the unknown elements that have none
+            throw new NuGetConfigurationException($"A section has duplicated elements without a 'key' attribute in one of the NuGet configuration files: {string.Join(", ", configFiles)}", ex);
+        }
     }
 
     /// <summary>

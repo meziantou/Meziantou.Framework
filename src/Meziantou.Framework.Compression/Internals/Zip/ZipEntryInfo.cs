@@ -13,6 +13,9 @@ internal sealed class ZipEntryInfo
     public const uint CentralHeaderSignature = 0x02014B50;
     public const uint DataDescriptorSignature = 0x08074B50;
 
+    /// <summary>The record before an encrypted central directory.</summary>
+    public const uint ArchiveExtraDataSignature = 0x08064B50;
+
     public const ushort FlagEncrypted = 0x0001;
     public const ushort FlagDataDescriptor = 0x0008;
     public const ushort FlagStrongEncryption = 0x0040;

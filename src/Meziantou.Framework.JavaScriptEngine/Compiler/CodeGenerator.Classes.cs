@@ -7,6 +7,8 @@ internal sealed partial class CodeGenerator
     /// <summary>ClassDefinitionEvaluation: -> constructor (https://tc39.es/ecma262/#sec-runtime-semantics-classdefinitionevaluation).</summary>
     private void EmitClass(ClassNode node, string name)
     {
+        // The classes in the fields of other classes are emitted without EmitExpression, which has the other check
+        CompilerStack.EnsureSufficientStack();
         _builder.SetPosition(node.Start);
 
         // The decorators of the class are evaluated first, in the enclosing scope (and in the strictness of the enclosing code)

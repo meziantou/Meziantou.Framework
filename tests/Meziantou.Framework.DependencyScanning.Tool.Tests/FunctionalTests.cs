@@ -836,6 +836,27 @@ public sealed class FunctionalTests
     }
 
     [Fact]
+    public async Task NuGetPackageSourceResolver_DuplicatedUnknownElements_ThrowsNuGetConfigurationException()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        var projectFile = tempDir.CreateEmptyFile("project.csproj");
+        var configFile = tempDir.GetFullPath("nuget.config");
+        await File.WriteAllTextAsync(configFile, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <configuration>
+              <packageSourceMapping>
+                <unknown />
+                <unknown />
+              </packageSourceMapping>
+            </configuration>
+            """, XunitCancellationToken);
+
+        var exception = Assert.Throws<NuGet.Configuration.NuGetConfigurationException>(() => NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id", ConfigurationFilePolicy.Strict));
+
+        Assert.Contains(configFile.Value, exception.Message);
+    }
+
+    [Fact]
     public async Task NpmPackageSourceResolver_NoNpmrc_UsesNpmjsRegistry()
     {
         await using var tempDir = TemporaryDirectory.Create();

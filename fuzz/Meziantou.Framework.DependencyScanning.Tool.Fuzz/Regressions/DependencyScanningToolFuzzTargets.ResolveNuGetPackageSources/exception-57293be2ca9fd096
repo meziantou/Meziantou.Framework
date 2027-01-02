@@ -1,0 +1,7 @@
+n
+<configuration><packageSources><add key="fuzzsecretsource" value="
+" /><add key="^
+b" v="%MEZIANTOU_FUZZ_SECRET%b" value="val" /></packageSources><packageSourceMapping><configuration><packageSources><add key="a" value="%MEZIANTOU_FUZZ_SECRET%%/tmp/Ns%" /></packageSources></configuration>
+<configuration><packageSources><add key="c" value="P%e" /><add key="Eb" v="b" value="st" /><add key="
+`" value="v" /></packageSources><add /></configuration>
+<packageSource key="a"><package pattern="*" /></packageSource>%="></packageSourceMapping></configuration>

@@ -650,6 +650,36 @@ public sealed class ZipArchiveWriteTests
         Assert.All(result.Entries, entry => Assert.Empty(ZipTestData.ReadAll(entry.Open())));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8)]
+    public void ForwardOnlyReader_StoredContentThatStartsWithADescriptorAndAnEndOfCentralDirectory(int extraZeros)
+    {
+        // The zeros are the descriptor of an empty content, with sizes of 4 or 8 bytes. An end of central directory record never
+        // follows an entry: the central directory is before it
+        byte[] content = [.. new byte[12 + extraZeros], .. "PK"u8, 5, 6, .. new byte[18]];
+        using var output = new MemoryStream();
+        using (var archive = new ZipArchive(ZipTestData.CreateNonSeekableWriteStream(output), ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new ZipCompressionOptions { CompressionMethod = ZipCompressionMethod.Stored }))
+        {
+            using (var stream = archive.CreateEntry("empty.zip").Open())
+            {
+                stream.Write(content);
+            }
+
+            using (var stream = archive.CreateEntry("next.txt").Open())
+            {
+                stream.Write("next"u8);
+            }
+        }
+
+        using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(output.ToArray(), 7));
+        Assert.True(reader.MoveToNextEntry());
+        Assert.Equal(content, ZipTestData.ReadAll(reader.OpenEntryStream()));
+        Assert.True(reader.MoveToNextEntry());
+        Assert.Equal("next"u8.ToArray(), ZipTestData.ReadAll(reader.OpenEntryStream()));
+        Assert.False(reader.MoveToNextEntry());
+    }
+
     [Fact]
     public void ForwardOnlyReader_StoredContentThatLooksLikeTheDescriptorOfAnEmptyContent()
     {

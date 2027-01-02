@@ -120,14 +120,32 @@ internal ref struct PathReader
     public readonly bool IsEndOfPath => CurrentText.IsEmpty;
 
     /// <summary>
-    ///     A number that identifies the position of the reader in the path, which memoizes the result of matching
-    ///     the rest of the pattern from there. The text left to read is a suffix of the path, so its length identifies
-    ///     it, except that the end of the directory and the start of the file name leave the same text.
+    ///     The length of the text left to read, which identifies the position of the reader at the start of a segment: it
+    ///     decreases with each segment, and it is 0 at the end of the path.
     /// </summary>
-    public readonly int MemoPosition => ((CurrentText.Length + _filename.Length) * 2) + (CurrentText.IsEmpty && !_filename.IsEmpty ? 1 : 0);
+    public readonly int RemainingLength => CurrentText.Length + _filename.Length;
 
-    /// <summary>The number of values <see cref="MemoPosition"/> can take from the current position to the end of the path.</summary>
-    public readonly int MemoPositionCount => MemoPosition + 2;
+    /// <summary>The <see cref="RemainingLength"/> at the start of the last segment that starts with a dot, or 0 when no segment left to read does.</summary>
+    public readonly int RemainingLengthAtLastSegmentStartingWithDot
+    {
+        get
+        {
+            if (!_filename.IsEmpty && _filename[0] == '.')
+                return _filename.Length;
+
+            var text = CurrentText;
+            var index = text.LastIndexOf(['/', '.']);
+            if (!IsSlashTheOnlySeparator(_slashSeparatorOnly))
+            {
+                index = Math.Max(index, text.LastIndexOf([Path.DirectorySeparatorChar, '.']));
+            }
+
+            if (index >= 0)
+                return text.Length - (index + 1) + _filename.Length;
+
+            return !text.IsEmpty && text[0] == '.' ? RemainingLength : 0;
+        }
+    }
 
     public void ConsumeInSegment(int count)
     {

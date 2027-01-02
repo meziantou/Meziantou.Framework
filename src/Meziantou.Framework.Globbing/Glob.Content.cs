@@ -19,14 +19,14 @@ public sealed partial class Glob
             return DirectoryContentMatch.None;
 
         var pathReader = new PathReader(folderPath, filename, PathItemType.Directory, slashSeparatorOnly: _slashSeparatorOnly);
-        if (_recursiveMatchAllCount < 2)
-            return MatchesDirectoryContent(pathReader, 0, default(MatchMemo));
+        if (!_requiresWildcardProgress)
+            return MatchesDirectoryContent(pathReader, 0, default(WildcardProgress));
 
-        using var memo = new MatchMemo(_recursiveMatchAllCount, pathReader.MemoPositionCount, stackalloc ulong[MatchMemo.StackWordCount]);
-        return MatchesDirectoryContent(pathReader, 0, in memo);
+        using var progress = new WildcardProgress(_segments.Length, stackalloc int[WildcardProgress.StackSegmentCount]);
+        return MatchesDirectoryContent(pathReader, 0, in progress);
     }
 
-    private DirectoryContentMatch MatchesDirectoryContent(PathReader pathReader, int start, scoped in MatchMemo memo)
+    private DirectoryContentMatch MatchesDirectoryContent(PathReader pathReader, int start, scoped in WildcardProgress progress)
     {
         var patternSegments = _segments;
         var matchLeadingDot = _matchLeadingDot;
@@ -45,24 +45,28 @@ public sealed partial class Glob
                     // matching a path only needs one, so the strongest result wins. When this '**' already tried a
                     // position, it also tried every following one, and gave the result to its caller.
                     var result = DirectoryContentMatch.None;
+                    if (progress.IsTried(i, pathReader.RemainingLength))
+                        return result;
+
                     while (!pathReader.IsEndOfPath)
                     {
-                        if (!memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition))
-                            return result;
-
                         if (i + 1 < patternSegments.Length)
                         {
-                            result = Max(result, MatchesDirectoryContent(pathReader, i + 1, in memo));
+                            result = Max(result, MatchesDirectoryContent(pathReader, i + 1, in progress));
                             if (result is DirectoryContentMatch.All)
                                 return result;
                         }
 
                         if (!CanMatchLeadingDot(pathReader, matchLeadingDot[i]))
+                        {
+                            progress.SetTried(i, pathReader.RemainingLength);
                             return result;
+                        }
 
                         pathReader.ConsumeSegment();
                     }
 
+                    progress.SetTried(i, pathReader.RemainingLength);
                     return Max(result, MatchesAnyNonEmptyPath(patternSegments.AsSpan(i), matchLeadingDot.AsSpan(i)));
                 }
 

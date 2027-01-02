@@ -137,8 +137,9 @@ internal sealed class RaggedSegment : Segment
                 }
             }
 
-            // Let the last '*' consume one more character, and match what follows it again
-            if (restartIndex < 0 || starReader.IsEndOfCurrentSegment)
+            // Let the last '*' consume one more character, and match what follows it again. The segments that search the
+            // whole text that is left do not match from a further position either.
+            if (restartIndex < 0 || starReader.IsEndOfCurrentSegment || (index < patternSegments.Length && patternSegments[index] is ContainsSegment or ConsumeSegmentUntilSegment))
                 return false;
 
             starReader.ConsumeInSegment(1);

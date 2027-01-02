@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Globbing.Internals;
 
 /// <summary>
@@ -17,7 +19,7 @@ internal sealed class GlobSetIndex
     private readonly IGlobEvaluatable[] _others;
     private readonly Dictionary<string, Glob[]>.AlternateLookup<ReadOnlySpan<char>>? _byName;
     private readonly Dictionary<string, Glob[]>.AlternateLookup<ReadOnlySpan<char>>? _byExtension;
-    private readonly Dictionary<string, Glob[]>.AlternateLookup<ReadOnlySpan<char>>? _byDirectoryName;
+    private readonly Dictionary<string, DirectoryNameGroup>.AlternateLookup<ReadOnlySpan<char>>? _byDirectoryName;
     private readonly Dictionary<char, Glob[]>? _byFirstCharacter;
 
     public GlobSetIndex(IGlobEvaluatable[] globs)
@@ -86,7 +88,17 @@ internal sealed class GlobSetIndex
         _others = [.. others];
         _byName = CreateLookup(byName);
         _byExtension = CreateLookup(byExtension);
-        _byDirectoryName = CreateLookup(byDirectoryName);
+        if (byDirectoryName.Count > 0)
+        {
+            var groups = new Dictionary<string, DirectoryNameGroup>(byDirectoryName.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, items) in byDirectoryName)
+            {
+                groups.Add(name, new DirectoryNameGroup(groups.Count, [.. items]));
+            }
+
+            _byDirectoryName = groups.GetAlternateLookup<ReadOnlySpan<char>>();
+        }
+
         if (byFirstCharacter.Count > 0)
         {
             _byFirstCharacter = byFirstCharacter.ToDictionary(item => item.Key, item => item.Value.ToArray());
@@ -141,10 +153,12 @@ internal sealed class GlobSetIndex
 
         if (_byDirectoryName is { } byDirectoryName)
         {
+            // A name that the path holds several times gives the same patterns, which are evaluated once
+            var evaluatedGroups = default(EvaluatedGroups);
             var pathReader = new PathReader(directory, filename, itemType);
             while (!pathReader.IsEndOfPath)
             {
-                if (byDirectoryName.TryGetValue(pathReader.CurrentSegment, out var directoryGlobs) && IsAnyMatch(directoryGlobs, directory, filename, itemType))
+                if (byDirectoryName.TryGetValue(pathReader.CurrentSegment, out var group) && evaluatedGroups.TryAdd(group.Index) && IsAnyMatch(group.Globs, directory, filename, itemType))
                     return true;
 
                 pathReader.ConsumeSegment();
@@ -195,12 +209,13 @@ internal sealed class GlobSetIndex
 
         if (_byDirectoryName is { } byDirectoryName)
         {
+            var evaluatedGroups = default(EvaluatedGroups);
             var pathReader = new PathReader(folderPath, filename, PathItemType.Directory);
             while (!pathReader.IsEndOfPath)
             {
-                if (byDirectoryName.TryGetValue(pathReader.CurrentSegment, out var globs))
+                if (byDirectoryName.TryGetValue(pathReader.CurrentSegment, out var group) && evaluatedGroups.TryAdd(group.Index))
                 {
-                    foreach (var glob in globs)
+                    foreach (var glob in group.Globs)
                     {
                         Evaluate(glob, folderPath, filename, ref result);
                         if (result is DirectoryContentMatch.All)
@@ -225,6 +240,35 @@ internal sealed class GlobSetIndex
             {
                 result = match;
             }
+        }
+    }
+
+    /// <summary>The patterns that require a path segment with a given name.</summary>
+    /// <param name="Index">The index of the group among the groups.</param>
+    /// <param name="Globs">The patterns.</param>
+    private sealed record DirectoryNameGroup(int Index, Glob[] Globs);
+
+    /// <summary>The groups of patterns that were already evaluated for a path.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct EvaluatedGroups
+    {
+        private ulong _first;
+
+        // Only allocated for the groups that do not fit in the first field
+        private HashSet<int>? _others;
+
+        /// <summary>Adds the group, and returns whether it was not evaluated yet.</summary>
+        public bool TryAdd(int index)
+        {
+            if (index >= 64)
+                return (_others ??= []).Add(index);
+
+            var mask = 1UL << index;
+            if ((_first & mask) != 0)
+                return false;
+
+            _first |= mask;
+            return true;
         }
     }
 }

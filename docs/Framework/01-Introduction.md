@@ -9,7 +9,7 @@ description: A collection of independent helpers and extension methods for strin
 
 | Topic | Helpers | Page |
 | --- | --- | --- |
-| Strings | Ordinal comparisons, prefixes and suffixes, diacritics, line splitting, Markdown escaping | [Strings](03-Strings.md) |
+| Strings | Ordinal comparisons, prefixes and suffixes, diacritics, line splitting | [Strings](03-Strings.md) |
 | Formatting and cultures | Invariant formatting, temporary cultures, ordinals, country flags | [Formatting and cultures](04-FormattingAndCultures.md) |
 | String similarity | Levenshtein and Hamming distances, Soundex, Metaphone | [String similarity](05-StringSimilarity.md) |
 | Collections | Circular buffers, double-ended queues, sorted lists, tries, multi-value dictionaries, equatable immutable collections | [Collections](06-Collections/01-Overview.md) |

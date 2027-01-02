@@ -1,6 +1,6 @@
 ---
 title: Strings
-description: Compare strings, remove prefixes, suffixes and diacritics, split lines without allocating, and escape Markdown.
+description: Compare strings, remove prefixes, suffixes and diacritics, and split lines without allocating.
 ---
 
 ## Compare strings
@@ -143,7 +143,3 @@ Assert.True(sb.StartsWith("apple"));
 <!-- endref -->
 
 [StartsWith](cref:Meziantou.Framework.StringBuilderExtensions.StartsWith) and [EndsWith](cref:Meziantou.Framework.StringBuilderExtensions.EndsWith) check the content of a `StringBuilder` without creating a string, and [TrimStart](cref:Meziantou.Framework.StringBuilderExtensions.TrimStart), [TrimEnd](cref:Meziantou.Framework.StringBuilderExtensions.TrimEnd) and [Trim](cref:Meziantou.Framework.StringBuilderExtensions.Trim) remove a repeated character at its ends. A builder that contains only this character becomes empty. To append values formatted with the invariant culture, see [Formatting and cultures](04-FormattingAndCultures.md#append-invariant-values).
-
-## Escape Markdown
-
-[MarkdownBuilder](cref:Meziantou.Framework.MarkdownBuilder) is obsolete. Use [MarkdownEscaper](cref:Meziantou.Framework.Markdown.MarkdownEscaper) from the `Meziantou.Framework.Markdown` package instead: it escapes text, code, links and table cells, and its output is checked against the Markdown parser. See [Write Markdown](../Markdown/03-SyntaxTree.md#write-markdown).

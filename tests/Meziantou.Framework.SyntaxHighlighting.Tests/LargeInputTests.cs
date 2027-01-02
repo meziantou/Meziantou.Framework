@@ -84,6 +84,16 @@ public sealed class LargeInputTests
     [InlineData("perl", "", "\\s{", "", 20000)]
     [InlineData("ruby", "", "A::", "", 20000)]
     [InlineData("swift", "", "->", "", 40000)]
+    [InlineData("coffeescript", "", "=>(", "", 24000)]
+    [InlineData("coffeescript", "", "->(", "", 24000)]
+    [InlineData("coffeescript", "", "=>](", "", 24000)]
+    [InlineData("coffeescript", "", "->](", "", 24000)]
+    [InlineData("coffeescript", "", "=>((", "", 24000)]
+    [InlineData("coffeescript", "", ",(a)x.->", "", 24000)]
+    [InlineData("coffee", "", "(=>", "", 24000)]
+    [InlineData("coffee", "", "](=>", "", 24000)]
+    [InlineData("cson", "", "(->", "", 24000)]
+    [InlineData("iced", "", "](->", "", 24000)]
     public void Highlight_LongRunOfTokens_ScalesLinearly(string language, string prefix, string token, string suffix, int size)
     {
         var smallRun = prefix + string.Concat(Enumerable.Repeat(token, size / token.Length / 4)) + suffix;

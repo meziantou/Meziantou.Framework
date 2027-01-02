@@ -277,6 +277,30 @@ race = (winner, runners...) ->
     }
 
     [Fact]
+    public void AnonymousFunctions()
+    {
+        AssertHighlighter("coffeescript",
+"""
+run (a) -> (b) => a
+each list, (x, y = (1)) -> x, -> y
+f((a) -> (a), (b))
+g = (a, (b)
+h (a)
+, (a)
+  -> a
+""",
+"""
+run (a) -&gt; (b) =&gt; a
+each list, <span class="hljs-function"><span class="hljs-params">(x, y = (<span class="hljs-number">1</span>))</span> -&gt;</span> x, <span class="hljs-function">-&gt;</span> y
+f(<span class="hljs-function"><span class="hljs-params">(a)</span> -&gt;</span> (a), (b))
+g = (a, (b)
+h (a)
+, <span class="hljs-function"><span class="hljs-params">(a)</span>
+  -&gt;</span> a
+""");
+    }
+
+    [Fact]
     public void Hello()
     {
         AssertHighlighter("coffeescript",

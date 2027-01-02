@@ -33,6 +33,7 @@ internal static partial class BeginGuards
         "asciiDocMultiLineConstrained" => Extend((state.AsciiDocSpans ??= new AsciiDocSpanIndex(input)).TryGetConstrainedEnd(index, multiLine: true, out var end), index, end, ref length),
         "asciiDocMultiLineUnconstrained" => Extend((state.AsciiDocSpans ??= new AsciiDocSpanIndex(input)).TryGetMultiLineUnconstrainedEnd(index, out var end), index, end, ref length),
         "asciiDocQuote" => Extend((state.AsciiDocSpans ??= new AsciiDocSpanIndex(input)).TryGetQuoteEnd(index, length, out var end), index, end, ref length),
+        "coffeeScriptParameters" => (state.CoffeeScriptParameters ??= new CoffeeScriptParametersIndex(input)).IsParameterList(index),
         _ => throw new InvalidOperationException($"The begin guard '{name}' does not exist."),
     };
 
@@ -44,6 +45,7 @@ internal static partial class BeginGuards
         public HeredocTerminatorIndex? HeredocTerminators;
         public MarkdownEmphasisIndex? MarkdownEmphasis;
         public AsciiDocSpanIndex? AsciiDocSpans;
+        public CoffeeScriptParametersIndex? CoffeeScriptParameters;
     }
 
     private static bool Extend(bool isClosed, int index, int end, ref int length)

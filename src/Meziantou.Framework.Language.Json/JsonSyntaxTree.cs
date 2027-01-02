@@ -140,5 +140,6 @@ public sealed class JsonSyntaxTree : SyntaxTree
         return new JsonSyntaxTree(newText, green, FilePath, isParsed: true, blender.ReusedNodeCount);
     }
 
-    protected override SyntaxTree WithRootCore(SyntaxNode root) => Create((JsonDocumentSyntax)root, FilePath);
+    protected override SyntaxTree WithRootCore(SyntaxNode root)
+        => Create(root as JsonDocumentSyntax ?? throw new ArgumentException($"The root of a JSON tree is a {nameof(JsonDocumentSyntax)}, not a {root.GetType().Name}.", nameof(root)), FilePath);
 }

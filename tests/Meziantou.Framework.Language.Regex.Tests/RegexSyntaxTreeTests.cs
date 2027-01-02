@@ -406,6 +406,16 @@ public sealed class RegexSyntaxTreeTests
     }
 
     [Fact]
+    public void WithRoot_RefusesARootThatIsNotAPattern()
+    {
+        SyntaxTree tree = RegexSyntaxTree.ParseText("a", RegexDialect.Net);
+        var other = RegexSyntaxTree.ParseText("b+", RegexDialect.Net).GetRoot();
+
+        Assert.Throws<ArgumentException>("root", () => tree.WithRoot(other.DescendantNodes().First()));
+        Assert.Equal("b+", tree.WithRoot(other).GetText().Text);
+    }
+
+    [Fact]
     public void IsEquivalentTo_IsFalseForAnotherLanguage()
     {
         var tree = RegexSyntaxTree.ParseText("a", RegexDialect.Net);

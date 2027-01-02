@@ -2864,6 +2864,15 @@ public sealed class XmlSyntaxTreeTests
     }
 
     [Fact]
+    public void WithRoot_RefusesARootThatIsNotADocument()
+    {
+        SyntaxTree tree = XmlSyntaxTree.ParseText("<a/>");
+
+        Assert.Throws<ArgumentException>("root", () => tree.WithRoot(SyntaxFactory.XmlEmptyElement("b")));
+        Assert.Equal("<b/>", tree.WithRoot(XmlSyntaxTree.ParseText("<b/>").GetRoot()).GetText().Text);
+    }
+
+    [Fact]
     public void IsEquivalentTo_IsFalseForAnotherLanguage()
     {
         var tree = XmlSyntaxTree.ParseText("<a/>");

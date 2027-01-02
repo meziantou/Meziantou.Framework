@@ -1302,6 +1302,14 @@ key without separator
     }
 
     [Fact]
+    public void WithRoot_RefusesARootThatIsNotADocument()
+    {
+        SyntaxTree tree = IniSyntaxTree.ParseText("a = 1\n");
+
+        Assert.Throws<ArgumentException>("root", () => tree.WithRoot(SyntaxFactory.IniProperty("x", "1")));
+    }
+
+    [Fact]
     public void WithRoot_KeepsTheOptionsOfTheRoot()
     {
         var options = new IniParseOptions { NameComparer = StringComparer.Ordinal, InlineComments = IniInlineCommentMode.None };

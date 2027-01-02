@@ -1713,6 +1713,14 @@ public sealed class JsonSyntaxTreeTests
     }
 
     [Fact]
+    public void WithRoot_RefusesARootThatIsNotADocument()
+    {
+        SyntaxTree tree = JsonSyntaxTree.ParseText("1");
+
+        Assert.Throws<ArgumentException>("root", () => tree.WithRoot(SyntaxFactory.JsonNumber("2")));
+    }
+
+    [Fact]
     public void Edit_RenamingADuplicateMemberRemovesItsDiagnostic()
     {
         var tree = JsonSyntaxTree.ParseText("""{"a":1, "a":2}""");

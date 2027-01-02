@@ -142,7 +142,7 @@ The other languages parse the whole text again. So do JSON and CSS for the first
 
 ## Make a tree from a root
 
-The edit methods return a node. To get a tree, with its text and diagnostics, call `tree.WithRoot(root)`, which keeps the path of the tree, or the `Create` method of the tree class of your language. See [Diagnostics after an edit](05-Diagnostics.md#diagnostics-after-an-edit).
+The edit methods return a node. To get a tree, with its text and diagnostics, call `tree.WithRoot(root)`, which keeps the path of the tree, or the `Create` method of the tree class of your language. `WithRoot` throws an `ArgumentException` for a node that is not a root of the same language; a Markdown tree takes any Markdown node, such as a paragraph. See [Diagnostics after an edit](05-Diagnostics.md#diagnostics-after-an-edit).
 
 ## Get the text changes
 

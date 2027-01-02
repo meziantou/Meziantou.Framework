@@ -232,5 +232,6 @@ public sealed class IniSyntaxTree : SyntaxTree
 
     protected override SyntaxTree WithChangedTextCore(SourceText newText) => ParseText(newText, Options, FilePath);
 
-    protected override SyntaxTree WithRootCore(SyntaxNode root) => Create((IniDocumentSyntax)root, options: null, FilePath);
+    protected override SyntaxTree WithRootCore(SyntaxNode root)
+        => Create(root as IniDocumentSyntax ?? throw new ArgumentException($"The root of an INI tree is a {nameof(IniDocumentSyntax)}, not a {root.GetType().Name}.", nameof(root)), options: null, FilePath);
 }

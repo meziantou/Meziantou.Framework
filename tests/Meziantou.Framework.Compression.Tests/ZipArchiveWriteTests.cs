@@ -349,6 +349,183 @@ public sealed class ZipArchiveWriteTests
         AssertBclReader(data, files, password: null);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task LastCommentEndsWithZip64Records(bool seekable, bool async)
+    {
+        // The position of the comment does not depend on its content
+        var position = (await WriteArchiveAsync("comment")).AsSpan().LastIndexOf("comment"u8);
+        var comment = Encoding.ASCII.GetString(ZipTestData.CreateNestedZip64Archive(position));
+        var data = await WriteArchiveAsync(comment);
+        Assert.Equal(position, data.AsSpan().LastIndexOf(Encoding.ASCII.GetBytes(comment)));
+        AssertRealEntry(data, comment);
+
+        async Task<byte[]> WriteArchiveAsync(string comment)
+        {
+            using var output = new MemoryStream();
+            var archive = new ZipArchive(seekable ? output : ZipTestData.CreateNonSeekableWriteStream(output), ZipArchiveMode.Create, leaveOpen: true);
+            var entry = archive.CreateEntry("real.txt", new ZipEntryOptions { CompressionMethod = ZipCompressionMethod.Stored, Comment = comment });
+            if (async)
+            {
+                await using (var stream = await entry.OpenAsync(TestContext.Current.CancellationToken))
+                {
+                    await stream.WriteAsync("real"u8.ToArray(), TestContext.Current.CancellationToken);
+                }
+
+                await archive.DisposeAsync();
+            }
+            else
+            {
+                using (var stream = entry.Open())
+                {
+                    stream.Write("real"u8);
+                }
+
+                archive.Dispose();
+            }
+
+            return output.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Update_LastCommentEndsWithZip64Records(bool async)
+    {
+        var original = ZipTestData.CreateArchiveWithNestedRecords(_ => [], inExtraField: false, zip64: false);
+        var comment = Encoding.ASCII.GetString(ZipTestData.CreateNestedZip64Archive(original.Length - 22));
+        var data = await UpdateAsync(original, archive => archive.GetEntry("real.txt")!.SetComment(comment), async);
+        AssertRealEntry(data, comment);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Update_LastEntryEndsWithZip64Records(bool inExtraField, bool async)
+    {
+        // The zip64 records of the archive are after the ones in the last entry: the update keeps the entry, and the records
+        var original = ZipTestData.CreateArchiveWithNestedRecords(ZipTestData.CreateNestedZip64Archive, inExtraField, zip64: true);
+        AssertRealEntry(original, comment: null);
+        AssertRealEntry(await UpdateAsync(original, archive => archive.Comment = "new comment", async), comment: null);
+        AssertRealEntry(await UpdateAsync(original, archive => archive.GetEntry("real.txt")!.SetAttributes(FileAttributes.ReadOnly), async), comment: null);
+        AssertRealEntry(await UpdateAsync(original, archive => archive.CreateEntry("new.txt").Delete(), async), comment: null);
+    }
+
+    [Fact]
+    public void LastCommentContainsZip64LocatorSignature()
+    {
+        // The zip64 records are written only when the signature is where the readers look for it
+        Assert.Equal(0x06064B50u, GetZip64Signature("PK\u0006\u0007 - not a locator"));
+        Assert.NotEqual(0x06064B50u, GetZip64Signature("PK\u0006\u0007 - not a locator."));
+        Assert.NotEqual(0x06064B50u, GetZip64Signature("PK\u0006\u0007 - not a locato"));
+
+        static uint GetZip64Signature(string comment)
+        {
+            using var output = new MemoryStream();
+            using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using var stream = archive.CreateEntry("real.txt", new ZipEntryOptions { Comment = comment }).Open();
+                stream.Write("real"u8);
+            }
+
+            var data = output.ToArray();
+            AssertRealEntry(data, comment);
+            return BitConverter.ToUInt32(data, data.Length - 22 - 20 - 56);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Update_LastExtraFieldAndCommentContainZip64LocatorSignature(bool async)
+    {
+        // The signature starts in the extra field, and ends in the comment
+        var original = ZipTestData.CreateArchiveWithNestedRecords(_ => "...PK"u8.ToArray(), inExtraField: true, zip64: false);
+        var comment = "\u0006\u0007 - not a locator";
+        var data = await UpdateAsync(original, archive => archive.GetEntry("real.txt")!.SetComment(comment), async);
+        Assert.Equal(0x06064B50u, BitConverter.ToUInt32(data, data.Length - 22 - 20 - 56));
+        AssertRealEntry(data, comment);
+    }
+
+    [Fact]
+    public void Update_DeleteAllEntries_PrependedDataEndWithZip64Records()
+    {
+        var original = ZipTestData.CreateArchiveWithNestedRecords(_ => [], inExtraField: false, zip64: false, prefix: ZipTestData.CreateNestedZip64Archive(0));
+        using var stream = new MemoryStream();
+        stream.Write(original);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            Assert.Single(archive.Entries).Delete();
+        }
+
+        var data = stream.ToArray();
+        using var result = new ZipArchive(new MemoryStream(data));
+        Assert.Empty(result.Entries);
+        using var bclArchive = new System.IO.Compression.ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
+        Assert.Empty(bclArchive.Entries);
+    }
+
+    private static async Task<byte[]> UpdateAsync(byte[] data, Action<ZipArchive> update, bool async)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(data);
+        var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true);
+        update(archive);
+        if (async)
+        {
+            await archive.DisposeAsync();
+        }
+        else
+        {
+            archive.Dispose();
+        }
+
+        Assert.NotEqual(data, stream.ToArray());
+        return stream.ToArray();
+    }
+
+    /// <summary>Checks that the only entry is "real.txt" for the readers, including one that looks for a zip64 locator first.</summary>
+    private static void AssertRealEntry(byte[] data, string? comment)
+    {
+        using (var archive = new ZipArchive(new MemoryStream(data, writable: false)))
+        {
+            var entry = Assert.Single(archive.Entries);
+            Assert.Equal("real.txt", entry.FullName);
+            Assert.Equal("real"u8.ToArray(), ZipTestData.ReadAll(entry.Open()));
+            if (comment is not null)
+            {
+                Assert.Equal(comment, entry.Comment);
+            }
+        }
+
+        using (var archive = new System.IO.Compression.ZipArchive(new MemoryStream(data, writable: false), ZipArchiveMode.Read))
+        {
+            var entry = Assert.Single(archive.Entries);
+            Assert.Equal("real.txt", entry.FullName);
+            Assert.Equal("real"u8.ToArray(), ZipTestData.ReadAll(entry.Open()));
+        }
+
+        // The locator 20 bytes before the end record, if any, gives the position of the zip64 record right before it, which
+        // has the values of the end record
+        var end = data.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
+        if (BitConverter.ToUInt32(data, end - 20) is 0x07064B50)
+        {
+            var record = end - 20 - 56;
+            Assert.Equal(record, BitConverter.ToInt64(data, end - 20 + 8));
+            Assert.Equal(0x06064B50u, BitConverter.ToUInt32(data, record));
+            Assert.Equal(1, BitConverter.ToInt64(data, record + 32));
+            Assert.Equal(BitConverter.ToUInt32(data, end + 12), BitConverter.ToInt64(data, record + 40));
+            Assert.Equal(BitConverter.ToUInt32(data, end + 16), BitConverter.ToInt64(data, record + 48));
+            Assert.Equal(record, BitConverter.ToInt64(data, record + 40) + BitConverter.ToInt64(data, record + 48));
+        }
+    }
+
     [Fact]
     public void Zip64_Auto_SmallArchiveHasNoZip64()
     {

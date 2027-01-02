@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Compression.Internals;
 using Meziantou.Framework.Compression.Internals.IO;
@@ -993,18 +994,19 @@ public sealed class ZipArchive : Archive
         var eocd = tail.AsMemory(eocdIndex);
         var eocdPosition = tailStart + eocdIndex;
 
-        uint diskNumber = BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[4..]);
-        uint centralDirectoryDisk = BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[6..]);
-        long entryCount = BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[10..]);
-        long centralDirectorySize = BinaryPrimitives.ReadUInt32LittleEndian(eocd.Span[12..]);
-        long centralDirectoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(eocd.Span[16..]);
+        // The central directory ends where the zip64 end of central directory record, or the end of central directory record, starts
+        var endRecord = new EndRecord(
+            BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[4..]),
+            BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[6..]),
+            BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[10..]),
+            BinaryPrimitives.ReadUInt32LittleEndian(eocd.Span[12..]),
+            BinaryPrimitives.ReadUInt32LittleEndian(eocd.Span[16..]),
+            eocdPosition);
         var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[20..]);
         var comment = eocd[EndOfCentralDirectoryLength..];
         _originalComment = comment[..Math.Min(commentLength, comment.Length)].ToArray();
         _comment = _options.EntryNameEncoding?.GetString(_originalComment) ?? ZipWriter.DecodeArchiveComment(_originalComment);
 
-        // The central directory ends where the zip64 end of central directory record, or the end of central directory record, starts
-        var centralDirectoryEnd = eocdPosition;
         if (eocdPosition >= Zip64LocatorLength)
         {
             var locator = await ReadAtAsync(async, eocdPosition - Zip64LocatorLength, Zip64LocatorLength, cancellationToken).ConfigureAwait(false);
@@ -1012,16 +1014,15 @@ public sealed class ZipArchive : Archive
             {
                 var zip64Disk = BinaryPrimitives.ReadUInt32LittleEndian(locator.AsSpan(4));
                 var zip64Offset = BinaryPrimitives.ReadUInt64LittleEndian(locator.AsSpan(8));
-                if (await FindZip64EndOfCentralDirectoryAsync(async, zip64Disk, zip64Offset, eocdPosition - Zip64LocatorLength, diskNumber, cancellationToken).ConfigureAwait(false) is var (record, recordPosition))
+                var needsZip64 = NeedsZip64EndOfCentralDirectory(eocd.Span);
+                if (await FindZip64EndOfCentralDirectoryAsync(async, zip64Disk, zip64Offset, eocdPosition - Zip64LocatorLength, endRecord.DiskNumber, cancellationToken).ConfigureAwait(false) is var (record, recordPosition))
                 {
-                    diskNumber = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(16));
-                    centralDirectoryDisk = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(20));
-                    entryCount = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(32)));
-                    centralDirectorySize = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(40)));
-                    centralDirectoryOffset = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(48)));
-                    centralDirectoryEnd = recordPosition;
+                    if (needsZip64 || await UsesZip64EndOfCentralDirectoryAsync(async, endRecord, record, recordPosition, cancellationToken).ConfigureAwait(false))
+                    {
+                        endRecord = ParseZip64EndOfCentralDirectory(record, recordPosition);
+                    }
                 }
-                else if (NeedsZip64EndOfCentralDirectory(eocd.Span))
+                else if (needsZip64)
                 {
                     throw new InvalidDataException("The zip64 end of central directory record of the zip archive is not found.");
                 }
@@ -1031,21 +1032,12 @@ public sealed class ZipArchive : Archive
             }
         }
 
-        var multiVolume = CheckVolumes(diskNumber);
+        var multiVolume = CheckVolumes(endRecord.DiskNumber);
+        var (_, _, entryCount, centralDirectorySize, _, centralDirectoryEnd) = endRecord;
         if (centralDirectorySize > centralDirectoryEnd)
             throw new InvalidDataException("The size of the central directory of the zip archive is invalid.");
 
-        // The central directory may not be at its offset when data is prepended to the archive (a self-extracting archive):
-        // the offsets are then shifted by the difference, as Info-ZIP does
-        var expectedPosition = GetVolumeStart(centralDirectoryDisk, multiVolume) + centralDirectoryOffset;
-        var actualPosition = centralDirectoryEnd - centralDirectorySize;
-        var delta = 0L;
-        if (expectedPosition != actualPosition && !multiVolume && !await HasCentralHeaderAtAsync(async, expectedPosition, centralDirectorySize, centralDirectoryEnd, cancellationToken).ConfigureAwait(false))
-        {
-            delta = actualPosition - expectedPosition;
-            expectedPosition = actualPosition;
-        }
-
+        var (expectedPosition, delta) = await GetCentralDirectoryPositionAsync(async, endRecord, multiVolume, cancellationToken).ConfigureAwait(false);
         if (expectedPosition < 0 || expectedPosition > centralDirectoryEnd - centralDirectorySize)
             throw new InvalidDataException("The offset of the central directory of the zip archive is invalid.");
 
@@ -1155,6 +1147,100 @@ public sealed class ZipArchive : Archive
         return BinaryPrimitives.ReadUInt32LittleEndian(eocd[12..]) is uint.MaxValue || BinaryPrimitives.ReadUInt32LittleEndian(eocd[16..]) is uint.MaxValue;
     }
 
+    private static EndRecord ParseZip64EndOfCentralDirectory(ReadOnlySpan<byte> record, long position) => new(
+        BinaryPrimitives.ReadUInt32LittleEndian(record[16..]),
+        BinaryPrimitives.ReadUInt32LittleEndian(record[20..]),
+        ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record[32..])),
+        ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record[40..])),
+        ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record[48..])),
+        position);
+
+    /// <summary>
+    /// Gets a value indicating whether the archive is read from its zip64 record, when no value of its end of central
+    /// directory record needs it. The record and its locator can be bytes of the last entry of the central directory: the
+    /// end of its comment or of its extra fields. The end record then describes another central directory than the zip64
+    /// record, and this central directory is valid.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The two records describe two central directories: the tools do not read the same entries.</exception>
+    private async ValueTask<bool> UsesZip64EndOfCentralDirectoryAsync(bool async, EndRecord endRecord, byte[] zip64Record, long zip64RecordPosition, CancellationToken cancellationToken)
+    {
+        var volumeCount = _volumes?.VolumeCount ?? 1;
+        var position = await FindAsync(endRecord).ConfigureAwait(false);
+        EndRecord? zip64EndRecord = IsValidZip64EndOfCentralDirectory(zip64Record) ? ParseZip64EndOfCentralDirectory(zip64Record, zip64RecordPosition) : null;
+        var zip64Position = zip64EndRecord is { } value ? await FindAsync(value).ConfigureAwait(false) : null;
+
+        // The usual zip64 archive: both records have the same values
+        if (zip64EndRecord is { } zip64 && zip64.EntryCount == endRecord.EntryCount && zip64.Size == endRecord.Size && (zip64.Size is 0 || zip64Position == position))
+            return true;
+
+        if (position is null || !await IsCentralDirectoryAsync(async, position.Value, endRecord.Size, endRecord.EntryCount, cancellationToken).ConfigureAwait(false))
+            return true;
+
+        if (zip64Position is not null && (zip64EndRecord!.Value.Size is 0 || await HasCentralHeaderAtAsync(async, zip64Position.Value, zip64EndRecord.Value.Size, zip64RecordPosition, cancellationToken).ConfigureAwait(false)))
+            throw new InvalidDataException("The zip archive is ambiguous: its end of central directory record and its zip64 end of central directory record describe different entries.");
+
+        return false;
+
+        async ValueTask<long?> FindAsync(EndRecord record)
+        {
+            var multiVolume = record.DiskNumber is not 0;
+            if (multiVolume && (volumeCount is 1 || record.DiskNumber + 1L != volumeCount || record.CentralDirectoryDisk >= volumeCount))
+                return null;
+
+            if (record.Size > record.End)
+                return null;
+
+            var (result, _) = await GetCentralDirectoryPositionAsync(async, record, multiVolume, cancellationToken).ConfigureAwait(false);
+            return result >= 0 && result <= record.End - record.Size ? result : null;
+        }
+    }
+
+    private static bool IsValidZip64EndOfCentralDirectory(ReadOnlySpan<byte> record)
+    {
+        for (var i = 32; i < Zip64EndOfCentralDirectoryLength; i += 8)
+        {
+            if (BinaryPrimitives.ReadUInt64LittleEndian(record[i..]) > long.MaxValue)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets a value indicating whether a range of the archive is exactly a number of central directory records.</summary>
+    private async ValueTask<bool> IsCentralDirectoryAsync(bool async, long position, long size, long entryCount, CancellationToken cancellationToken)
+    {
+        for (var i = 0L; i < entryCount; i++)
+        {
+            if (size < ZipEntryInfo.CentralHeaderLength)
+                return false;
+
+            var header = await ReadAtAsync(async, position, ZipEntryInfo.CentralHeaderLength, cancellationToken).ConfigureAwait(false);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(header) != ZipEntryInfo.CentralHeaderSignature)
+                return false;
+
+            var length = ZipEntryInfo.CentralHeaderLength + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28)) + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(30)) + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(32));
+            position += length;
+            size -= length;
+        }
+
+        return size is 0;
+    }
+
+    /// <summary>
+    /// Gets the position of the central directory, and the shift of the offsets of the archive: the central directory may not
+    /// be at its offset when data is prepended to the archive (a self-extracting archive), as Info-ZIP handles it. The
+    /// position can be out of the archive.
+    /// </summary>
+    private async ValueTask<(long Position, long Delta)> GetCentralDirectoryPositionAsync(bool async, EndRecord record, bool multiVolume, CancellationToken cancellationToken)
+    {
+        var expectedPosition = GetVolumeStart(record.CentralDirectoryDisk, multiVolume) + record.Offset;
+        var actualPosition = record.End - record.Size;
+        if (expectedPosition != actualPosition && !multiVolume && !await HasCentralHeaderAtAsync(async, expectedPosition, record.Size, record.End, cancellationToken).ConfigureAwait(false))
+            return (actualPosition, actualPosition - expectedPosition);
+
+        return (expectedPosition, 0);
+    }
+
     private async ValueTask<(byte[] Record, long Position)?> FindZip64EndOfCentralDirectoryAsync(bool async, uint disk, ulong offset, long locatorPosition, uint lastDisk, CancellationToken cancellationToken)
     {
         // At the offset of the locator; otherwise right before the locator (data prepended to the archive)
@@ -1258,4 +1344,8 @@ public sealed class ZipArchive : Archive
         var raw = new BoundedReadStream(_stream, dataStart, info.CompressedSize);
         return await ZipEntryOpener.OpenAsync(async, info, raw, info.UncompressedSize, _options, onEnd: null, isValid: null, createDecoder: null, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>The values of an end of central directory record, and its position, where the central directory ends.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct EndRecord(uint DiskNumber, uint CentralDirectoryDisk, long EntryCount, long Size, long Offset, long End);
 }

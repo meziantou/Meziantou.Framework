@@ -486,7 +486,7 @@ internal sealed class ZipWriter
         var size = buffer.TotalWritten;
         long count = records.Count;
         var end = start + size;
-        if (_zip64 is Zip64Mode.Always || count >= ushort.MaxValue || start >= ZipWriterRecord.MaxClassicValue || size >= ZipWriterRecord.MaxClassicValue)
+        if (_zip64 is Zip64Mode.Always || count >= ushort.MaxValue || start >= ZipWriterRecord.MaxClassicValue || size >= ZipWriterRecord.MaxClassicValue || NeedsZip64Locator(buffer, start))
         {
             Span<byte> record = stackalloc byte[56 + 20];
             BinaryPrimitives.WriteUInt32LittleEndian(record, Zip64EndOfCentralDirectorySignature);
@@ -519,6 +519,20 @@ internal sealed class ZipWriter
         buffer.Write(comment);
         _position += buffer.TotalWritten;
         return buffer;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the bytes before the end of central directory record can be read as a zip64 locator
+    /// (20 bytes that start with its signature): many readers look for a locator there, whatever the end record says. They
+    /// are the last bytes of the central directory (a comment, an extra field), or the data before an archive without entries,
+    /// which are not known here. The zip64 records of the archive are then written after them.
+    /// </summary>
+    private static bool NeedsZip64Locator(PendingWriteStream centralDirectory, long start)
+    {
+        if (centralDirectory.TotalWritten is 0)
+            return start > 0;
+
+        return BinaryPrimitives.ReadUInt32LittleEndian(centralDirectory.Pending[^20..]) == Zip64LocatorSignature;
     }
 
     /// <summary>Writes the headers of the directories, then bytes that are in memory (the position is already after them).</summary>

@@ -4772,7 +4772,12 @@ public sealed partial class SerializerTests : SerializerTestsBase
         AssertSerialization(new Dictionary<RomanNumeral, int> { [RomanNumeral.Ⅰ] = 1 }, "Ⅰ: 1");
         AssertSerialization((RomanNumeral)0, "0");
         AssertSerialization((RomanNumeral)64, "64");
+        AssertSerialization((RomanNumeral)(-128), "-128");
+    }
 
+    [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Enum_NameStartingWithALetterNumber_UsesInvariantCulture()
+    {
         var text = UseCulture("sv-SE", () => HumanReadableSerializer.Serialize(new[] { (RomanNumeral)(-128), RomanNumeral.Ⅰ }));
         Assert.Equal("- -128\n- Ⅰ", text);
     }

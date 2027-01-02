@@ -246,6 +246,9 @@ internal static partial class ColumnBreaker
         /// <summary>The parallel flows that were placed in the current fragmentainer.</summary>
         private readonly List<ParallelItem> _advanced = [];
         private double _position;
+
+        /// <summary>The position of the flow where the cursor starts: the content before it was placed by another cursor.</summary>
+        private readonly double _start;
         private double _displayOffset;
         private int _index;
         private int _candidateIndex;
@@ -310,6 +313,7 @@ internal static partial class ColumnBreaker
         {
             _flow = flow;
             _map = map;
+            _start = start;
             _position = start;
             _end = end;
             _index = index;
@@ -1724,11 +1728,13 @@ internal static partial class ColumnBreaker
                         origin = truncatedOrigin;
                         isTruncated = true;
                     }
-                    else if (item.BalanceResume is null && flowStart < _position - Epsilon && item.DeferredGeneration == _generation)
+                    else if (item.BalanceResume is null && flowStart < _position - Epsilon && (item.DeferredGeneration == _generation || (item.IsFloat && flowStart >= _start - Epsilon)))
                     {
                         // (an item of a track without block size at the end of the previous fragmentainer, which does not start in it, e.g.
                         // a cell that spans the next rows: the gap after the track is truncated at the break. The box of the item still
                         // ends with its last track when it grows with its contents)
+                        // (also a float fragmented apart that follows such a float: the tracks after the first one that is after the end of the
+                        // fragmentainer are not visited, but a float that the cursor reaches only now was not in its previous fragmentainers)
                         item.PushShift = item.CanGrow ? 0 : origin - truncatedOrigin;
                         origin = truncatedOrigin;
                         isTruncated = true;

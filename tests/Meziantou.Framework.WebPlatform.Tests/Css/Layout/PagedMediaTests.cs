@@ -3947,6 +3947,20 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Fact]
+    public void Pages_FloatsAfterTheEndOfABalancedColumnAreBothAtTheStartOfTheNextColumn()
+    {
+        // The two last floats are after the margin of the paragraph, which ends after the end of the first column of the last page: the break
+        // truncates the margin, and both floats start the second column. The second one is not above the page
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 60px; line-height: 13px } .r { float: right; width: 60px } p { margin: 7px 0 }</style>
+            <div style='height: 56px'></div>
+            <div style='columns: 2; column-gap: 0'>{{ExpandLineRanges("<div class=l style='padding-top: 4px'>f0-5</div><p>t0-28</p><div class=l style='padding-top: 3px'>u0-0</div><div class=r>v0-0</div><p></p>")}}</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 105, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.EndsWith(" t28-28@2:0,0 u0-0@2:200,4 v0-0@2:340,0", GetLineRanges(session.GetPages()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Pages_FloatNotAlignedWithTheTextIsNotRepeatedInAPageOfAnotherWidth()
     {
         // The float and the text beside it continue in the second page, which is narrower: the content of the page keeps the layout

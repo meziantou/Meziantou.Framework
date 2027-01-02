@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IsTrimmable>false</IsTrimmable>
-    <Version>2.0.23</Version>
+    <Version>2.0.24</Version>
     <Description>Generate compilable C# public API stubs from .NET assemblies.</Description>
     <PackageTags>public-api, api-approval, api-diff, reflection, testing</PackageTags>
     <!-- BadImageFormatException is the exception thrown by System.Reflection.Metadata when the metadata is not valid, so the checks of the reader throw it too -->

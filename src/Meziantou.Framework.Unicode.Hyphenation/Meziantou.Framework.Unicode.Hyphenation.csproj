@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework</RootNamespace>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <IsAotCompatible>true</IsAotCompatible>
     <!-- Every public member is documented (CS1591). The parameters of the private members do not have to be documented (CS1573). -->
     <DisableDocumentationWarnings>false</DisableDocumentationWarnings>

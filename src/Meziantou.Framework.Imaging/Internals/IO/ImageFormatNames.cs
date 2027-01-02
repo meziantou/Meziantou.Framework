@@ -29,6 +29,7 @@ internal static class ImageFormatNames
         ImageFormat.Dpx => "DPX",
         ImageFormat.Cineon => "Cineon",
         ImageFormat.Ktx2 => "KTX 2.0",
+        ImageFormat.JpegXr => "JPEG XR",
         ImageFormat.Custom => "custom",
         _ => "image",
     };

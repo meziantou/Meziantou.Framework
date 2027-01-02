@@ -5,7 +5,7 @@ description: Convert images to another format, render SVG drawings, set the qual
 
 ## Convert an image
 
-The tool reads and writes PNG, APNG, JPEG, GIF, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, TIFF, BMP, QOI, TGA, the Netpbm formats, ICO, CUR, ANI, OpenEXR and Radiance HDR:
+The tool reads and writes PNG, APNG, JPEG, GIF, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, JPEG XR, TIFF, BMP, QOI, TGA, the Netpbm formats, ICO, CUR, ANI, OpenEXR and Radiance HDR:
 
 ```bash
 Meziantou.Framework.FileConversion.Tool photo.jpg --output-format avif

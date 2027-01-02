@@ -46,7 +46,7 @@ public abstract class ImageEncoder
     /// <see cref="Rgba64"/> for an encoder that does not store them) before they are encoded, or <see langword="null"/> (the
     /// default) to reject them.
     /// It only applies to the outputs that do not store floating-point samples: every format but OpenEXR, Radiance HDR, PSD,
-    /// DNG, DPX, TIFF, DDS and KTX 2.0, and the DPX, TIFF, DDS and KTX 2.0 settings that cannot (<see cref="DpxEncoder"/>,
+    /// JPEG XR, DNG, DPX, TIFF, DDS and KTX 2.0, and the DPX, TIFF, DDS and KTX 2.0 settings that cannot (<see cref="DpxEncoder"/>,
     /// <see cref="TiffEncoder"/>, <see cref="DdsEncoder"/>, <see cref="Ktx2Encoder"/>). <see cref="OpenExrEncoder"/> always
     /// stores them.
     /// </summary>
@@ -153,6 +153,7 @@ public abstract class ImageEncoder
         ImageFormat.Dpx => new DpxEncoder(),
         ImageFormat.Cineon => new CineonEncoder(),
         ImageFormat.Ktx2 => new Ktx2Encoder(),
+        ImageFormat.JpegXr => new JpegXrEncoder(),
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "The format is unknown or not a defined value."),
     };
 
@@ -178,8 +179,7 @@ public abstract class ImageEncoder
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="extension"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The extension is not recognized, or names files the library reads but does not write (<c>.jpx</c>, <c>.jpf</c>,
-    /// <c>.jpx</c>, <c>.jpf</c>).
+    /// The extension is not recognized, or names files the library reads but does not write (<c>.jpx</c>, <c>.jpf</c>).
     /// </exception>
     public static ImageEncoder FromFileExtension(string extension)
     {

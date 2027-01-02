@@ -127,9 +127,9 @@ internal static partial class DecoderChecks
             FuzzAssert.True(header.Value!.Format == detected || (IsHeifFamily(header.Value.Format) && IsHeifFamily(detected)), $"The identification reports {header.Value.Format}, the detection {detected}");
         }
 
-        // TIFF, ICO and CUR files are random-access containers, and the steps of an ANI file are located by a table: the
+        // TIFF, JPEG XR, ICO and CUR files are random-access containers, and the steps of an ANI file are located by a table: the
         // reader refuses them, whatever their content
-        var isReadSequentially = detected is not (ImageFormat.Tiff or ImageFormat.Ico or ImageFormat.Cur or ImageFormat.Ani);
+        var isReadSequentially = detected is not (ImageFormat.Tiff or ImageFormat.JpegXr or ImageFormat.Ico or ImageFormat.Cur or ImageFormat.Ani);
         FuzzAssert.True(isReadSequentially || sequential.Exception is UnsupportedImageFeatureException { Feature: "Sequential reading" }, $"The reader of a {detected} file {Describe(sequential.Exception)} instead of refusing the format");
 
         // The load of a TIFF document reads its first page, and its full identification every page

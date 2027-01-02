@@ -7,7 +7,7 @@ description: A fully managed .NET library to read, write, process and draw image
 
 ## What you can do with it
 
-- **Read and write images** in PNG and animated PNG (APNG), GIF, JPEG, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, TIFF, BMP, TGA, QOI, Netpbm, ICO and CUR cursors, animated cursors (ANI) and OpenEXR. The format is detected from the content of the file, never from its extension. See [Supported formats](10-Formats/01-Overview.md).
+- **Read and write images** in PNG and animated PNG (APNG), GIF, JPEG, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, JPEG XR, TIFF, BMP, TGA, QOI, Netpbm, ICO and CUR cursors, animated cursors (ANI) and OpenEXR. The format is detected from the content of the file, never from its extension. See [Supported formats](10-Formats/01-Overview.md).
 - **Work with animations**: GIF, APNG, WebP, AVIF, HEIC and JPEG XL animations are loaded as full frames with their exact durations, and every operation applies to all the frames. See [Images, frames and animations](04-Concepts/02-ImagesFramesAndAnimations.md).
 - **Process images**: crop, resize, rotate, flip, straighten a photo, correct a perspective, blur, sharpen, detect edges, adjust the colors, equalize the histogram, reduce to a palette or to black and white. See [Processing](06-Processing/01-Overview.md).
 - **Draw**: shapes and paths, gradients, images, patterns, shadows, masks, layers and filters, with antialiasing. See [Drawing](07-Drawing/01-Overview.md).

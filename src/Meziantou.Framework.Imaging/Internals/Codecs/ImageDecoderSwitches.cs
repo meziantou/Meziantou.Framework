@@ -85,6 +85,9 @@ internal static class ImageDecoderSwitches
     [FeatureSwitchDefinition("Meziantou.Framework.Imaging.Ktx2Decoder.IsSupported")]
     public static bool Ktx2 => Get("Meziantou.Framework.Imaging.Ktx2Decoder.IsSupported");
 
+    [FeatureSwitchDefinition("Meziantou.Framework.Imaging.JpegXrDecoder.IsSupported")]
+    public static bool JpegXr => Get("Meziantou.Framework.Imaging.JpegXrDecoder.IsSupported");
+
     /// <summary>Gets a value indicating whether the decoder of a format is enabled.</summary>
     /// <param name="format">The format.</param>
     /// <returns><see langword="false"/> if the application disabled the decoder; <see langword="true"/> for a format without any built-in decoder.</returns>
@@ -114,6 +117,7 @@ internal static class ImageDecoderSwitches
         ImageFormat.Dpx => Dpx,
         ImageFormat.Cineon => Cineon,
         ImageFormat.Ktx2 => Ktx2,
+        ImageFormat.JpegXr => JpegXr,
         _ => true,
     };
 

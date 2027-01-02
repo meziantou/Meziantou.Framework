@@ -2,7 +2,7 @@
 
 A fully managed image library: PNG/APNG, GIF, JPEG, WebP, QOI, BMP, TGA, Netpbm, TIFF, ICO/CUR, ANI, AVIF (with its
 own AV1 decoder and encoder), HEIC (with its own HEVC decoder and encoder), JPEG XL (lossless and lossy,
-progressive), JPEG 2000, OpenEXR, Radiance HDR, DPX and Kodak Cineon decoding and encoding, PSD decoding (the
+progressive), JPEG 2000, JPEG XR, OpenEXR, Radiance HDR, DPX and Kodak Cineon decoding and encoding, PSD decoding (the
 composite image) and encoding (flat documents), DNG decoding and encoding (linear raw data), DDS and KTX 2.0 decoding
 and encoding (BC1 to BC7, ETC2, EAC, ASTC), lossless JPEG recompression
 (`JpegXlTranscoder`), animation-aware processing,
@@ -192,7 +192,7 @@ reference white, values outside [0, 1] are meaningful (highlights, negative out-
 - Conversions validate every frame and the poster before allocating (`Image.PrepareConversion`), which also gives the
   tone mapping its peak (`PixelConversionPlan.RequiresPeak`, the largest finite color of all the frames).
 - Codecs only see floating-point pixels when their encoder says it stores them (`ImageEncoder.StoresFloatingPointSamples`:
-  OpenEXR, Radiance HDR, PSD and DNG always, TIFF with `TiffPixelLayout.Auto` and no JPEG compression, DPX, DDS and
+  OpenEXR, Radiance HDR, PSD, DNG and JPEG XR always, TIFF with `TiffPixelLayout.Auto` and no JPEG compression, DPX, DDS and
   KTX 2.0 according to their settings): otherwise `ImageWriterCore` rejects them at
   creation unless `ImageEncoder.FloatingPointConversion` is set, and reduces each frame to an `Rgba64` copy charged to the
   writer (`EncodedPixelFormat`); `ImageCollectionWriterCore` does the same for collection entries, owned or loaded. TIFF floating-point pages are linear light unless an ICC profile describes
@@ -1630,6 +1630,24 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     (carried by `MetadataWritePlan.CineonHeader`), scaling the code values of the ranges with the samples. ImageMagick reads gray 10-bit words from the bottom and converts Cineon from log
     unless the colorspace is set (`sRGB`, `Gray` for one channel); FFmpeg has no Cineon decoder (its `.cin` is Delphine
     CIN). Encoders that store separate components share `ComponentRowReader`.
+- **JPEG XR** (`Internals/Codecs/JpegXr`). Written from ITU-T T.832 (06/2019) and ported in part from jxrlib (BSD
+  2-Clause; the ported files name their source). The container is a TIFF directory (`TiffDirectory`, magic `0x01BC`), so the codec
+  needs random access. `JpegXrCodestreamDecoder` keeps a window of macroblock rows, except that the frequency order needs
+  every band of a tile; `JpegXrMacroblockDecoder` and `JpegXrMacroblockEncoder` share the adaptive models
+  (`JpegXrTileContext`), and `JpegXrTransform` has each step of the transform next to its exact inverse.
+  - The references are `JxrDecApp` (lossless and lossy, exact) and WIC on Windows (exact, except the chroma interpolation,
+    which the standard leaves to the decoder). Known defects of jxrlib, which the library does not copy: one unit of rounding
+    for a lossy alpha plane in the codestream, half-precision overflows that wrap, a crash on 5-5-5 and 5-6-5 files without chroma,
+    a length of the alpha codestream that is the position of its end (the only length past the end of the file that is accepted), and a wrong
+    number of samples in the TIFF output of CMYK files.
+  - `Quality` uses the quantizers of `JpegXrQualityTable`, calibrated against `JpegEncoder` on photographs with
+    `ImageSimilarity`: the scale of `JxrEncApp` is another one.
+  - Entropy decoding dominates: `ReadRefinement` (the flexbits, a third of a lossless decoding) has no branch on the
+    signs, which are random. Only the color transform, the scaling and the packing of the rows have vector paths.
+  - WIC needs the IMAGE_WIDTH and IMAGE_HEIGHT tags, which the library does not read.
+  - The samples of a quantized half or single-precision plane are limited to the largest finite number (T.832 and jxrlib give
+    NaN or infinity next to it); a lossless plane keeps every bit pattern (`JpegXrPlaneHeader.IsLossless`).
+  - `JpegXrFormat.IsDescriptiveTag` is the single list of the EXIF tags that the first directory holds, for the reader and the writer.
 - **KTX 2.0** (`Internals/Codecs/Ktx2`). Written from the KTX File Format Specification 2.0 (revision 4), the
   Khronos Data Format Specification 1.4 (sections 5, 21 to 23 and 25) and Appendices C and D of the KTX specification
   (BasisLZ), never from KTX-Software, astcenc or basisu. A random-access container, like TIFF and ICO
@@ -2810,7 +2828,7 @@ dotnet publish tests/Meziantou.Framework.Imaging.AotSmoke -c Release -f net11.0 
   `ArabicPresentationForms.g.cs` (`arabic-forms`) are written by commands of the corpus generator from sources that
   are not committed and are pinned by a hash: run the command without `--write` to check that a table is what its
   sources give, after downloading them from the addresses the command names.
-- **DNG fixtures are random-access inputs.** They are the first format of the corpus that a sequential `ImageReader`
+- **DNG and JPEG XR fixtures are random-access inputs.** The DNG ones are the first format of the corpus that a sequential `ImageReader`
   rejects: `FixtureTraits.IsReadByRandomAccessOnly` removes the reader cases of the shared suites for them, a DNG file
   with a preview may end with bytes a load never reads (`FixtureTraits.HasPreview`), and its header identification
   reads the whole input (the first directory follows the samples).
@@ -2966,6 +2984,9 @@ dotnet publish tests/Meziantou.Framework.Imaging.AotSmoke -c Release -f net11.0 
   point) and FFmpeg (which does not un-matte) cross-check the decoded composite, and their differences are recorded
   with their measured errors. `PsdInteropTests` decodes files `magick` and `psd-tools write` write (`TestHarness/ExternalTools/PsdTools`), and compares the fixtures with `oiiotool`.
 
+- **JPEG XR fixtures** (`jxr` generator, `JxrCorpus.cs`, any OS). Files of `JxrEncApp`, whose reference is the pattern
+  (lossless) or the output of `JxrDecApp` (lossy). WIC only runs on Windows: when a fixture changes, decode it there
+  (`BitmapDecoder` with `PreservePixelFormat` and `IgnoreColorProfile`) and update `WicSamples`.
 - **DDS fixtures** (`dds` generator, `DdsCorpus.cs`). The generator runs on Windows only (`texconv` and `texassemble` of
   DirectXTex are Windows-only): sync the repository to a Windows machine, run it there with `--write`, and copy back
   `manifest.json`, `dds/`, `invalid/dds/` and `limit/dds/`. The uncompressed references are hand-computed by

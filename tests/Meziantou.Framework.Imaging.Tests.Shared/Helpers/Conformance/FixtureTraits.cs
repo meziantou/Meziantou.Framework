@@ -26,13 +26,13 @@ internal static class FixtureTraits
 
     /// <summary>
     /// Gets a value indicating whether the input is a random-access container that a sequential <c>ImageReader</c>
-    /// does not read (a DNG file, which the TIFF codec reads: its directories are located by offsets, the first one usually
-    /// after the samples). Its decoders buffer a stream whole, so its last byte is only delimited by the end of the input.
+    /// does not read (a DNG file, which the TIFF codec reads, and a JPEG XR file: their directories are located by offsets, in
+    /// a DNG file the first one usually after the samples). Its decoders buffer a stream whole, so its last byte is only delimited by the end of the input.
     /// </summary>
     public static bool IsReadByRandomAccessOnly(GoldenFixture fixture)
     {
         ArgumentNullException.ThrowIfNull(fixture);
-        return fixture.Entry.Format == "dng";
+        return fixture.Entry.Format is "dng" or "jxr";
     }
 
     /// <summary>

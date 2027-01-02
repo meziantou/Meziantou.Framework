@@ -66,6 +66,7 @@ public static class FixtureOptions
             "hdr" => ImageFormat.Radiance,
             "psd" => ImageFormat.Psd,
             "dng" => ImageFormat.Dng,
+            "jxr" => ImageFormat.JpegXr,
             "dds" => ImageFormat.Dds,
             "dpx" => ImageFormat.Dpx,
             "cin" => ImageFormat.Cineon,

@@ -1858,6 +1858,39 @@ public sealed class DocumentationExampleTests : IDisposable
     }
 
     [Fact]
+    public void ConvertJpegXrWritesAnSrgbPngFileAndLosslessAndLossyFiles()
+    {
+        var screenshot = GetPath("screenshot.jxr");
+        var color = new RgbaHalf((Half)4f, (Half)0.5f, (Half)0.125f, Half.One);
+        using (var source = new Image<RgbaHalf>(32, 16, color))
+        {
+            source.Save(screenshot);
+        }
+
+        var png = GetPath("screenshot.png");
+        var lossless = GetPath("lossless.jxr");
+        var lossy = GetPath("lossy.wdp");
+        Assert.Equal("JpegXr 32x16 RgbaHalf", Examples.ConvertJpegXr(screenshot, png, lossless, lossy));
+        using (var image = Image.Load<RgbaHalf>(lossless))
+        {
+            Assert.Equal(color, image.Frames[0][16, 8]); // The highlight is kept
+            Assert.Equal(ColorTransferFunction.Linear, image.Metadata.TransferFunction);
+        }
+
+        using (var image = Image.Load<Rgba64>(png))
+        {
+            var pixel = image.Frames[0][16, 8];
+            Assert.Equal(ColorTransferFunction.Srgb, image.Metadata.TransferFunction);
+            Assert.True(pixel.R > pixel.G && pixel.G > pixel.B);
+            Assert.Equal(ushort.MaxValue, pixel.A);
+        }
+
+        using var compressed = Image.Load<RgbaHalf>(lossy);
+        Assert.InRange((float)compressed.Frames[0][16, 8].R, 3.6f, 4.4f);
+        Assert.Equal(Half.One, compressed.Frames[0][16, 8].A);
+    }
+
+    [Fact]
     public void SaveJpeg2000WritesALosslessFileAndALossyCodestream()
     {
         var photo = GetPath("photo16-resolution.png");

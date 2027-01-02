@@ -22,6 +22,7 @@ description: Save to a file or a stream, choose the format and its settings, han
 | `.jp2` | JPEG 2000 file, lossless |
 | `.j2k`, `.j2c`, `.jpc` | JPEG 2000 codestream, lossless |
 | `.jph`, `.jhc` | HTJ2K (high-throughput JPEG 2000) file or codestream, lossless |
+| `.jxr`, `.wdp`, `.hdp` | JPEG XR, lossless |
 | `.tif`, `.tiff` | TIFF |
 | `.bmp`, `.dib` | BMP |
 | `.tga`, `.icb`, `.vda`, `.vst` | TGA |
@@ -123,6 +124,7 @@ The animation settings and the frame durations are never affected. A malformed E
 | [TiffEncoder](cref:Meziantou.Framework.Imaging.Formats.TiffEncoder) | As 32-bit floats, with [TiffPixelLayout.Auto](cref:Meziantou.Framework.Imaging.Formats.TiffPixelLayout.Auto) and a compression other than JPEG |
 | [DpxEncoder](cref:Meziantou.Framework.Imaging.Formats.DpxEncoder) | As 32-bit floats, with the default bit depth or a `BitDepth` of 32 |
 | [DdsEncoder](cref:Meziantou.Framework.Imaging.Formats.DdsEncoder), [Ktx2Encoder](cref:Meziantou.Framework.Imaging.Formats.Ktx2Encoder) | With the default texture format (the depth of the pixels) or a floating-point or signed one: 16 and 32-bit floats, BC6H, signed BC4 and BC5 (and signed EAC for KTX 2.0) |
+| [JpegXrEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegXrEncoder) | Always: half precision without loss or with loss, single precision with loss only |
 
 Every other encoder, and these ones with the other settings, rejects them before writing, unless [ImageEncoder.FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) gives the options of their reduction to 16-bit integers: a tone mapping for the highlights, or clipping. The floating-point gray formats are stored the same way, and are reduced to [Gray16](cref:Meziantou.Framework.Imaging.Gray16) or [La32](cref:Meziantou.Framework.Imaging.La32) (widened to [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) for an encoder that does not store them). See [Pixel formats](../04-Concepts/05-PixelFormats.md#floating-point-and-high-dynamic-range).
 

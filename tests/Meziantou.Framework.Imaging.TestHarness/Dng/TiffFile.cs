@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Meziantou.Framework.Imaging.TestHarness.Dng;
 
-/// <summary>A minimal reader of classic TIFF directories (TIFF 6.0, section 2), independent of the library: entries and their values as numbers, bytes or strings.</summary>
+/// <summary>A minimal reader of classic TIFF directories (TIFF 6.0, section 2), those of the JPEG XR files included, independent of the library: entries and their values as numbers, bytes or strings.</summary>
 public sealed class TiffFile
 {
     public TiffFile(byte[] data)
@@ -13,7 +13,7 @@ public sealed class TiffFile
         ArgumentNullException.ThrowIfNull(data);
         Data = data;
         IsBigEndian = data[0] == (byte)'M';
-        if (ReadUInt16(2) != 42)
+        if (ReadUInt16(2) is not (42 or 0x01BC or 0x00BC))
             throw new InvalidDataException("Not a classic TIFF file.");
 
         FirstDirectory = ReadUInt32(4);

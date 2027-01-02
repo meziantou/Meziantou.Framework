@@ -201,6 +201,7 @@ public sealed class FormatDetectionTests
     [InlineData(ImageFormat.OpenExr, "OpenEXR", "image/x-exr", ".exr")]
     [InlineData(ImageFormat.Radiance, "Radiance HDR", "image/vnd.radiance", ".hdr")]
     [InlineData(ImageFormat.Psd, "PSD", "image/vnd.adobe.photoshop", ".psd")]
+    [InlineData(ImageFormat.JpegXr, "JPEG XR", "image/jxr", ".jxr")]
     [InlineData(ImageFormat.Dds, "DDS", "image/vnd-ms.dds", ".dds")]
     public void FormatsDescribeTheirNameMimeTypeAndExtension(ImageFormat format, string name, string mimeType, string extension)
     {
@@ -301,6 +302,8 @@ public sealed class FormatDetectionTests
     [InlineData(".heifs", ImageFormat.Heic)]
     [InlineData(".j2k", ImageFormat.Jpeg2000)]
     [InlineData(".jph", ImageFormat.Jpeg2000)]
+    [InlineData(".wdp", ImageFormat.JpegXr)]
+    [InlineData(".hdp", ImageFormat.JpegXr)]
     [InlineData("", ImageFormat.Unknown)]
     [InlineData(".", ImageFormat.Unknown)]
     [InlineData("..png", ImageFormat.Unknown)]

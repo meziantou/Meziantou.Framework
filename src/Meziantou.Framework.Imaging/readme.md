@@ -7,7 +7,7 @@ lossy, progressive), JPEG 2000 (lossless and lossy), OpenEXR and Radiance HDR (h
 samples) and DPX (film scans and video frames) decoding and encoding, PSD/PSB (the composite image of Adobe Photoshop
 documents, and flat documents) decoding and encoding, DNG (raw camera images, and linear raw files) decoding and
 encoding, DDS texture decoding and encoding (BC1 to BC7), Kodak Cineon decoding and encoding, KTX 2.0 (GPU textures)
-decoding and encoding (BCn, ETC2, EAC, ASTC), lossless JPEG recompression, animation-aware processing, vector drawing, ICC color
+decoding and encoding (BCn, ETC2, EAC, ASTC), JPEG XR (lossless and lossy) decoding and encoding, lossless JPEG recompression, animation-aware processing, vector drawing, ICC color
 conversion, and bounded-memory streaming.
 
 - Static PNG, animated PNG (APNG), GIF, baseline/progressive/lossless JPEG, WebP (still and animated, lossless and lossy), QOI,
@@ -155,6 +155,7 @@ copied from code that compiles, and most of them also run in the test suite.
   - [DPX](#dpx)
   - [Cineon](#cineon)
   - [KTX 2.0](#ktx-20)
+  - [JPEG XR](#jpeg-xr)
 - [Limitations](#limitations)
 
 ## Quick start
@@ -269,6 +270,7 @@ decoded or encoded approximately; see [Format reference](#format-reference) and 
 | DPX | The first image element: R, G, B, A or Y alone, RGB, RGBA, ABGR, Cb, Y, Cr 4:4:4 and 4:2:2 with or without alpha (converted to RGB); 1, 8, 10, 12 and 16-bit integers, 32 and 64-bit floats; filled (methods A and B) and packed components; both byte orders, versions 1.0 and 2.0; the orientation and the pixel aspect ratio; the headers in `Metadata.DpxHeader` (time code, edge code, frame rate, creator); linear and television transfers as labels. Run-length encoded and encrypted elements are rejected | One RGB, RGBA or luma element of 8, 10 or 12 (filled with method A), 16-bit or 32-bit floating-point components, big-endian (default) or little-endian; the orientation, the pixel aspect ratio, the transfer and colorimetric codes | `.dpx` |
 | Cineon | Gray and RGB images of 1 to 16-bit samples, pixel interleaved, in every cell packing; both byte orders; the orientation; the header in `Metadata.CineonHeader` | Gray and RGB images, big-endian, pixel interleaved: 10 bits with packing 5 (one RGB pixel or three gray samples per 32-bit word, from the top), or 8 and 16-bit streams whose lines end on a 32-bit word (packing 0 for RGB, 5 for gray); the orientation; the fields of `Metadata.CineonHeader` copied; no transparency | `.cin` (10 bits for 8-bit pixels, 16 bits for 16-bit pixels) |
 | KTX 2.0 | Textures of one to three dimensions, arrays, cube maps and mip levels (every subresource an `ImageCollection` entry, `Image.Load` the base level of the first face of the first layer, or the frames of a `KTXanimData` animation); uncompressed 8/16-bit UNORM and sRGB, 16/32-bit float and packed formats (`R5G6B5`, `R4G4B4A4`, `A2B10G10R10`, `B10G11R11`, `E5B9G9R9`); BC1 to BC7 (BC4 and BC5 unsigned and signed, BC6H unsigned and signed); ETC2, EAC (unsigned and signed); ASTC 2D LDR (sRGB, UNORM as halves) and HDR; Basis Universal ETC1S (BasisLZ) and UASTC; Zstandard and ZLIB supercompression; `KTXswizzle` applied, `KTXorientation` reported as the orientation; color labels from the data format descriptor | `Ktx2Encoder`: R8, R8G8, R8G8B8A8, R16, R16G16B16A16 (UNORM, SFLOAT), R32G32B32A32_SFLOAT (the default: the format that keeps the pixels), BC1 to BC7, ETC2 (RGB, A1, RGBA), EAC (R11, RG11, signed), ASTC LDR of every 2D size; `_SRGB` or `_UNORM` from the transfer function; generated mip levels; cube maps and arrays from an `ImageCollection`; ZLIB supercompression | `.ktx2` |
+| JPEG XR | Files of ITU-T T.832 and of HD Photo (Windows Media Photo), version 0 and 1 of the container; spatial and frequency order, tiles, the three overlap modes, 4:0:0, 4:2:0, 4:2:2 and 4:4:4 chroma, missing flexbits, high-pass and low-pass bands; black and white, gray, RGB and RGBA of 5 to 16 bits, half, single, fixed-point and RGBE samples (linear light), straight and premultiplied alpha in a plane or a codestream, CMYK (as CMYK pixels or with a color conversion); resolution, orientation, ICC/EXIF/XMP | Lossless or lossy (quality, 4:4:4, 4:2:2 or 4:2:0 chroma, overlap mode, tiles), spatial order: gray, RGB and RGBA of 8 and 16 bits and half precision, CMYK of 8 and 16 bits, single precision with loss only; alpha in its own codestream, never quantized; resolution, orientation, ICC/EXIF/XMP | `.jxr`, `.wdp`, `.hdp` (lossless by default) |
 | ANI | Animated cursors: icon and cursor frames (PNG and DIB), rate and sequence tables, hotspots, title and author | One cursor image per frame (PNG or 32-bit DIB), hotspots, identical frames stored once, title and author (seekable destination) | `.ani` |
 
 ## Usage guide
@@ -792,7 +794,7 @@ they convert to the color formats with their level in the three colors, exactly;
 rules of `RgbaFloat`. A gray file of floating-point samples loads in them rather than in `RgbaFloat`: OpenEXR luminance
 files (`GrayHalf`, `GrayFloat`, or `LaFloat` with alpha), the gray floating-point pages of TIFF, gray JPEG XL files,
 32-bit grayscale PSD documents, monochrome linear raw DNG files (`GrayFloat`), DPX luma and single-color elements
-(`GrayFloat`, `LaFloat` for an alpha element) and the gray floating-point textures of KTX 2.0. `OpenExrEncoder` writes
+(`GrayFloat`, `LaFloat` for an alpha element), gray JPEG XR files and the gray floating-point textures of KTX 2.0. `OpenExrEncoder` writes
 them as a `Y` channel (and `A`), `TiffEncoder` as one or two floating-point samples, and `DpxEncoder` writes `GrayFloat`
 and `GrayHalf` as a floating-point luma element; the other encoders reduce them with `ImageEncoder.FloatingPointConversion`
 to `Gray16` or `La32` (widened to `Rgba64` when they do not store those). The processing operations work on a copy in the
@@ -874,7 +876,7 @@ always opaque. The controls:
 | 8-bit precision, when encoding 16-bit BMP (`Bgr565`, `Bgr555`: 5 or 6 bits per channel) | `BmpEncoder.AllowBitDepthReduction` |
 | 16-bit precision, when loading or converting | Request the narrower type explicitly (`Load<Rgba32>`, `CloneAs<Gray8>`) |
 | Floating-point samples outside the range of the destination (outside [0, 1] for integers, beyond ±65,504 for `RgbaHalf`) | `PixelConversionOptions.OutOfRangeSamples` (`Clip`), or `PixelConversionOptions.ToneMapping` for the highlights; samples that are not numbers are always rejected |
-| Floating-point samples, when encoding a format that does not store them (all but OpenEXR, Radiance HDR, PSD, DNG, DPX, TIFF, DDS and KTX 2.0, and the TIFF palette, bilevel and JPEG settings, DPX with integer components, and DDS and KTX 2.0 with an integer texture format) | `ImageEncoder.FloatingPointConversion`: the options of the reduction to `Rgba64`, after which the rules of the encoder apply (`AllowBitDepthReduction` for an 8-bit format) |
+| Floating-point samples, when encoding a format that does not store them (all but OpenEXR, Radiance HDR, PSD, DNG, JPEG XR, DPX, TIFF, DDS and KTX 2.0, and the TIFF palette, bilevel and JPEG settings, DPX with integer components, and DDS and KTX 2.0 with an integer texture format) | `ImageEncoder.FloatingPointConversion`: the options of the reduction to `Rgba64`, after which the rules of the encoder apply (`AllowBitDepthReduction` for an 8-bit format) |
 | Float and 16-bit precision, when encoding OpenEXR half samples | `OpenExrEncoder.AllowBitDepthReduction` (with `PixelType = Half`); samples beyond ±65,504 are rejected, after the multiplication of the colors by alpha |
 | sRGB-encoded samples, an ICC profile (other than the one made for the chromaticities of a file) or a non-linear CICP description, when encoding OpenEXR (it stores linear light only) | `ImageEncoder.MetadataHandling` (the samples are written as they are), or convert the image to linear light first |
 | Negative colors, infinities and samples that are not numbers, when encoding Radiance HDR | None: they are rejected (clamp the colors first); the 8-bit mantissas of RGBE are the format itself, like a lossy compression |
@@ -4420,14 +4422,14 @@ content light level, the mastering display color volume and text entries.
   sRGB. Decoders keep it, encoders write it (for example PNG `iCCP`, JPEG APP2), conversions keep it only when it can
   still label the converted pixels (gray profile for gray formats, RGB profile for color formats). Colors are converted
   only on request (see [Color management](#color-management)). A CMYK image (a JPEG file, a TIFF page, a JPEG 2000
-  file, a JPEG XL file with a black channel or a PSD document) is rejected by an untyped load unless the load asks for its conversion (`CmykConversionOptions`); JPEG files,
-  TIFF pages and PSD documents load as they are as `Cmyk32`/`Cmyk64` pixels.
+  file, a JPEG XL file with a black channel, a PSD document or a JPEG XR file) is rejected by an untyped load unless the load asks for its conversion (`CmykConversionOptions`); JPEG files,
+  TIFF pages, PSD documents and JPEG XR files load as they are as `Cmyk32`/`Cmyk64` pixels.
 - **Transfer functions are labels too.** `Metadata.TransferFunction` is `Srgb` (the default: sRGB samples, or as described
   by the ICC profile) or `Linear` (linear-light samples, declared by a QOI colorspace of 1 or by a JPEG XL color
   encoding with the sRGB primaries and a linear transfer function). Only `ConvertColorProfile` converts the pixels (and
   resets the label); linear-light resizing filters `Linear` samples directly. A file stores the label as a field (QOI,
-  JPEG XL, DPX, KTX 2.0), or because its samples are linear light (OpenEXR, Radiance HDR, floating-point TIFF, PSD and
-  DNG): the other encoders treat `Linear` as metadata they cannot store, so the samples are never silently relabeled as
+  JPEG XL, DPX, KTX 2.0), or because its samples are linear light (OpenEXR, Radiance HDR, floating-point TIFF, PSD,
+  JPEG XR and DNG): the other encoders treat `Linear` as metadata they cannot store, so the samples are never silently relabeled as
   sRGB. AVIF, HEIC and PNG have no field for the label, but a linear CICP description that they store says the same. The
   label is the one of linear sRGB samples: it is equivalent to a linear CICP description of BT.709 primaries, and linear
   samples of other primaries (BT.2020, P3) are only written to a format that stores their description.
@@ -4500,7 +4502,9 @@ linear transfer function and a CICP color description; it stores no resolution a
 ICC profile (in its color specification box: a grayscale profile or a matrix-based RGB profile, the only ones the
 format allows there), the resolution (capture resolution box), EXIF, which carries the orientation, and XMP (UUID
 boxes); it stores no text entry, no CICP color description and no linear transfer function, and a JPEG 2000 codestream
-written without a file stores no metadata at all. Unknown chunks, segments, boxes and extensions are skipped on decode
+written without a file stores no metadata at all. A JPEG XR file stores an ICC profile, EXIF (without its thumbnail),
+XMP, the resolution and the orientation, and its floating-point samples are linear light; it stores no text entry and no
+CICP color description. Unknown chunks, segments, boxes and extensions are skipped on decode
 and not round-tripped.
 
 <!-- ref:../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_EditMetadata;format=md-fenced-code-block;dedent=true -->
@@ -5105,7 +5109,7 @@ TGA trailer, the last sample of a plain Netpbm raster, a GIF without trailer in 
 prefix) and every byte the limit allows was read, one more byte is read and discarded to tell an input that ends there from
 a longer one. It is the only byte ever read past the limit, and it is never decoded.
 
-TIFF, ICO, CUR and ANI are random-access containers: on a seekable source, only the bytes their structure points at are read
+TIFF, ICO, CUR, ANI, DNG, JPEG XR and KTX 2.0 are random-access containers: on a seekable source, only the bytes their structure points at are read
 (the stream position afterward is unspecified). Synchronous path and seekable-stream loads charge the cumulative bytes
 read to `MaxEncodedBytes`, including repeated reads of the same range: they may succeed with a limit below the input
 length, or need more than that length when ranges are read repeatedly. Span, non-seekable and asynchronous loads instead
@@ -5175,7 +5179,7 @@ output.
 | JPEG XL | Optional; any count, without seeking (a frame is written when the next one, or the completion, tells whether it is the last) |
 | ANI | Optional; any count, with a seekable destination (the counts and sizes are patched at completion) |
 | AVIF, HEIC | Required; an image sequence (any count other than 1) needs a seekable destination (its index is written at completion, in the room that the count reserves) |
-| JPEG, JPEG 2000, QOI, BMP, TGA, Netpbm, TIFF, ICO/CUR | Optional; exactly one frame |
+| JPEG, JPEG 2000, JPEG XR, QOI, BMP, TGA, Netpbm, TIFF, ICO/CUR | Optional; exactly one frame |
 
 `Complete` checks that at least one frame was written and that the count matches. Errors detected before any work
 (state, order, frame size or pixel type, a frame duration the format cannot store) leave the writer usable; a failure once
@@ -5254,7 +5258,7 @@ pixels only), `.tif`/`.tiff`, `.ico`, `.cur`, `.ani`, `.avif`/`.avifs` (lossless
 lossless by default), `.j2k`/`.j2c`/`.jpc` (a JPEG 2000 codestream, lossless by default), `.jph`/`.jhc` (a JPH file or
 a codestream of the high-throughput block coder, lossless by default), `.exr` (OpenEXR, ZIP), `.hdr`/`.pic` (Radiance
 HDR, run-length encoded), `.dpx` (big-endian DPX at the depth of the pixels), `.psd` (PackBits PSD), `.psb` (PackBits PSB),
-`.dng` (linear raw DNG), `.cin` (Cineon, 10 bits for 8-bit pixels), `.dds` and `.ktx2` (uncompressed, at the depth of
+`.dng` (linear raw DNG), `.jxr`/`.wdp`/`.hdp` (JPEG XR, lossless by default), `.cin` (Cineon, 10 bits for 8-bit pixels), `.dds` and `.ktx2` (uncompressed, at the depth of
 the pixels); anything else throws `ArgumentException`, the `.jpx` and `.jpf` extensions included (these files are read,
 not written). An eager save validates the whole image against the output (animation, poster,
 durations, alpha, precision, metadata) before writing anything.
@@ -5274,7 +5278,7 @@ same rules apply, before any output: alpha to JPEG needs `BackgroundColor`, 16 b
 `InvalidOperationException`, and one that was removed or replaced, or whose image is disposed, throws
 `ObjectDisposedException`.
 
-OpenEXR, Radiance HDR, PSD, DNG, DPX, TIFF, DDS and KTX 2.0 store floating-point samples: `OpenExrEncoder` writes `RgbaFloat` and `RgbaHalf` images using the sample
+OpenEXR, Radiance HDR, PSD, DNG, JPEG XR, DPX, TIFF, DDS and KTX 2.0 store floating-point samples: `OpenExrEncoder` writes `RgbaFloat` and `RgbaHalf` images using the sample
 type and alpha conversion described in [OpenEXR](#openexr), and
 `TiffEncoder` writes them as 32-bit floats (see [TIFF and BigTIFF](#tiff-and-bigtiff)) with `TiffPixelLayout.Auto` and a
 compression that is not `TiffCompression.Jpeg`. The settings of DPX, DDS and KTX 2.0 that select integer samples do not
@@ -7235,6 +7239,63 @@ public static void SaveKtx2Texture(string inputPath, string outputPath)
 | Losses | As for DDS: `AllowBitDepthReduction` (16-bit pixels in the 8-bit formats, BCn, ETC2, ASTC, or the 11 bits of EAC), `AllowChannelReduction`, and the values of the floating-point and signed formats checked |
 | Memory and parallelism | As for DDS; `Supercompression` also keeps the compressed levels in memory |
 
+### JPEG XR
+
+JPEG XR (ITU-T T.832 | ISO/IEC 29199-2; `.jxr`, and `.wdp` or `.hdp` under its former names, Windows Media Photo and HD
+Photo) is the format of the HDR screenshots of Windows. The codec is fully managed: it follows the standard, with parts
+ported from jxrlib, the reference implementation of Microsoft (see `THIRD-PARTY-NOTICES.md`).
+
+<!-- ref:../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_JpegXr;format=md-fenced-code-block;dedent=true -->
+```csharp
+public static string ConvertJpegXr(string screenshotPath, string pngPath, string losslessPath, string lossyPath)
+{
+    // An HDR screenshot of Windows holds half-precision, linear-light pixels: a tone mapping brings its highlights
+    // in the range of integer pixels, which are then encoded as sRGB for the PNG file
+    using (var display = Image.Load<Rgba64>(screenshotPath, new ImageDecodeOptions
+    {
+        Conversion = new PixelConversionOptions { ToneMapping = new HdrToneMappingOptions() },
+    }))
+    {
+        display.ConvertColorProfile(IccProfile.Srgb);
+        display.Save(pngPath);
+    }
+
+    // Lossless by default: the pixels are stored with the precision they have
+    using var image = Image.Load(screenshotPath);
+    image.Save(losslessPath);
+
+    // Lossy: the quality is on the scale of the JPEG encoder; the opacity stays exact
+    image.Save(lossyPath, new JpegXrEncoder { Compression = JpegXrCompression.Lossy, Quality = 80 });
+
+    var info = Image.Identify(losslessPath);
+    return $"{info.Format} {info.Size.Width}x{info.Size.Height} {info.PixelFormat}";
+}
+```
+<!-- endref -->
+
+| Pixel format of the file | Loaded as |
+| --- | --- |
+| BlackWhite, 8bppGray | `Gray8` |
+| 16bppGray | `Gray16` |
+| 24bppRGB, 24bppBGR, 32bppRGB, 32bppBGR, 16bppBGR555, 16bppBGR565 | `Rgb24` |
+| 32bppRGBA, 32bppBGRA, 32bppPRGBA, 32bppPBGRA | `Rgba32` |
+| 48bppRGB, 32bppBGR101010 | `Rgb48` |
+| 64bppRGBA, 64bppPRGBA | `Rgba64` |
+| Half-precision gray; RGB and RGBA | `GrayHalf`; `RgbaHalf` |
+| Single-precision and fixed-point gray; RGB and RGBA; 32bppRGBE | `GrayFloat`; `RgbaFloat` |
+| 32bppCMYK, 64bppCMYK (and the CMYKDIRECT ones) | `Cmyk32`, `Cmyk64` |
+
+Lossless files decode to the samples that were encoded, and lossy ones to the samples of jxrlib. The standard leaves the
+interpolation of the 4:2:0 and 4:2:2 chroma to the decoder: the one of the library is the example of the standard, which
+jxrlib uses too, and the Windows codec (WIC) uses another one, so its colors differ a little for these files. WIC also
+turns the pixels of a file with an orientation, which the library only reports in `Metadata.Orientation`.
+
+`JpegXrEncoder` writes one image in spatial order. `Compression` is lossless by default. `Quality` is on the scale of
+`JpegEncoder.Quality`. The opacity is always lossless. Half-precision samples are stored as integers of their sign and
+magnitude, so a lossless file gives them back exactly, except that a negative zero becomes a positive one.
+Single-precision samples keep 13 bits of mantissa, and need `JpegXrCompression.Lossy`. An image of at most 16 pixels wide
+with subsampled chroma cannot have two levels of overlap: `JpegXrOverlap.TwoLevels` is then written as one level.
+
 ## Limitations
 
 Everything below is rejected explicitly (never decoded or encoded approximately) or documented as lossy.
@@ -7275,6 +7336,7 @@ Everything below is rejected explicitly (never decoded or encoded approximately)
 | DNG | Decoding: vendor raw formats (CR2/CR3, NEF, ARW, RAF, ORF, ...) are not read: they are not documented. Rejected with `UnsupportedImageFeatureException` (also from `Identify`): staggered color filter arrays (`CFALayout` other than 1), non-square pixels (`DefaultScale`), a third calibration and custom illuminants (DNG 1.6), signed and 17- to 32-bit integer samples, planar raw data, `SubTileBlockSize`, a `DNGBackwardVersion` newer than 1.7.1, and the required opcodes WarpFisheye, TrimBounds, WarpRectilinear2 and those of later versions (skipped when optional, and in [lenient decoding](#lenient-decoding)). The rendering is colorimetric: the hue/saturation maps, look table, tone curve and gain table map of the profile, the default user crop and the noise and sharpening hints are not applied. The demosaicing is bilinear (documented, deterministic): it matches no other reader pixel for pixel (the DNG SDK differs by up to 12 levels of 8-bit sRGB at the edges and in the gradients of the test scenes, LibRaw more); the stages before it are exact (`DngRawImage`). The previews are decoded as TIFF pages without their `PreviewColorSpace`. Lossless JPEG frames of DNG 1.0 (the 16-bit deviation of their encoder) are read as the JPEG specification codes them. Encoding: linear raw data only: no color filter array, no transparency, no CMYK, no preview, no EXIF |
 | DDS | Encoding: no volume textures, no partial cube maps, and the formats listed in the support matrix only (no packed 16-bit, 10-bit, shared-exponent or typeless formats). Decoding, rejected with `UnsupportedImageFeatureException`: premultiplied alpha (`DXT2`, `DXT4`, `DDS_ALPHA_MODE_PREMULTIPLIED`; the library never divides colors by their alpha), video and palette formats (YUY2, NV12, P8...), depth and stencil formats, integer (`_UINT`, `_SINT`) and most signed normalized formats, the typeless formats without a single reading (`BC6H_TYPELESS`, `R32G32B32A32_TYPELESS`...), channels wider than 16 bits; the masks of a legacy header are read as written (DirectXTex swaps red and blue in the 10:10:10:2 layouts) |
 | KTX 2.0 | Encoding: no 3D textures, no ASTC HDR blocks (the ASTC encoder writes LDR endpoint modes only), no Basis Universal (ETC1S, UASTC), no Zstandard (ZLIB only), no packed formats. Decoding, rejected with `UnsupportedImageFeatureException` (also from `Identify`): PVRTC; the YCbCr formats (subsampled and multi-planar); 3D ASTC blocks; depth and stencil formats; the uncompressed SNORM, integer, `SCALED` and 64-bit formats; vendor supercompression schemes; premultiplied alpha (`KHR_DF_FLAG_ALPHA_PREMULTIPLIED`: dividing by alpha would lose precision); `VK_FORMAT_UNDEFINED` with a color model other than ETC1S and UASTC; primaries or transfer functions H.273 does not enumerate (ACES, Adobe RGB, PAL 525, BT.1886, S-Log, ...), and floating-point samples with a non-linear transfer function. The UASTC HDR files of basisu 2 (`ASTC_4x4_SFLOAT` with the color model 167, which the specification does not define) are rejected too. `KTXastcDecodeMode` `rgb9e5` is reported only (halves are kept). The ASTC error color and the UASTC reserved mode are `InvalidImageContentException`. The depth axis of `KTXorientation` (`i`, `o`) is reported, not applied |
+| JPEG XR | Decoding, rejected with `UnsupportedImageFeatureException` (also from `Identify`): CMYK with an alpha channel, the N-channel pixel formats, unknown pixel formats, other versions of the codestream than the standard and its preliminary one, tile stretching. 32-bit fixed-point samples are rounded to single precision, and premultiplied colors are divided by their alpha and rounded. The image is always decoded whole, on one thread, and a sequential `ImageReader` does not read the format. Encoding: no lossless single-precision samples, no gray with alpha (written as RGBA), no frequency order, no trimmed bands, no premultiplied alpha; of EXIF, the thumbnail, the interoperability directory and the tags of the layout of a TIFF image are dropped |
 | Text | In vertical lines, no compression of punctuation; ruby annotations only over their base, without overhang; a synthetic bold is not in the path of a layout nor in a stroked text; the pen of a style (`TextStyle.Outline`) strokes glyphs, not decorations, and has a width in pixels that a text fitted to a box does not scale; a text is fitted to a box by trying sizes, each with a whole layout; greedy line breaking by default, optimal (total-fit) breaking without fitness classes; justification without kashida and without priorities; no device adjustment of positions; hinting is opt-in (`TextLayoutOptions.Hinting`), without the variations of the control values (`cvar`) and without the hints of CFF outlines; subpixel (LCD) rendering is opt-in (`TextLayoutOptions.SubpixelRendering`), for layouts filled at a point with a solid color on 8- and 16-bit RGB images; an installed font is never used by itself: it is loaded with `Font.LoadInstalled`, or used for the characters the fonts of a stack lack with `FontStack.WithInstalledFallback`, whose choice depends on the fonts of the machine; along a path, glyphs are turned but not warped; see [Text](#text) |
 | Fonts | No font of the system unless one is asked for (`Font.LoadInstalled`, `FontStack.WithInstalledFallback`, `SystemFontCollection`), no bitmap font outside OpenType (BDF, PCF, `.fon`), no bitmap glyph of several bits per pixel without colors, no multiple master, CID-keyed or stroked Type 1 font and no Type 3 font, no hints of CFF outlines and Type 1 fonts; see [Fonts](#fonts) |
 | API | Custom pixel types (`ICustomPixel<TSelf>`) convert from and to a built-in storage format, which the image stores: `Image<TPixel>`, the codecs, the readers and writers and the processing operations take the built-in pixel types only; the extension points are custom codecs and encoders, custom pixel operations, custom pixel types and a buffer allocator ([Extension points](#extension-points)); implementation types are internal |

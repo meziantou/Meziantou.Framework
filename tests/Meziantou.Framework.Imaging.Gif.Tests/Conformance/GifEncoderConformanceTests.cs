@@ -111,7 +111,7 @@ public sealed class GifEncoderConformanceTests
             {
                 if (verification.Errors[i] is { } error)
                 {
-                    AssertQuality(error, encoder, $"{context}, frame {i}");
+                    AssertQuality(error, encoder, isNoisy: fixture.Entry.Format == "jxr", $"{context}, frame {i}");
                 }
             }
 
@@ -187,12 +187,15 @@ public sealed class GifEncoderConformanceTests
     /// <summary>
     /// Quantization criteria of quantized (not exactly representable) frames, measured on the opaque pixels of the corpus
     /// references: the palette must track the colors (bounded mean error and channel bias); dithering trades a larger
-    /// per-pixel error for an unbiased average.
+    /// per-pixel error for an unbiased average. The pattern of the JPEG XR fixtures has noise in every channel, so nearly every
+    /// pixel has its own color, far from the others: 256 colors are further from them.
     /// </summary>
-    private static void AssertQuality(ReconstructionError error, GifEncoder encoder, string context)
+    private static void AssertQuality(ReconstructionError error, GifEncoder encoder, bool isNoisy, string context)
     {
         var (minimumPsnr, maximumMean, maximumBias) = (encoder.Quantization.MaxColors, encoder.Quantization.Dithering) switch
         {
+            (256, DitheringMode.None) when isNoisy => (31d, 5.8, 1d),
+            (256, _) when isNoisy => (29.5, 6.6, 1d),
             (256, DitheringMode.None) => (33d, 4.5, 1d),
             (256, _) => (31d, 5.5, 1d),
             (64, _) => (22.5, 14d, 1.5),

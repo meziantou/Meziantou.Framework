@@ -57,6 +57,7 @@ public sealed class ImageFormatInfo
         new(ImageFormat.Dpx, ["image/dpx", "image/x-dpx"], [".dpx"]),
         new(ImageFormat.Cineon, ["image/cineon", "image/x-cineon"], [".cin"]),
         new(ImageFormat.Ktx2, ["image/ktx2"], [".ktx2"]),
+        new(ImageFormat.JpegXr, ["image/jxr", "image/vnd.ms-photo"], [".jxr", ".wdp", ".hdp"]),
     ];
 
     private static readonly ReadOnlyCollection<ImageFormatInfo> AllFormats = Array.AsReadOnly(Formats);

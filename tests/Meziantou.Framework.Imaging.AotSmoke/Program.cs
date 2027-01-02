@@ -27,6 +27,7 @@ Run("avif", SmokeTests.Avif);
 Run("heic", SmokeTests.Heic);
 Run("jxl", SmokeTests.JpegXl);
 Run("jp2", SmokeTests.Jpeg2000);
+Run("jxr", SmokeTests.JpegXr);
 Run("exr", SmokeTests.OpenExr);
 Run("hdr", SmokeTests.Radiance);
 Run("psd", SmokeTests.Psd);

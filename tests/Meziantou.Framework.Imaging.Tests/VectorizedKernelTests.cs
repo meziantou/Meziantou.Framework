@@ -3596,6 +3596,38 @@ public sealed class VectorizedKernelTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void JpegXrRowsMatchTheScalarReference()
+    {
+        var random = new Random(189);
+        for (var round = 0; round < 500; round++)
+        {
+            // Samples of 8 or 16 bits, and any integer: the sums of a malformed file overflow alike
+            var width = round < 40 ? round : random.Next(1, 200);
+            var limit = (round % 3) switch { 0 => 300, 1 => 70_000, _ => int.MaxValue };
+            var expected = new int[3][];
+            for (var c = 0; c < 3; c++)
+            {
+                expected[c] = new int[width];
+                for (var x = 0; x < width; x++)
+                {
+                    expected[c][x] = random.Next(-limit, limit);
+                }
+            }
+
+            int[][] actual = [[.. expected[0]], [.. expected[1]], [.. expected[2]]];
+            JpegXrRowReader.InvertColorsScalar(expected[0], expected[1], expected[2]);
+            JpegXrRowReader.InvertColors(actual[0], actual[1], actual[2]);
+            Assert.Equal(expected, actual);
+
+            var (bias, rightShift, leftShift) = (random.Next(-300, 300_000), random.Next(5), random.Next(17));
+            JpegXrRowReader.ScaleScalar(expected[0], bias, rightShift, leftShift);
+            JpegXrRowReader.Scale(actual[0], bias, rightShift, leftShift);
+            Assert.Equal(expected[0], actual[0]);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void JpegXlIntegerRowsMatchTheScalarReference()
     {
         var random = new Random(188);

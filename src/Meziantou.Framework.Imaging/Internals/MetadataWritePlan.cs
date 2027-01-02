@@ -203,6 +203,11 @@ internal sealed class MetadataWritePlan
                 context.Unsupported("EXIF profile larger than one JPEG APP1 segment");
                 exif = null;
             }
+            else if (exif is not null && format == ImageFormat.JpegXr && JpegXrFileWriter.HasReservedTags(exif))
+            {
+                // The other tags are written
+                context.Unsupported("EXIF tags whose numbers are reserved (0x1000 to 0x3FFF and 0x5000 to 0x7FFF)");
+            }
         }
         else
         {
@@ -295,6 +300,12 @@ internal sealed class MetadataWritePlan
                     else if (format == ImageFormat.Jpeg2000)
                     {
                         _ = ResolutionConversion.ToJp2Resolution(value);
+                    }
+                    else if (format == ImageFormat.JpegXr)
+                    {
+                        // Single-precision numbers, where 0 stands for no resolution
+                        if (!IsSingleResolution(value.HorizontalDpi) || !IsSingleResolution(value.VerticalDpi))
+                            throw new UnsupportedImageFeatureException("The resolution is outside the range of the JPEG XR fields.", format, "Resolution");
                     }
                     else if (format == ImageFormat.Psd)
                     {
@@ -502,6 +513,8 @@ internal sealed class MetadataWritePlan
         return false;
     }
 
+    private static bool IsSingleResolution(double value) => (float)value is > 0 and < float.PositiveInfinity;
+
     private static bool IsPsdResolution(double dpi) => Math.Round(dpi * 65536, MidpointRounding.AwayFromZero) is >= 1 and <= int.MaxValue;
 
     private static bool ContainsKeyword(List<ImageTextEntry> entries, string keyword)
@@ -602,6 +615,10 @@ internal sealed class MetadataWritePlan
         // PSD stores its metadata as image resources; the samples of a 32-bit document without ICC profile are linear light
         private static readonly FormatCapabilities Psd = new(icc: true, exif: true, xmp: true, resolution: true, TextSupport.None);
         private static readonly FormatCapabilities PsdFloatingPoint = new(icc: true, exif: true, xmp: true, resolution: true, TextSupport.None, linearTransfer: true, impliesLinearTransfer: true);
+
+        // JPEG XR stores the orientation as its spatial transformation; its floating-point samples without ICC profile are linear light
+        private static readonly FormatCapabilities JpegXr = new(icc: true, exif: true, xmp: true, resolution: true, TextSupport.None, nativeOrientation: true);
+        private static readonly FormatCapabilities JpegXrFloatingPoint = new(icc: true, exif: true, xmp: true, resolution: true, TextSupport.None, linearTransfer: true, nativeOrientation: true, impliesLinearTransfer: true);
 
         // A DNG raw image stores linear values, labeled by a linearization table for integer samples
         private static readonly FormatCapabilities Dng = new(icc: false, exif: false, xmp: true, resolution: false, TextSupport.None, linearTransfer: true, nativeOrientation: true);
@@ -716,6 +733,7 @@ internal sealed class MetadataWritePlan
             {
                 ImageFormat.Tiff => TiffFloatingPoint,
                 ImageFormat.Psd => PsdFloatingPoint,
+                ImageFormat.JpegXr => JpegXrFloatingPoint,
                 ImageFormat.Dng => DngFloatingPoint,
                 _ => Get(format),
             } : Get(format);
@@ -747,6 +765,7 @@ internal sealed class MetadataWritePlan
             ImageFormat.Heic => Heic,
             ImageFormat.JpegXl => JpegXl,
             ImageFormat.Jpeg2000 => Jp2,
+            ImageFormat.JpegXr => JpegXr,
             ImageFormat.OpenExr => OpenExr,
             ImageFormat.Radiance => Radiance,
             ImageFormat.Dpx => Dpx,

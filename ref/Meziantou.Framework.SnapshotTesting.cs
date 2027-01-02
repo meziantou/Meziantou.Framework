@@ -293,6 +293,7 @@ namespace Meziantou.Framework.SnapshotTesting
         public static Meziantou.Framework.SnapshotTesting.SnapshotType Jpeg { get => throw null; }
         public static Meziantou.Framework.SnapshotTesting.SnapshotType Jpeg2000 { get => throw null; }
         public static Meziantou.Framework.SnapshotTesting.SnapshotType JpegXl { get => throw null; }
+        public static Meziantou.Framework.SnapshotTesting.SnapshotType JpegXr { get => throw null; }
         public string? MimeType { get => throw null; }
         public static Meziantou.Framework.SnapshotTesting.SnapshotType None { get => throw null; }
         public static Meziantou.Framework.SnapshotTesting.SnapshotType Pdf { get => throw null; }

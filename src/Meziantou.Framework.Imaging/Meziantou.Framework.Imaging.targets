@@ -8,7 +8,7 @@
     set, every decoder is enabled.
   -->
   <ItemGroup Condition="'$(MeziantouFrameworkImagingDecoders)' != ''">
-    <_MeziantouFrameworkImagingFormat Include="Png;Gif;Jpeg;WebP;Qoi;Bmp;Tga;Pnm;Tiff;Ico;Cur;Ani;Avif;JpegXl;Heic;Jpeg2000;OpenExr;Radiance;Psd;Dng;Dds;Dpx;Cineon;Ktx2" />
+    <_MeziantouFrameworkImagingFormat Include="Png;Gif;Jpeg;WebP;Qoi;Bmp;Tga;Pnm;Tiff;Ico;Cur;Ani;Avif;JpegXl;Heic;Jpeg2000;OpenExr;Radiance;Psd;Dng;Dds;Dpx;Cineon;Ktx2;JpegXr" />
     <!-- The semicolons are escaped (%3b) when the property is set on the command line -->
     <_MeziantouFrameworkImagingEnabledDecoder Include="$([MSBuild]::Unescape('$(MeziantouFrameworkImagingDecoders)'))" />
     <_MeziantouFrameworkImagingDisabledDecoder Include="@(_MeziantouFrameworkImagingFormat)" Exclude="@(_MeziantouFrameworkImagingEnabledDecoder)" />

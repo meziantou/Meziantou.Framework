@@ -16,8 +16,8 @@ internal static class SuiteReaders
     {
         ImageFormat.OpenExr or ImageFormat.Radiance or ImageFormat.Dng => true,
 
-        // 32-bit PSD documents
-        ImageFormat.Psd => PixelFormats.IsFloatingPoint(Image.Identify(data).PixelFormat),
+        // 32-bit PSD documents, and the half-precision, fixed-point and floating-point files of JPEG XR
+        ImageFormat.Psd or ImageFormat.JpegXr => PixelFormats.IsFloatingPoint(Image.Identify(data).PixelFormat),
         ImageFormat.Dds => IsFloatingPointDds(data),
 
         // A DPX element of 32 or 64-bit components (the bit depth of the first image element, field 21.9)

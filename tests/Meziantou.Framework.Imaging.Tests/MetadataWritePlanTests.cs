@@ -307,6 +307,7 @@ public sealed class MetadataWritePlanTests
     [InlineData(ImageFormat.Gif)]
     [InlineData(ImageFormat.JpegXl)]
     [InlineData(ImageFormat.Jpeg2000)]
+    [InlineData(ImageFormat.JpegXr)]
     [InlineData(ImageFormat.Psd)]
     [InlineData(ImageFormat.Dng)]
     public void AnImageThatIsUprightHasNoOtherOrientationInItsXmpPacket(ImageFormat format)
@@ -606,14 +607,14 @@ public sealed class MetadataWritePlanTests
             {
                 (ImageFormat.Qoi, PixelFormat.Rgb24), (ImageFormat.JpegXl, PixelFormat.Rgb24), (ImageFormat.Dpx, PixelFormat.Rgb24), (ImageFormat.Ktx2, PixelFormat.Rgb24),
                 (ImageFormat.Dng, PixelFormat.Rgb24), (ImageFormat.Dng, PixelFormat.RgbaFloat), (ImageFormat.Tiff, PixelFormat.RgbaFloat), (ImageFormat.Tiff, PixelFormat.GrayHalf),
-                (ImageFormat.Psd, PixelFormat.RgbaFloat), (ImageFormat.OpenExr, PixelFormat.RgbaHalf), (ImageFormat.Radiance, PixelFormat.RgbaFloat),
+                (ImageFormat.Psd, PixelFormat.RgbaFloat), (ImageFormat.JpegXr, PixelFormat.RgbaHalf), (ImageFormat.OpenExr, PixelFormat.RgbaHalf), (ImageFormat.Radiance, PixelFormat.RgbaFloat),
             })
             {
                 Assert.Equal(ColorTransferFunction.Linear, MetadataWritePlan.Create(metadata, format, MetadataHandling.Strict, Canvas, pixelFormat).TransferFunction);
             }
 
             // Their samples are read as sRGB
-            foreach (var format in new[] { ImageFormat.Tiff, ImageFormat.Psd, ImageFormat.Jpeg, ImageFormat.Bmp, ImageFormat.WebP, ImageFormat.Tga, ImageFormat.Pnm, ImageFormat.Jpeg2000 })
+            foreach (var format in new[] { ImageFormat.Tiff, ImageFormat.Psd, ImageFormat.Jpeg, ImageFormat.Bmp, ImageFormat.WebP, ImageFormat.Tga, ImageFormat.Pnm, ImageFormat.Jpeg2000, ImageFormat.JpegXr })
             {
                 Assert.Throws<UnsupportedImageFeatureException>(() => MetadataWritePlan.Create(metadata, format, MetadataHandling.Strict, Canvas, PixelFormat.Rgb24));
             }

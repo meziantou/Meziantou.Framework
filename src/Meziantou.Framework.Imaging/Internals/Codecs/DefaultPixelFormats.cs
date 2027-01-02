@@ -191,6 +191,20 @@ internal static class DefaultPixelFormats
         _ => Select(isGray, hasAlpha, precision == Ktx2OutputPrecision.UInt16),
     };
 
+    /// <summary>Selects the default pixel format of a JPEG XR image of integer samples.</summary>
+    /// <param name="isGray">Whether the image has a single color channel.</param>
+    /// <param name="hasAlpha">Whether the image has an alpha channel.</param>
+    /// <param name="is16Bit">Whether the samples have more than 8 bits.</param>
+    /// <returns>The pixel format: 8-bit or 16-bit gray, RGB or RGBA.</returns>
+    public static PixelFormat ForJpegXr(bool isGray, bool hasAlpha, bool is16Bit) => Select(isGray, hasAlpha, is16Bit);
+
+    /// <summary>Selects the default pixel format of a JPEG XR image of fixed-point or floating-point samples.</summary>
+    /// <param name="isGray">Whether the image has a single color channel.</param>
+    /// <param name="hasAlpha">Whether the image has an alpha channel.</param>
+    /// <param name="isHalf">Whether the samples are half-precision numbers.</param>
+    /// <returns>A half-precision format for half-precision samples, otherwise a single-precision one.</returns>
+    public static PixelFormat ForJpegXrFloatingPoint(bool isGray, bool hasAlpha, bool isHalf) => ForFloatingPoint(isGray, hasAlpha, isHalf);
+
     /// <summary>Selects the default pixel format of a BMP image.</summary>
     /// <param name="hasAlphaMask">Whether the DIB layout defines a real (non-padding) alpha channel.</param>
     /// <returns><see cref="PixelFormat.Rgba32"/> for layouts with an alpha mask, otherwise <see cref="PixelFormat.Rgb24"/>.</returns>

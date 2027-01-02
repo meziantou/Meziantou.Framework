@@ -16,6 +16,7 @@ public sealed class SnapshotType : IEquatable<SnapshotType>
     public static SnapshotType Heic { get; } = new("heic", "image/heic", "HEIC image");
     public static SnapshotType JpegXl { get; } = new("jxl", "image/jxl", "JPEG XL image");
     public static SnapshotType Jpeg2000 { get; } = new("jp2", "image/jp2", "JPEG 2000 image");
+    public static SnapshotType JpegXr { get; } = new("jxr", "image/jxr", "JPEG XR image");
     public static SnapshotType Pdf { get; } = new("pdf", "application/pdf", "PDF document");
 
     private static readonly Dictionary<string, SnapshotType> Cache = new(StringComparer.OrdinalIgnoreCase)
@@ -35,6 +36,7 @@ public sealed class SnapshotType : IEquatable<SnapshotType>
         ["heic"] = Heic,
         ["jxl"] = JpegXl,
         ["jp2"] = Jpeg2000,
+        ["jxr"] = JpegXr,
         ["pdf"] = Pdf,
     };
 
@@ -63,7 +65,7 @@ public sealed class SnapshotType : IEquatable<SnapshotType>
         "bin", "dat",
         "png", "apng", "bmp", "dib", "jpeg", "jpg", "tiff", "tif", "webp", "gif", "ico", "cur", "ani", "qoi", "tga", "icb", "vda", "vst",
         "pnm", "pbm", "pgm", "ppm", "pam", "avif", "avifs", "heic", "heif", "heics", "heifs", "jxl", "jp2", "j2k", "j2c", "jpc", "jpx", "jpf", "jph", "jhc",
-        "exr", "hdr", "pic", "psd", "psb", "dng", "dds", "dpx", "cin", "ktx2",
+        "exr", "hdr", "pic", "psd", "psb", "dng", "dds", "dpx", "cin", "ktx2", "jxr", "wdp", "hdp",
         "pdf", "zip", "gz", "tgz", "7z", "tar", "br", "zst", "nupkg", "snupkg",
         "docx", "xlsx", "pptx", "odt", "ods", "odp",
         "dll", "exe", "pdb", "so", "dylib", "wasm",

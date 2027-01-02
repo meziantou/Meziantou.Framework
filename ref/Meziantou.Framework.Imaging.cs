@@ -1362,6 +1362,7 @@ namespace Meziantou.Framework.Imaging
         Dpx = 22,
         Cineon = 23,
         Ktx2 = 24,
+        JpegXr = 25,
         Custom = 1000,
     }
 
@@ -4020,6 +4021,38 @@ namespace Meziantou.Framework.Imaging.Formats
         public bool OptimizeFrames { get => throw null; init { } }
         public bool Progressive { get => throw null; init { } }
         public int Quality { get => throw null; init { } }
+    }
+
+    public enum JpegXrChromaSubsampling
+    {
+        Ratio444 = 0,
+        Ratio422 = 1,
+        Ratio420 = 2,
+    }
+
+    public enum JpegXrCompression
+    {
+        Lossless = 0,
+        Lossy = 1,
+    }
+
+    public sealed class JpegXrEncoder : Meziantou.Framework.Imaging.Formats.ImageEncoder
+    {
+        public Meziantou.Framework.Imaging.Formats.JpegXrChromaSubsampling ChromaSubsampling { get => throw null; init { } }
+        public Meziantou.Framework.Imaging.Formats.JpegXrCompression Compression { get => throw null; init { } }
+        public override Meziantou.Framework.Imaging.ImageFormat Format { get => throw null; }
+        public Meziantou.Framework.Imaging.Formats.JpegXrOverlap Overlap { get => throw null; init { } }
+        public int Quality { get => throw null; init { } }
+        public int TileHeight { get => throw null; init { } }
+        public int TileWidth { get => throw null; init { } }
+    }
+
+    public enum JpegXrOverlap
+    {
+        Auto = 0,
+        None = 1,
+        OneLevel = 2,
+        TwoLevels = 3,
     }
 
     public sealed class Ktx2Encoder : Meziantou.Framework.Imaging.Formats.ImageEncoder

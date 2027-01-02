@@ -38,6 +38,7 @@ The library never decodes or encodes a file approximately: a feature it does not
 | Cineon | Writing produces big-endian files of 10 bits with packing 5, or of 8 or 16 bits without cells, without alpha. |
 | DDS | Volume textures, partial cube maps and the formats outside the encoder's list (packed 16-bit, 10-bit, shared-exponent and typeless formats) are not written. Premultiplied alpha (DXT2, DXT4), video, depth and stencil, integer and most signed formats, palettes, and the typeless formats without a single reading are not read. |
 | KTX 2.0 | Not written: 3D textures, ASTC HDR blocks, Basis Universal (ETC1S, UASTC), Zstandard supercompression, packed formats. Not read: PVRTC blocks, the YCbCr formats, 3D ASTC blocks, the depth, stencil, integer and uncompressed SNORM formats, vendor supercompression and premultiplied alpha are not read; illegal ASTC blocks are rejected instead of decoded to magenta. |
+| JPEG XR | CMYK with alpha and pixel formats of channels without color meaning are not read. Writing has no gray pixels with alpha (stored as RGBA), no lossless single-precision samples, no frequency order, and keeps no EXIF thumbnail. A save or a load uses one thread. |
 
 ## Drawing and text
 

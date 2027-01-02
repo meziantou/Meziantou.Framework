@@ -135,6 +135,7 @@ public sealed class CorpusManifestTests
                 "hdr" => "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs",
                 "psd" => "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs",
                 "dng" => "tools/Meziantou.Framework.Imaging.CorpusGenerator/DngCorpus.cs",
+                "jxr" => "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxrCorpus.cs",
                 "dds" => "tools/Meziantou.Framework.Imaging.CorpusGenerator/DdsCorpus.cs",
                 "dpx" or "cin" => "tools/Meziantou.Framework.Imaging.CorpusGenerator/DpxCorpus.cs",
                 _ => "tools/Meziantou.Framework.Imaging.CorpusGenerator/GoldenCorpus.cs",

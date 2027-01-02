@@ -1408,8 +1408,14 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   decoded by OpenEXR to the samples the library decodes (`ExrInteropTests`), since both decoders are exact.
   The common layouts (one HALF channel per color, a HALF alpha or none, no sub-sampled channel) are written to the
   pixels and read from them by `ExrLineKernels` in vectors (exact half conversions; the division by alpha and the
-  product by the stored alpha give the bits of the scalar double-precision forms); `ExrPredictor` and the first level of
-  `ExrWavelet` have vector paths, and the PIZ Huffman decoder reads the codes of its lookup table from a 64-bit bit
+  product by the stored alpha give the bits of the scalar double-precision forms). Opaque half samples requested as
+  `RgbaFloat` are converted straight from the planes of the chunk (`ExrLineKernels.WriteOpaqueFloatPixels`); a block with a
+  sample that is not finite goes through the half pixels and `PixelConverter`, which decide the bits of the NaN values.
+  `ExrPredictor.Decode` sums and interleaves the two halves in one pass: the sum of the first half gives the last even byte,
+  which the odd bytes start from, and the input is left with unspecified bytes. When the data window covers the image and no
+  color is missing (`ExrDecoder.WritesEveryPixel`), the frame and the staging image are not zeroed: a new way to skip samples
+  must keep that condition true (`PixelsDoNotDependOnTheContentOfThePooledBuffers` decodes into dirty buffers). The first
+  level of `ExrWavelet` has vector paths, and the PIZ Huffman decoder reads the codes of its lookup table from a 64-bit bit
   buffer (`DecodeTableCodes`). Each vector path keeps its scalar reference (`VectorizedKernelTests`).
   A multi-part file is decoded from the part `OpenExrDecodingOptions.Part` names: the parser reads every header (the
   other parts are checked by `ExrHeader.CompleteOtherPart`, for their chunk counts), skips the offset tables of the other

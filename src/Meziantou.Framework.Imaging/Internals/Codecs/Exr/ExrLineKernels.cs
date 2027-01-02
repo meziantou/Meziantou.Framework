@@ -25,6 +25,9 @@ internal static class ExrLineKernels
     private const ushort HalfMagnitude = 0x7FFF;
     private const ushort HalfInfinity = 0x7C00;
 
+    /// <summary>The number of pixels of a block of <see cref="WriteOpaqueFloatPixels"/>.</summary>
+    public const int OpaquePixelBlock = 8;
+
     private static bool UseVectors => BitConverter.IsLittleEndian && (AdvSimd.Arm64.IsSupported || Sse2.IsSupported);
 
     /// <summary>Writes RGB HALF samples to <see cref="RgbaHalf"/> pixels of alpha 1.</summary>
@@ -80,6 +83,61 @@ internal static class ExrLineKernels
             pixels[(x * 4) + 2] = blue[x];
             pixels[(x * 4) + 3] = HalfOne;
         }
+    }
+
+    /// <summary>
+    /// Writes the leading RGB HALF samples to <see cref="RgbaFloat"/> pixels of alpha 1, by blocks of
+    /// <see cref="OpaquePixelBlock"/> pixels whose samples are all finite: the pixels that <see cref="WriteHalfPixels"/> gives
+    /// once they are converted, without the row in between.
+    /// </summary>
+    /// <param name="red">The red samples.</param>
+    /// <param name="green">The green samples (as many as <paramref name="red"/>).</param>
+    /// <param name="blue">The blue samples (as many as <paramref name="red"/>).</param>
+    /// <param name="pixels">Receives the pixels, four floats each.</param>
+    /// <returns>The number of pixels written: the block after them has an infinity or a value that is not a number, or is not whole.</returns>
+    public static int WriteOpaqueFloatPixels(ReadOnlySpan<ushort> red, ReadOnlySpan<ushort> green, ReadOnlySpan<ushort> blue, Span<float> pixels)
+    {
+        var count = red.Length;
+        _ = green[..count];
+        _ = blue[..count];
+        _ = pixels[..(count * 4)];
+        var x = 0;
+        if (!UseVectors)
+            return x;
+
+        ref var r = ref unsafe(MemoryMarshal.GetReference(red));
+        ref var g = ref unsafe(MemoryMarshal.GetReference(green));
+        ref var b = ref unsafe(MemoryMarshal.GetReference(blue));
+        ref var p = ref unsafe(MemoryMarshal.GetReference(pixels));
+        var magnitude = Vector128.Create(HalfMagnitude);
+        var infinity = Vector128.Create(HalfInfinity);
+        for (; x + OpaquePixelBlock <= count; x += OpaquePixelBlock)
+        {
+            var rv = unsafe(Vector128.LoadUnsafe(ref r, (nuint)x));
+            var gv = unsafe(Vector128.LoadUnsafe(ref g, (nuint)x));
+            var bv = unsafe(Vector128.LoadUnsafe(ref b, (nuint)x));
+            if (Vector128.GreaterThanOrEqualAny(Vector128.Max(Vector128.Max(rv & magnitude, gv & magnitude), bv & magnitude), infinity))
+                break;
+
+            var offset = (nuint)x * 4;
+            if (Avx2.IsSupported)
+            {
+                StorePixels(
+                    PixelConverter.HalfToSingle(Avx2.ConvertToVector256Int32(rv).AsUInt32()),
+                    PixelConverter.HalfToSingle(Avx2.ConvertToVector256Int32(gv).AsUInt32()),
+                    PixelConverter.HalfToSingle(Avx2.ConvertToVector256Int32(bv).AsUInt32()),
+                    Vector256.Create(1f),
+                    ref p,
+                    offset);
+                continue;
+            }
+
+            var one = Vector128.Create(1f);
+            StorePixels(PixelConverter.HalfToSingle(Vector128.WidenLower(rv)), PixelConverter.HalfToSingle(Vector128.WidenLower(gv)), PixelConverter.HalfToSingle(Vector128.WidenLower(bv)), one, ref p, offset);
+            StorePixels(PixelConverter.HalfToSingle(Vector128.WidenUpper(rv)), PixelConverter.HalfToSingle(Vector128.WidenUpper(gv)), PixelConverter.HalfToSingle(Vector128.WidenUpper(bv)), one, ref p, offset + 16);
+        }
+
+        return x;
     }
 
     /// <summary>Writes RGBA HALF samples to <see cref="RgbaFloat"/> pixels, the colors divided by alpha (see <see cref="ExrDecoder.Unpremultiply"/>).</summary>
@@ -780,6 +838,25 @@ internal static class ExrLineKernels
         unsafe { ZipHigh(rgLow, baLow).AsSingle().StoreUnsafe(ref destination, offset + 4); }
         unsafe { ZipLow(rgHigh, baHigh).AsSingle().StoreUnsafe(ref destination, offset + 8); }
         unsafe { ZipHigh(rgHigh, baHigh).AsSingle().StoreUnsafe(ref destination, offset + 12); }
+    }
+
+    /// <summary>Interleaves 8 pixels.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void StorePixels(Vector256<float> r, Vector256<float> g, Vector256<float> b, Vector256<float> a, ref float destination, nuint offset)
+    {
+        // The pixels 0, 1, 4 and 5, then 2, 3, 6 and 7, two by two
+        var rgLow = Avx.UnpackLow(r, g).AsDouble();
+        var rgHigh = Avx.UnpackHigh(r, g).AsDouble();
+        var baLow = Avx.UnpackLow(b, a).AsDouble();
+        var baHigh = Avx.UnpackHigh(b, a).AsDouble();
+        var pixels04 = Avx.UnpackLow(rgLow, baLow);
+        var pixels15 = Avx.UnpackHigh(rgLow, baLow);
+        var pixels26 = Avx.UnpackLow(rgHigh, baHigh);
+        var pixels37 = Avx.UnpackHigh(rgHigh, baHigh);
+        unsafe { Avx.Permute2x128(pixels04, pixels15, 0x20).AsSingle().StoreUnsafe(ref destination, offset); }
+        unsafe { Avx.Permute2x128(pixels26, pixels37, 0x20).AsSingle().StoreUnsafe(ref destination, offset + 8); }
+        unsafe { Avx.Permute2x128(pixels04, pixels15, 0x31).AsSingle().StoreUnsafe(ref destination, offset + 16); }
+        unsafe { Avx.Permute2x128(pixels26, pixels37, 0x31).AsSingle().StoreUnsafe(ref destination, offset + 24); }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

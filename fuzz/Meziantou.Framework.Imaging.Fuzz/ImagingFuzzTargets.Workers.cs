@@ -28,6 +28,10 @@ public static partial class ImagingFuzzTargets
             using var halves = image.CloneAs<RgbaHalf>();
             yield return EncodeSeed("exr-zip", halves, new OpenExrEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported });
             yield return EncodeSeed("exr-piz-tiles", halves, new OpenExrEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported, Compression = OpenExrCompression.Piz, Tiling = new OpenExrTiling { TileWidth = 64, TileHeight = 48 } });
+
+            // 8-bit pixels without alpha are written as half samples, without an alpha channel
+            using var opaque = image.CloneAs<Rgb24>();
+            yield return EncodeSeed("exr-zip-rgb", opaque, new OpenExrEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported });
         }
 
         using (var shapes = CreateShapesSeedImage(300, 1000))

@@ -210,18 +210,22 @@ public static partial class EmailFuzzTargets
     [FuzzDictionary(nameof(MimeTokens))]
     internal static void MimeRoundTrip(ReadOnlySpan<byte> data)
     {
+        // No entity is deeper than the limit, in the input (at most 32 KB) and in the written messages (an embedded message is written in
+        // up to 4 entities): a deeper one is a part with its original bytes, which the next copy would be the first one to read
+        const int MaxDepth = 1000;
         EmailMessage email;
         try
         {
-            email = EmailMessage.FromMime(MimeMessage.Load(data.ToArray(), MimeOptions));
+            email = EmailMessage.FromMime(MimeMessage.Load(data.ToArray(), new MimeReadOptions { MaxDepth = MaxDepth, MaxParts = MimeOptions.MaxParts, MaxSize = MimeOptions.MaxSize }));
         }
         catch (EmailResourceLimitException)
         {
             return;
         }
 
-        var first = EmailMessage.FromMime(MimeMessage.Load(email.ToMime().ToByteArray(), new MimeReadOptions()));
-        var second = EmailMessage.FromMime(MimeMessage.Load(first.ToMime().ToByteArray(), new MimeReadOptions()));
+        var options = new MimeReadOptions { MaxDepth = MaxDepth };
+        var first = EmailMessage.FromMime(MimeMessage.Load(email.ToMime().ToByteArray(), options));
+        var second = EmailMessage.FromMime(MimeMessage.Load(first.ToMime().ToByteArray(), options));
         FuzzAssert.Equal(string.Join('\n', DescribeEmail(first)), string.Join('\n', DescribeEmail(second)), "The message written from the model reads differently");
         CheckOutlookAddresses(first);
         CheckOutlookHeaders(first);

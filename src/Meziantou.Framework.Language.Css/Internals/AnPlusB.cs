@@ -104,7 +104,7 @@ internal static class AnPlusB
             if (index != tokens.Length - 1 || !IsSignlessInteger(tokens[index]))
                 return false;
 
-            b = -Clamp(tokens[index].Number);
+            b = Clamp(-tokens[index].Number);
             return true;
         }
 
@@ -175,7 +175,7 @@ internal static class AnPlusB
                 return false;
         }
 
-        b = -Clamp(double.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture));
+        b = Clamp(-double.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture));
         return true;
     }
 

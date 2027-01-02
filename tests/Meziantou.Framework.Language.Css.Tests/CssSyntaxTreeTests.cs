@@ -897,6 +897,17 @@ public sealed class CssSyntaxTreeTests
     [InlineData("2n- 1", 2, -1)]
     [InlineData("+n-1", 1, -1)]
     [InlineData("-2n -1", -2, -1)]
+    [InlineData("n-2147483648", 1, int.MinValue)]
+    [InlineData("n- 2147483648", 1, int.MinValue)]
+    [InlineData("n - 2147483648", 1, int.MinValue)]
+    [InlineData("n -2147483648", 1, int.MinValue)]
+    [InlineData("n-99999999999", 1, int.MinValue)]
+    [InlineData("n- 99999999999", 1, int.MinValue)]
+    [InlineData("n - 99999999999", 1, int.MinValue)]
+    [InlineData("n -99999999999", 1, int.MinValue)]
+    [InlineData("2n-2147483647", 2, -2147483647)]
+    [InlineData("2n- 2147483647", 2, -2147483647)]
+    [InlineData("n+2147483648", 1, int.MaxValue)]
     public void AnPlusB_ComputesAAndB(string expression, int a, int b)
     {
         var tree = CssSyntaxAssert.TextIsFaithful(":nth-child(" + expression + ") {}");

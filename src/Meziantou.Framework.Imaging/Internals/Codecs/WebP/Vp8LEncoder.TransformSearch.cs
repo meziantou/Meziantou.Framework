@@ -20,8 +20,14 @@ internal sealed partial class Vp8LEncoder
     /// <summary>The fixed-point scale of the bit costs: integer sums do not depend on the order of the additions.</summary>
     private const int CostScale = 1 << 10;
 
-    /// <summary>The bits a tile saves (scaled) when it keeps the mode of the tile on its left: the mode image compresses better.</summary>
-    private const int LeftModeBonus = 4 * CostScale;
+    /// <summary>The number of predictor modes.</summary>
+    private const int PredictorModes = 14;
+
+    /// <summary>The pixels whose cost is added before it is compared with the best cost of the tile.</summary>
+    private const int CostBlock = 32;
+
+    /// <summary>The bits (scaled) of a color transform multiplier that differs from those of the left and top tiles, in the multiplier image.</summary>
+    private const long MultiplierCost = 8 * CostScale;
 
     /// <summary>
     /// Whether subtracting green makes the red and blue residuals cheaper: the entropy of the residuals of the gradient
@@ -70,11 +76,30 @@ internal sealed partial class Vp8LEncoder
         using var tileBuffer = RentScratch(2L * tilePixels, out var tileArea);
         var candidate = tileArea[..tilePixels];
         var best = tileArea[tilePixels..];
+
+        // The cost of a mode in the mode image: the tiles so far that took the mode of their left tile, of their top tile, or
+        // another one
+        var leftCount = 4;
+        var topCount = 2;
+        var otherCount = 2;
+        Span<int> modeCounts = stackalloc int[PredictorModes];
+        Span<int> modeCosts = stackalloc int[PredictorModes];
+        Span<int> order = stackalloc int[PredictorModes];
+        modeCounts.Fill(1);
         for (var ty = 0; ty < tilesY; ty++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             statistics.Refresh();
             var lowestPixelCost = statistics.GetLowestPixelCost();
+            var log2Tiles = Log2Count(leftCount + topCount + otherCount);
+            var leftCost = (int)((log2Tiles - Log2Count(leftCount)) * CostScale);
+            var topCost = (int)((log2Tiles - Log2Count(topCount)) * CostScale);
+            var otherBits = log2Tiles - Log2Count(otherCount) + Log2Count(otherCount - 2 + PredictorModes);
+            for (var mode = 0; mode < PredictorModes; mode++)
+            {
+                modeCosts[mode] = (int)((otherBits - Log2Count(modeCounts[mode])) * CostScale);
+            }
+
             var y0 = ty << bits;
             var y1 = Math.Min(height, y0 + (1 << bits));
             for (var tx = 0; tx < tilesX; tx++)
@@ -87,18 +112,44 @@ internal sealed partial class Vp8LEncoder
                 var bestMode = 0;
                 var bestCost = long.MaxValue;
                 var lowestCost = lowestPixelCost * count;
-                for (var mode = 0; mode < 14; mode++)
+                var topMode = ty > 0 ? (int)((modes[((ty - 1) * tilesX) + tx] >> 8) & 0xF) : -1;
+
+                // The cheapest modes to code first: no mode is cheaper than the lowest cost of the pixels, which most modes reach
+                // on a flat tile
+                var modeCount = 0;
+                if (leftMode >= 0)
                 {
-                    // No mode is cheaper than the lowest cost (a flat tile reaches it with most modes), except the left one
-                    if (bestCost <= lowestCost && mode != leftMode)
+                    order[modeCount++] = leftMode;
+                }
+
+                if (topMode >= 0 && topMode != leftMode)
+                {
+                    order[modeCount++] = topMode;
+                }
+
+                for (var mode = 0; mode < PredictorModes; mode++)
+                {
+                    if (mode != leftMode && mode != topMode)
+                    {
+                        order[modeCount++] = mode;
+                    }
+                }
+
+                foreach (var mode in order)
+                {
+                    var modeCost = mode == leftMode ? leftCost : mode == topMode ? topCost : modeCosts[mode];
+                    if (lowestCost + modeCost >= bestCost)
                         continue;
 
-                    for (var y = y0; y < y1; y++)
+                    // The cost only grows: a mode is left out as soon as it costs more than the best one
+                    long cost = modeCost;
+                    for (var y = y0; y < y1 && cost < bestCost; y++)
                     {
-                        PredictionResiduals(argb, width, y, x0, x1, mode, candidate.Slice((y - y0) * tileWidth, tileWidth));
+                        var residuals = candidate.Slice((y - y0) * tileWidth, tileWidth);
+                        PredictionResiduals(argb, width, y, x0, x1, mode, residuals);
+                        cost += statistics.Cost(residuals);
                     }
 
-                    var cost = statistics.Cost(candidate[..count]) - (mode == leftMode ? LeftModeBonus : 0);
                     if (cost < bestCost)
                     {
                         bestCost = cost;
@@ -110,6 +161,20 @@ internal sealed partial class Vp8LEncoder
                 }
 
                 statistics.Add(best[..count]);
+                if (bestMode == leftMode)
+                {
+                    leftCount++;
+                }
+                else if (bestMode == topMode)
+                {
+                    topCount++;
+                }
+                else
+                {
+                    otherCount++;
+                    modeCounts[bestMode]++;
+                }
+
                 modes[(ty * tilesX) + tx] = 0xFF000000u | ((uint)bestMode << 8);
             }
         }
@@ -180,10 +245,13 @@ internal sealed partial class Vp8LEncoder
                 var bestCost = long.MaxValue;
                 foreach (var multiplier in greenToRedCandidates[..redCount])
                 {
-                    long cost = 0;
-                    foreach (var pixel in tile)
+                    long cost = multiplier == (sbyte)left || multiplier == (sbyte)top ? 0 : MultiplierCost;
+                    for (var start = 0; start < tile.Length && cost < bestCost; start += CostBlock)
                     {
-                        cost += statistics.Bits(0, (int)(pixel >> 16) - Vp8LTransforms.ColorTransformDelta((sbyte)multiplier, (sbyte)(pixel >> 8)));
+                        foreach (var pixel in tile[start..Math.Min(tile.Length, start + CostBlock)])
+                        {
+                            cost += statistics.Bits(0, (int)(pixel >> 16) - Vp8LTransforms.ColorTransformDelta((sbyte)multiplier, (sbyte)(pixel >> 8)));
+                        }
                     }
 
                     if (cost < bestCost)
@@ -221,10 +289,15 @@ internal sealed partial class Vp8LEncoder
                 {
                     var greenMultiplier = (sbyte)Math.Clamp(greenCandidate, -128, 127);
                     var redMultiplier = (sbyte)Math.Clamp(redCandidate, -128, 127);
-                    long cost = 0;
-                    foreach (var pixel in tile)
+                    var isLeft = greenMultiplier == (sbyte)(left >> 8) && redMultiplier == (sbyte)(left >> 16);
+                    var isTop = greenMultiplier == (sbyte)(top >> 8) && redMultiplier == (sbyte)(top >> 16);
+                    var cost = isLeft || isTop ? 0 : 2 * MultiplierCost;
+                    for (var start = 0; start < tile.Length && cost < bestCost; start += CostBlock)
                     {
-                        cost += statistics.Bits(1, (int)pixel - Vp8LTransforms.ColorTransformDelta(greenMultiplier, (sbyte)(pixel >> 8)) - Vp8LTransforms.ColorTransformDelta(redMultiplier, (sbyte)(pixel >> 16)));
+                        foreach (var pixel in tile[start..Math.Min(tile.Length, start + CostBlock)])
+                        {
+                            cost += statistics.Bits(1, (int)pixel - Vp8LTransforms.ColorTransformDelta(greenMultiplier, (sbyte)(pixel >> 8)) - Vp8LTransforms.ColorTransformDelta(redMultiplier, (sbyte)(pixel >> 16)));
+                        }
                     }
 
                     if (cost < bestCost)

@@ -5753,7 +5753,7 @@ decreases gradually with the image size instead of dropping at a threshold, and 
 
 The managed encoder makes its own prediction and entropy-coding decisions. From effort 3, lossless output compares
 transform choices (color table, prediction of the color indexes, predictor tile sizes, subtraction of green, no
-predictor) by encoding each one quickly without storing it (the first sizes rule out some of the others), and codes
+predictor) by encoding some of them quickly without storing them (each one is chosen from the sizes of the first ones), and codes
 regions with different statistics with their own prefix codes (a spatial entropy image); from effort 5 it also chooses its backward references by their estimated cost.
 Measured against FFmpeg 9.1 (libwebp) on the 14 images described below, effort 9 gives files 2% smaller on average than
 its slowest setting (`-compression_level 6 -quality 100`) in about a tenth of the time, and the default effort files 1%

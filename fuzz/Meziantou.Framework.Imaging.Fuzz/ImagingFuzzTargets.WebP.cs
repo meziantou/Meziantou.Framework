@@ -121,8 +121,8 @@ public static partial class ImagingFuzzTargets
     /// The backward references and the size estimates of the lossless WebP encoder, on images larger than those of
     /// <see cref="WebPEncoderTarget"/>. The input is a byte of effort, a byte of width, then commands of 3 bytes: a run of
     /// pixels that copies the ones at a distance, or a run of one color, so that a few bytes make matches longer than the
-    /// longest reference. Every match found is the longest at its distance, a merged estimate stops at its limit only, and the
-    /// output decodes to the same pixels.
+    /// longest reference. Every match found is the longest at its distance, a merged estimate stops at its limit only, the smoothed
+    /// counts keep the used symbols, and the output decodes to the same pixels.
     /// </summary>
     [FuzzTarget("imaging-webp-lossless-parse")]
     [FuzzSeedSource(nameof(GetWebPLosslessParseSeeds))]
@@ -154,7 +154,7 @@ public static partial class ImagingFuzzTargets
         var links = new uint[argb.Length];
         var matches = new uint[argb.Length];
         Vp8LEncoder.LinkTriples(argb, HashBits, new uint[1 << HashBits], links, depth);
-        Vp8LEncoder.FindChainMatches(argb, width, links, depth, commitLongMatches: effort < 9, matches, CancellationToken.None);
+        Vp8LEncoder.FindChainMatches(argb, width, links, depth, commitLength: effort < 9 ? 128 : 2048, matches, CancellationToken.None);
         for (var position = 0; position < matches.Length; position++)
         {
             if (matches[position] == 0)
@@ -183,6 +183,15 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.Equal(merged, Vp8LEncoder.EstimateMeasuredAlphabetBits(first, second, firstMasks, secondMasks, total, double.PositiveInfinity), "The merged estimate");
         var limited = Vp8LEncoder.EstimateMeasuredAlphabetBits(first, second, firstMasks, secondMasks, total, merged / 2);
         FuzzAssert.True(limited >= merged / 2 && limited <= merged, "The limited estimate");
+
+        // A symbol of the image needs a code: the smoothed counts keep it
+        var smoothed = first.ToArray();
+        Vp8LEncoder.SmoothCounts(smoothed);
+        for (var i = 0; i < first.Length; i++)
+        {
+            FuzzAssert.True(first[i] == 0 || smoothed[i] != 0, $"The smoothed count of {i} is zero");
+        }
+
 
         var bytes = new byte[argb.Length * 4];
         for (var i = 0; i < argb.Length; i++)

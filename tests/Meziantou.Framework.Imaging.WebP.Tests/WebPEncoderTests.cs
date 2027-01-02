@@ -1570,15 +1570,16 @@ public sealed class WebPEncoderTests
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void LosslessPhotographsSearchFarReferencesFromEffort5(int effort, bool farReferences)
     {
-        // Rows of noise (not flat: no pixel repeats a neighbor), each a copy of the row 5 rows above it: below effort 5, the
-        // parse of an image that is not flat only tries the left and top neighbors, then the hash chains find the copies
+        // Rows of noise (not flat: no pixel repeats a neighbor), each a copy of the row 64 rows above it, too far to take the
+        // image for repeated tiles: below effort 5, the parse of an image that is not flat only tries the left and top
+        // neighbors, then the hash chains find the copies
         const int Width = 160;
-        const int Height = 60;
+        const int Height = 384;
         var random = new Random(7);
         var argb = new uint[Width * Height];
         for (var i = 0; i < argb.Length; i++)
         {
-            argb[i] = i < 5 * Width ? 0xFF000000u | (uint)random.Next(1 << 24) : argb[i - (5 * Width)];
+            argb[i] = i < 64 * Width ? 0xFF000000u | (uint)random.Next(1 << 24) : argb[i - (64 * Width)];
         }
 
         var scope = new AllocationScope(ImageResourceLimits.Default);
@@ -1588,19 +1589,20 @@ public sealed class WebPEncoderTests
         using var counter = LsbBitWriter.CreateCounter(scope);
         Vp8LEncoder.Encode(scope, counter, argb.ToArray(), Width, Height, effort, CancellationToken.None, ranked[0]);
 
-        // The 5 rows of noise cost about 24 bits per pixel; the copies almost nothing
+        // The 64 rows of noise cost about 24 bits per pixel; the copies almost nothing
         var bitsPerPixel = (double)counter.BitCount / argb.Length;
         Assert.Equal(farReferences, bitsPerPixel < 6);
     }
 
     [Theory]
-    [InlineData(1, 3000, 64, true)]
-    [InlineData(40, 3000, 64, true)]
-    [InlineData(40, 3000, 512, false)]
-    [InlineData(100, 20_000, 64, true)]
-    [InlineData(100, 20_000, 32, false)]
+    [InlineData(1, 3000, 64, 128)]
+    [InlineData(40, 3000, 64, 128)]
+    [InlineData(40, 3000, 512, int.MaxValue)]
+    [InlineData(100, 20_000, 64, 128)]
+    [InlineData(100, 20_000, 64, 2048)]
+    [InlineData(100, 20_000, 32, int.MaxValue)]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
-    public void LosslessChainMatchesAreTheOnesOfASearchAtEveryPixel(int width, int count, int depth, bool commitLongMatches)
+    public void LosslessChainMatchesAreTheOnesOfASearchAtEveryPixel(int width, int count, int depth, int commitLength)
     {
         // Runs longer than the longest match (4,096 pixels), copies and noise: the lengths known from the previous pixel must
         // be the ones of a comparison of the pixels
@@ -1620,7 +1622,7 @@ public sealed class WebPEncoderTests
         var links = new uint[count];
         Vp8LEncoder.LinkTriples(pixels, HashBits, new uint[1 << HashBits], links, depth);
         var actual = new uint[count];
-        Vp8LEncoder.FindChainMatches(pixels, width, links, depth, commitLongMatches, actual, CancellationToken.None);
+        Vp8LEncoder.FindChainMatches(pixels, width, links, depth, commitLength, actual, CancellationToken.None);
 
         var expected = new uint[count];
         var chain = (Distance: 0, Length: 0);
@@ -1646,7 +1648,7 @@ public sealed class WebPEncoderTests
             }
 
             var longest = Math.Max(neighbors, chain.Length);
-            if (commitLongMatches && longest >= 128)
+            if (longest >= commitLength)
             {
                 position += longest - 1;
                 chain.Length = Math.Max(0, chain.Length - (longest - 1));
@@ -1664,29 +1666,122 @@ public sealed class WebPEncoderTests
     }
 
     [Fact]
-    public void LosslessRankingRulesOutTheCandidatesThatCannotWin()
+    public void LosslessRankingMeasuresTheCandidatesThatCanWin()
     {
         var plain = new Vp8LConfiguration(Vp8LTransformMode.SubtractGreen, 0, EntropyPredictors: false);
-        var with2 = new Vp8LConfiguration(Vp8LTransformMode.Spatial, 2, EntropyPredictors: false, SubtractGreen: true);
-        var without2 = with2 with { SubtractGreen = false };
-        var with4 = with2 with { TransformBits = 4 };
-        var without4 = without2 with { TransformBits = 4 };
-        Vp8LConfiguration[] candidates = [with2, without2, with4, without4, plain];
-        const long Unknown = long.MaxValue;
+        Vp8LConfiguration[] candidates = [Tiles(2, true), Tiles(2, false), Tiles(3, true), Tiles(3, false), Tiles(4, true), Tiles(4, false), Tiles(5, true), Tiles(5, false), plain];
 
-        // The predictor is more than 15 % larger than the pixels: its other candidates are left out
-        Assert.False(Vp8LEncoder.IsRuledOut(candidates, [Unknown, Unknown, Unknown, Unknown, 1000], index: 0, subtractGreenMargin: 0));
-        Assert.True(Vp8LEncoder.IsRuledOut(candidates, [1151, Unknown, Unknown, Unknown, 1000], index: 1, subtractGreenMargin: 0));
-        Assert.False(Vp8LEncoder.IsRuledOut(candidates, [1150, Unknown, Unknown, Unknown, 1000], index: 1, subtractGreenMargin: 0));
+        // The predictor is more than 8 % larger than the pixels: its other candidates are left out
+        Assert.Equal([plain, Tiles(3, true)], Rank(closePercent: 0, (plain, 1000), (Tiles(3, true), 1081)));
+        Assert.Equal([plain, Tiles(3, true), Tiles(3, false), Tiles(4, true), Tiles(2, true)], Rank(closePercent: 0, (plain, 1000), (Tiles(3, true), 1080), (Tiles(3, false), 1090), (Tiles(4, true), 1085), (Tiles(2, true), 1085)));
 
-        // The first tiles choose subtract green for the others
-        Assert.False(Vp8LEncoder.IsRuledOut(candidates, [1000, 1010, Unknown, Unknown, 1000], index: 2, subtractGreenMargin: 0));
-        Assert.True(Vp8LEncoder.IsRuledOut(candidates, [1000, 1010, Unknown, Unknown, 1000], index: 3, subtractGreenMargin: 0));
-        Assert.True(Vp8LEncoder.IsRuledOut(candidates, [1010, 1000, Unknown, Unknown, 1000], index: 2, subtractGreenMargin: 0));
+        // The first tiles choose subtract green for the others, and the tiles get larger while the output is smaller
+        Assert.Equal([plain, Tiles(3, true), Tiles(3, false), Tiles(4, false), Tiles(5, false)], Rank(closePercent: 0, (plain, 1000), (Tiles(3, true), 810), (Tiles(3, false), 800), (Tiles(4, false), 790), (Tiles(5, false), 795)));
 
-        // unless both are close, when a margin is given
-        Assert.False(Vp8LEncoder.IsRuledOut(candidates, [1000, 1010, Unknown, Unknown, 1000], index: 3, subtractGreenMargin: 2));
-        Assert.True(Vp8LEncoder.IsRuledOut(candidates, [1000, 1030, Unknown, Unknown, 1000], index: 3, subtractGreenMargin: 2));
+        // unless they are close: the largest tiles and the other choice of subtract green on the best tiles are measured
+        Assert.Equal([plain, Tiles(3, true), Tiles(3, false), Tiles(4, false), Tiles(5, false), Tiles(2, false), Tiles(5, true)], Rank(closePercent: 2, (plain, 1000), (Tiles(3, true), 810), (Tiles(3, false), 800), (Tiles(4, false), 801), (Tiles(5, false), 790), (Tiles(2, false), 805), (Tiles(5, true), 780)));
+        Assert.Equal([plain, Tiles(3, true), Tiles(3, false), Tiles(4, false), Tiles(2, false)], Rank(closePercent: 2, (plain, 1000), (Tiles(3, true), 900), (Tiles(3, false), 800), (Tiles(4, false), 850), (Tiles(2, false), 790)));
+
+        static Vp8LConfiguration Tiles(int bits, bool subtractGreen) => new(Vp8LTransformMode.Spatial, bits, EntropyPredictors: false, SubtractGreen: subtractGreen);
+
+        Vp8LConfiguration[] Rank(int closePercent, params (Vp8LConfiguration Configuration, long Size)[] known)
+        {
+            var sizes = new long[candidates.Length];
+            sizes.AsSpan().Fill(long.MaxValue);
+            var order = new List<Vp8LConfiguration>();
+            for (var i = Vp8LEncoder.GetNextCandidate(candidates, sizes, closePercent); i >= 0; i = Vp8LEncoder.GetNextCandidate(candidates, sizes, closePercent))
+            {
+                order.Add(candidates[i]);
+                sizes[i] = known.Single(item => item.Configuration == candidates[i]).Size;
+            }
+
+            return [.. order];
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void LosslessRepeatedTilesAreParsedAsGraphics()
+    {
+        // Tiles of noise: no pixel repeats a neighbor, and the pixels as they are win
+        const int Width = 256;
+        const int Height = 128;
+        var random = new Random(11);
+        var tile = Enumerable.Range(0, 32 * 32).Select(_ => 0xFF000000u | (uint)random.Next(1 << 24)).ToArray();
+        var tiles = Enumerable.Range(0, Width * Height).Select(i => tile[(i / Width % 32 * 32) + (i % Width % 32)]).ToArray();
+        var noise = Enumerable.Range(0, Width * Height).Select(_ => 0xFF000000u | (uint)random.Next(1 << 24)).ToArray();
+        Assert.True(Vp8LEncoder.IsRepeated(tiles));
+        Assert.False(Vp8LEncoder.IsRepeated(noise));
+        Assert.False(Vp8LEncoder.IsRepeated([0xFF000000u, 0xFF000001u]));
+
+        var scope = new AllocationScope(ImageResourceLimits.Default);
+        var best = Vp8LEncoder.RankConfigurations(scope, tiles, Width, Height, effort: 5, CancellationToken.None)[0];
+        Assert.Equal(new Vp8LConfiguration(Vp8LTransformMode.SubtractGreen, 0, EntropyPredictors: false, Flat: true), best);
+        using var writer = new LsbBitWriter(scope);
+        Vp8LEncoder.Encode(scope, writer, tiles.ToArray(), Width, Height, effort: 5, CancellationToken.None, best);
+        writer.Finish();
+        Assert.True(writer.WrittenSpan.Length < tile.Length * 3 * 1.3, $"{writer.WrittenSpan.Length} bytes");
+        Assert.True(tiles.AsSpan().SequenceEqual(ReferenceVp8L.Decode(writer.WrittenSpan).Argb));
+    }
+
+    [Fact]
+    public void LosslessSmoothedCountsKeepTheUsedSymbols()
+    {
+        uint[] close = [10, 11, 9, 10, 12, 0, 0, 0];
+        Vp8LEncoder.SmoothCounts(close);
+        Assert.Equal([10u, 10u, 10u, 10u, 10u, 0u, 0u, 0u], close);
+
+        // Runs of equal counts are already cheap, and counts that are far apart keep their own codes
+        uint[] runs = [5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 900, 1, 300];
+        var copy = runs.ToArray();
+        Vp8LEncoder.SmoothCounts(copy);
+        Assert.Equal(runs, copy);
+
+        uint[] zeros = [0, 0, 0];
+        Vp8LEncoder.SmoothCounts(zeros);
+        Assert.Equal([0u, 0u, 0u], zeros);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(5000)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void LosslessDrawingsAreNotLargerAtHigherEfforts(int colorCount)
+    {
+        // Shapes with soft edges that repeat, over a background: what every tool of the efforts works on
+        const int Width = 181;
+        const int Height = 127;
+        var random = new Random(colorCount);
+        var colors = Enumerable.Range(0, colorCount).Select(i => ((uint)random.Next(200, 256) << 24) | (uint)random.Next(1 << 24)).ToArray();
+        var argb = new uint[Width * Height];
+        for (var i = 0; i < argb.Length; i++)
+        {
+            var (y, x) = Math.DivRem(i, Width);
+            var distance = Math.Sqrt(Math.Pow((x % 45) - 22, 2) + Math.Pow((y % 40) - 20, 2));
+            var level = Math.Clamp((18 - distance) / 3, 0, 1);
+            argb[i] = colors[(int)((level * (colorCount - 1) * (1 + (x / 45 % 3))) / 3)];
+        }
+
+        var smallest = int.MaxValue;
+        for (var effort = 0; effort <= 9; effort++)
+        {
+            var scope = new AllocationScope(ImageResourceLimits.Default);
+            using var writer = new LsbBitWriter(scope);
+            Vp8LEncoder.Encode(scope, writer, argb.ToArray(), Width, Height, effort, CancellationToken.None);
+            writer.Finish();
+            Assert.True(argb.AsSpan().SequenceEqual(ReferenceVp8L.Decode(writer.WrittenSpan).Argb), $"Effort {effort}");
+            if (effort >= 5)
+            {
+                Assert.True(writer.WrittenSpan.Length <= (smallest * 1.02) + 8, $"Effort {effort}: {writer.WrittenSpan.Length} bytes instead of {smallest}");
+                smallest = Math.Min(smallest, writer.WrittenSpan.Length);
+            }
+        }
     }
 
     [Theory]
@@ -1723,9 +1818,8 @@ public sealed class WebPEncoderTests
         Assert.Equal([new Vp8LConfiguration(Vp8LTransformMode.Spatial, 5, false, Flat: false)], Vp8LEncoder.GetCandidates(1, 257, flat: false));
         Assert.Equal([new Vp8LConfiguration(Vp8LTransformMode.Spatial, 4, false, Flat: false)], Vp8LEncoder.GetCandidates(2, 257, flat: false));
         Assert.Equal([(3, true), (3, false)], GetSpatialCandidates(3));
-        Assert.Equal([(2, true), (2, false), (4, true), (4, false)], GetSpatialCandidates(7));
-        Assert.Equal([(2, true), (2, false), (3, true), (3, false), (4, true), (4, false), (5, true), (5, false)], GetSpatialCandidates(8));
-        Assert.Equal(Vp8LEncoder.GetCandidates(8, 257, flat: false), Vp8LEncoder.GetCandidates(9, 257, flat: false));
+        Assert.Equal([(2, true), (2, false), (3, true), (3, false), (4, true), (4, false), (5, true), (5, false)], GetSpatialCandidates(5));
+        Assert.Equal(Vp8LEncoder.GetCandidates(5, 257, flat: false), Vp8LEncoder.GetCandidates(9, 257, flat: false));
 
         // The alpha plane of a lossy frame keeps its candidates: at effort 9, four tile sizes, each with both predictor criteria
         var spatial = Vp8LEncoder.GetCandidates(9, 257, flat: false, alphaPlane: true);

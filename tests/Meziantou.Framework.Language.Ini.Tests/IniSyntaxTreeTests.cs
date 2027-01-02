@@ -1997,6 +1997,30 @@ key without separator
     }
 
     [Theory]
+    [InlineData("a", "x", "x")]
+    [InlineData("a", "x", "X")]
+    [InlineData("a", "y", "y")]
+    [InlineData("a", "y", "Y")]
+    [InlineData("b", "y", "y")]
+    [InlineData(null, "y", "Y")]
+    public void SetValues_ChecksTheValuesThatALaterOneReplaces(string? section, string key, string sameKey)
+    {
+        (string? Section, string Key, string Value)[] values = [(section, key, "1\n2"), (section, sameKey, "3")];
+        var root = IniSyntaxTree.ParseText("[a]\nx = 1\n").GetRoot();
+        var gitRoot = IniSyntaxTree.ParseText("[a]\nx = 1\n", IniParseOptions.Git).GetRoot();
+
+        Assert.Throws<ArgumentException>(() => root.SetValue(section, key, "1\n2"));
+        Assert.Throws<ArgumentException>(() => root.SetValues(values));
+        Assert.Equal("3", root.SetValues([(section, key, "2"), (section, sameKey, "3")]).GetValue(section, key));
+
+        // The git dialect writes the line break as an escape
+        if (section is not null)
+        {
+            Assert.Equal("3", gitRoot.SetValues(values).GetValue(section, key));
+        }
+    }
+
+    [Theory]
     [InlineData("[[Mm]akefile]", "[Mm]akefile")]
     [InlineData("[[abc].cs]", "[abc].cs")]
     [InlineData("[*.[!a]]", "*.[!a]")]

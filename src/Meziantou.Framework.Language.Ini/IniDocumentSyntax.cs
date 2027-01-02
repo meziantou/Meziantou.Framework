@@ -182,6 +182,12 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
 
             if (names.GetProperties(section, key).LastOrDefault() is { } existing)
             {
+                // SetValue throws for a value that cannot be written, even when the next call replaces it
+                if (replacements.TryGetValue(existing, out var replaced))
+                {
+                    _ = existing.WithValue(replaced);
+                }
+
                 replacements[existing] = value;
                 continue;
             }
@@ -199,6 +205,7 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
 
             if (indexes.TryGetValue(key, out var index))
             {
+                _ = SyntaxFactory.ValueLines(added[index].Value, Options, "    ", SyntaxFactory.LineFeed, nameof(values));
                 added[index] = added[index] with { Value = value };
             }
             else

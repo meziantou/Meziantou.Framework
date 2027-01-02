@@ -163,6 +163,10 @@ public static class IniFuzzTargets
 
         values.Add((null, "fuzz-new-key", "new"));
 
+        // A value that a later one replaces is checked too, for a property of the document and for a new one
+        CheckReplacedValue(root, [values[0], values[0] with { Value = "1" }]);
+        CheckReplacedValue(root, [(null, "fuzz-new-key", value), (null, "fuzz-new-key", "1")]);
+
         IniDocumentSyntax edited;
         try
         {
@@ -194,6 +198,29 @@ public static class IniFuzzTargets
         }
 
         AssertOtherValuesUnchanged(root, reparsed, pairs, pair => values.Exists(item => SameSection(options.SectionNameComparer, pair.Section, item.Section) && options.NameComparer.Equals(pair.Key, item.Key)), setText, editedText);
+    }
+
+    /// <summary>Setting <paramref name="values"/>, which are for the same property, in one edit throws exactly when setting them one after the other does.</summary>
+    private static void CheckReplacedValue(IniDocumentSyntax root, (string? Section, string Key, string Value)[] values)
+    {
+        var expected = Try(() => values.Aggregate(root, (document, item) => document.SetValue(item.Section, item.Key, item.Value)));
+        var actual = Try(() => root.SetValues(values));
+        var context = $"{FuzzAssert.Format(values[0].Section)}/{FuzzAssert.Format(values[0].Key)} set to {FuzzAssert.Format(values[0].Value)}, then to {FuzzAssert.Format(values[1].Value)}";
+        FuzzAssert.Equal(expected is null, actual is null, $"SetValues and SetValue do not both throw for {context}");
+        FuzzAssert.Equal(expected?.GetValue(values[0].Section, values[0].Key), actual?.GetValue(values[0].Section, values[0].Key), $"SetValues and SetValue do not give the same value for {context}");
+
+        static IniDocumentSyntax? Try(Func<IniDocumentSyntax> edit)
+        {
+            try
+            {
+                return edit();
+            }
+            catch (ArgumentException)
+            {
+                // Documented for a key, section, or value that cannot be written the way the options read it
+                return null;
+            }
+        }
     }
 
     /// <summary>

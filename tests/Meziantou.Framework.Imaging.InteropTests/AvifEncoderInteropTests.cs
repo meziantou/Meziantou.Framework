@@ -350,6 +350,11 @@ public sealed class AvifEncoderInteropTests
     [InlineData(8, "444", 5, 520, 200, -1)]
     [InlineData(12, "444", 3, 392, 190, -1)]
     [InlineData(10, "400", 9, 448, 136, -1)]
+    [InlineData(8, "444", 1, 448, 136, -2)]
+    [InlineData(8, "444", 5, 520, 200, -2)]
+    [InlineData(8, "444", 9, 450, 141, -2)]
+    [InlineData(10, "444", 7, 392, 190, -2)]
+    [InlineData(12, "400", 5, 1000, 60, -2)]
     [InlineData(8, "420", 5, 520, 136, 50)]
     [InlineData(10, "444", 5, 450, 141, 75)]
     [InlineData(8, "444", 6, 450, 141, 30)]
@@ -363,7 +368,8 @@ public sealed class AvifEncoderInteropTests
     {
         // An image of a screen that repeats: its blocks are copies of parts of the image that are far enough before them
         // (intra block copy), which the two reference decoders and avifdec reconstruct as the library does. Lossless (the
-        // quality -1), or lossy, where the blocks that are similar are copies too, with the difference
+        // quality -1, or -2 for a page with samples of any color, whose blocks are copies of similar blocks, with the
+        // difference), or lossy, where the blocks that are similar are copies too
         var ffmpeg = await RequiredTools.FFmpegAsync();
         var libavif = await RequiredTools.LibAvifAsync();
         var dav1d = new Av1ReferenceDecoder(ffmpeg, Av1ReferenceDecoder.Dav1d);
@@ -389,7 +395,12 @@ public sealed class AvifEncoderInteropTests
             for (var x = 0; x < width; x++)
             {
                 var color = quality >= 0 && random.Next(100) is 0 ? random.Next(colors.Length) : page[((y % 40) * 96) + (x % 96)];
-                colors[color].CopyTo(samples.AsSpan(((y * width) + x) * 4, 4));
+                var sample = samples.AsSpan(((y * width) + x) * 4, 4);
+                colors[color].CopyTo(sample);
+                if (quality is -2 && random.Next(50) is 0)
+                {
+                    sample[random.Next(4)] = random.Next(max + 1);
+                }
             }
         }
 

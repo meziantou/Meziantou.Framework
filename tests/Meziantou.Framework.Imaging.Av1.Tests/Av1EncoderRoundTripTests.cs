@@ -2097,6 +2097,155 @@ public sealed class Av1EncoderRoundTripTests
     }
 
     [Theory]
+    [InlineData(1025, 67, 8, "444", 5)]
+    [InlineData(512, 130, 8, "444", 9)]
+    [InlineData(512, 130, 8, "444", 1)]
+    [InlineData(390, 190, 8, "444", 7)]
+    [InlineData(390, 190, 10, "444", 5)]
+    [InlineData(390, 190, 12, "444", 5)]
+    [InlineData(390, 190, 8, "420", 5)]
+    [InlineData(390, 190, 10, "422", 9)]
+    [InlineData(390, 190, 8, "400", 5)]
+    [InlineData(390, 190, 12, "400", 8)]
+    [InlineData(65, 66, 8, "444", 5)]
+    public void TextOfALosslessStillPictureIsSmallerThanWithTheSearchOfTheAlphaOfALossyImage(int width, int height, int bitDepth, string format, int effort)
+    {
+        var name = $"text-{width}x{height}-{bitDepth}-{format}-e{effort}";
+        var monochrome = format is "400";
+        var subsamplingX = format is "420" or "422" ? 1 : 0;
+        var subsamplingY = format is "420" ? 1 : 0;
+        var settings = new Av1EncoderSettings(width, height, bitDepth, monochrome, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: format is "444" ? 0 : 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: true, Quality: 100, effort);
+
+        // Lines of small characters of 7x11 samples, whose edges blend the color of the text and the one of the page: no two
+        // lines are the same, and a block of a character seldom starts at the same place of a cell of 8x8 samples
+        const int Characters = 12;
+        var random = new Random(97);
+        var font = new int[Characters][];
+        for (var i = 0; i < Characters; i++)
+        {
+            font[i] = new int[7 * 11];
+            for (var stroke = 0; stroke < 3; stroke++)
+            {
+                var isVertical = random.Next(2) is 0;
+                var start = 1 + random.Next(isVertical ? 4 : 8);
+                var coverage = 128 + random.Next(128);
+                for (var j = 1; j < (isVertical ? 10 : 6); j++)
+                {
+                    font[i][isVertical ? (j * 7) + start : (start * 7) + j] = coverage;
+                    font[i][isVertical ? (j * 7) + start + 1 : ((start + 1) * 7) + j] = 255 - coverage;
+                }
+            }
+        }
+
+        var text = new int[((height / 15) + 1) * ((width / 7) + 1)];
+        foreach (ref var character in text.AsSpan())
+        {
+            character = random.Next(Characters + 3);
+        }
+
+        var max = (1 << bitDepth) - 1;
+        ReadOnlySpan<int> background = [max, max - (max / 20), max - (max / 30)];
+        ReadOnlySpan<int> foreground = [max / 10, max / 4, max / 2];
+        var planeCount = monochrome ? 1 : 3;
+        var source = new ushort[planeCount][];
+        for (var plane = 0; plane < planeCount; plane++)
+        {
+            var subX = plane > 0 ? subsamplingX : 0;
+            var subY = plane > 0 ? subsamplingY : 0;
+            var planeWidth = (width + subX) >> subX;
+            var planeHeight = (height + subY) >> subY;
+            source[plane] = new ushort[planeWidth * planeHeight];
+            for (var y = 0; y < planeHeight; y++)
+            {
+                for (var x = 0; x < planeWidth; x++)
+                {
+                    var character = text[((y << subY) / 15 * ((width / 7) + 1)) + ((x << subX) / 7)];
+                    var row = (y << subY) % 15;
+                    var coverage = character < Characters && row < 11 ? font[character][(row * 7) + ((x << subX) % 7)] : 0;
+                    source[plane][(y * planeWidth) + x] = (ushort)(((background[plane] * (255 - coverage)) + (foreground[plane] * coverage)) / 255);
+                }
+            }
+        }
+
+        var size = EncodeLosslessPlanes(name, settings, source);
+        var previousSize = EncodeLosslessPlanes(name, settings with { LossyImageAlpha = true }, source);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {size} bytes, {previousSize} bytes with the other search");
+        Assert.True(size < previousSize, $"{name}: {size} bytes, {previousSize} bytes with the other search");
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void FlatAreasOfALosslessStillPictureAreNotLargerWhenCostlyCandidatesAreGivenUp(int effort)
+    {
+        // A dark picture with a soft light: most blocks are flat, and skipped. The flags of their empty transform blocks are
+        // not coded, and must not make the search give them up
+        const int Width = 400;
+        const int Height = 200;
+        var settings = new Av1EncoderSettings(Width, Height, 8, Monochrome: false, 0, 0, 1, 13, 0, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: true, Quality: 100, effort);
+        var source = new ushort[3][];
+        for (var plane = 0; plane < 3; plane++)
+        {
+            source[plane] = new ushort[Width * Height];
+            for (var i = 0; i < source[plane].Length; i++)
+            {
+                var x = (i % Width) - 200;
+                var y = (i / Width) - 100;
+                source[plane][i] = (ushort)Math.Max(0, 90 - (20 * plane) - (((x * x) + (y * y)) / 90));
+            }
+        }
+
+        var name = $"flat-e{effort}";
+        var size = EncodeLosslessPlanes(name, settings, source);
+        var previousSize = EncodeLosslessPlanes(name, settings with { LossyImageAlpha = true }, source);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {size} bytes, {previousSize} bytes with the other search");
+        Assert.True(size * 1000L <= previousSize * 1002L, $"{name}: {size} bytes, {previousSize} bytes with the other search");
+    }
+
+    // Encodes a lossless still picture and checks that the decoder outputs its samples. Returns the size of the stream
+    private static int EncodeLosslessPlanes(string name, in Av1EncoderSettings settings, ushort[][] source)
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, name);
+        using var encoder = new Av1Encoder(scope, settings);
+        using var decoder = new Av1Decoder(scope);
+        for (var plane = 0; plane < source.Length; plane++)
+        {
+            var buffer = encoder.GetSourcePlane(plane);
+            for (var y = 0; y < buffer.Height; y++)
+            {
+                source[plane].AsSpan(y * buffer.Width, buffer.Width).CopyTo(buffer.GetRow(y));
+            }
+        }
+
+        encoder.BeginFrame();
+        while (!encoder.Encode(XunitCancellationToken))
+        {
+        }
+
+        var payload = encoder.Payload.ToArray();
+        decoder.SetInput(payload, 0, payload.Length);
+        var frame = decoder.DecodeNextOutputFrame(XunitCancellationToken);
+        Assert.NotNull(frame);
+        try
+        {
+            for (var plane = 0; plane < source.Length; plane++)
+            {
+                var decoded = frame.GetPlane(plane);
+                for (var y = 0; y < decoded.Height; y++)
+                {
+                    Assert.True(source[plane].AsSpan(y * decoded.Width, decoded.Width).SequenceEqual(decoded.GetRow(y)), $"{name}: row {y} of plane {plane} is not the encoded row");
+                }
+            }
+        }
+        finally
+        {
+            frame.Release();
+        }
+
+        return payload.Length;
+    }
+
+    [Theory]
     [InlineData(4, 100, false)]
     [InlineData(5, 100, true)]
     [InlineData(5, 65, true)]

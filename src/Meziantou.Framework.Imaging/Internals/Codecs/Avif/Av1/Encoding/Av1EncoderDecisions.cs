@@ -121,6 +121,32 @@ internal struct Av1EncoderDecisions
     /// </summary>
     public int BlockCopyProbes;
 
+    /// <summary>
+    /// The size of the square cells of luma samples that the blocks that may be copied are found by, 4 or 8: a block smaller
+    /// than a cell is not looked for in the table of these cells.
+    /// </summary>
+    public int BlockCopyCell;
+
+    /// <summary>
+    /// Whether the search has the tools of a lossless still picture (<see cref="SetLosslessStillPicture"/>). A block may be a copy
+    /// of a similar block, whose difference is coded. A block that palettes predict exactly may still be split: its parts
+    /// have fewer colors. A candidate is given up when it costs more than another one: nothing lowers the cost of a lossless
+    /// block once it is counted, except for the flags of the transform blocks of a skipped block.
+    /// </summary>
+    public bool WidensLosslessSearch;
+
+    /// <summary>
+    /// The level of the largest square block that is searched in four strips when it is not searched in all the
+    /// partitions of <see cref="ExtendedPartitions"/>, in a frame of screen content; 0 for none.
+    /// </summary>
+    public int MaxStripLevel;
+
+    /// <summary>
+    /// The largest number of pairs of chroma values of a block of a lossless frame that is searched with a palette: above 8, the
+    /// samples whose pair is not in the palette have a residual.
+    /// </summary>
+    public int MaxChromaPalettePairs;
+
     /// <summary>Whether the prediction of the chroma samples from the luma samples of the block is evaluated.</summary>
     public bool ChromaFromLuma;
 
@@ -265,6 +291,8 @@ internal struct Av1EncoderDecisions
         var decisions = Create(effort);
         decisions.RectangularPartitionThreshold = 12;
         decisions.BlockCopyProbes = 256;
+        decisions.BlockCopyCell = 8;
+        decisions.MaxChromaPalettePairs = Av1Constants.PaletteColors;
         refined = decisions;
         survey = decisions;
         if (isLossyStillPicture)
@@ -280,6 +308,23 @@ internal struct Av1EncoderDecisions
         }
 
         return decisions;
+    }
+
+    /// <summary>
+    /// Adds the tools of a lossless still picture to the limits of an effort. Added one after the other at effort 5, they make
+    /// screenshots smaller by 24% (the table of cells of 4x4 samples and the copies of similar blocks), 25% (the split of the
+    /// blocks that palettes predict), 27% (the strips) and 35% (the palettes of more than 8 pairs of chroma values).
+    /// </summary>
+    /// <param name="effort">The effort that the limits were created for.</param>
+    public void SetLosslessStillPicture(int effort)
+    {
+        WidensLosslessSearch = true;
+        BlockCopyCell = 4;
+        BlockCopyProbes = effort <= 5 ? 32 : 64;
+        MaxStripLevel = effort >= 5 ? 2 : 0;
+
+        // Twice the pairs make the files 0.4% smaller for 5% of the time
+        MaxChromaPalettePairs = effort <= 6 ? 32 : Av1PaletteStatistics.MaxPairs;
     }
 
     // The search of the highest effort. Each limit was measured alone against the search without any, on 14 photographs,

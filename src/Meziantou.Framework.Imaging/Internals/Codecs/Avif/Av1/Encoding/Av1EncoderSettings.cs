@@ -30,6 +30,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// specification allow otherwise. A measurement knob (the tile layout never depends on the number of workers).
 /// </param>
 /// <param name="MinTileRowsLog2">The smallest base 2 logarithm of the number of tile rows, like <paramref name="MinTileColsLog2"/>.</param>
+/// <param name="LossyImageAlpha">
+/// Whether the frame is the lossless alpha plane of a lossy image: its search does not have the tools of a lossless still
+/// picture (<see cref="Av1EncoderDecisions.SetLosslessStillPicture"/>).
+/// </param>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct Av1EncoderSettings(
     int Width,
@@ -50,4 +54,5 @@ internal readonly record struct Av1EncoderSettings(
     int KeyFrameInterval = 0,
     int MaxDegreeOfParallelism = 1,
     int MinTileColsLog2 = 0,
-    int MinTileRowsLog2 = 0);
+    int MinTileRowsLog2 = 0,
+    bool LossyImageAlpha = false);

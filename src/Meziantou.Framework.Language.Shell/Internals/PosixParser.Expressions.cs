@@ -418,7 +418,13 @@ internal sealed partial class PosixParser
             return new ShellGroupedExpressionSyntax(openParenToken, inner, closeParenToken);
         }
 
+        var start = _lexer.Position;
         var operand = ParseArithmeticOperand();
+        if (!IsZsh && operand.PartCount() == 1 && IsInvalidArithmeticNumber(operand.WordValue(), isBash: IsBash))
+        {
+            AddDiagnostic(_lexer.GetSourceSpan(start, _lexer.Position - start), "SHELL0016", "The number is not valid in its base.", DiagnosticSeverity.Warning);
+        }
+
         if (operand.PartCount() == 0)
         {
             // An operator with nothing to operate on: the text is not arithmetic.
@@ -426,6 +432,66 @@ internal sealed partial class PosixParser
         }
 
         return new ShellOperandExpressionSyntax(operand);
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="text"/> is a number that the shell refuses when it runs the expression. bash reads a
+    /// decimal number, an octal one after a <c>0</c>, a hexadecimal one after <c>0x</c>, and the digits of any base up to 64
+    /// as <c>base#digits</c>. The other shells only have the first three.
+    /// </summary>
+    private static bool IsInvalidArithmeticNumber(string? text, bool isBash)
+    {
+        if (text is not [>= '0' and <= '9', ..])
+            return false;
+
+        var numberBase = 10;
+        var hasBase = false;
+        var index = 0;
+        if (text is ['0', ..])
+        {
+            hasBase = true;
+            (numberBase, index) = text is ['0', 'x' or 'X', ..] ? (16, 2) : (8, 1);
+        }
+        else if (!isBash)
+        {
+            return false;
+        }
+
+        var value = 0;
+        for (; index < text.Length; index++)
+        {
+            if (text[index] == '#')
+            {
+                if (hasBase || value is < 2 or > 64 || index + 1 >= text.Length || GetDigit(text[index + 1], numberBase: 64) < 0)
+                    return true;
+
+                (numberBase, hasBase, value) = (value, true, 0);
+                continue;
+            }
+
+            // Another character is not in the number, and not in an operator either: the expression has another problem
+            var digit = GetDigit(text[index], numberBase);
+            if (digit < 0)
+                return false;
+
+            if (digit >= numberBase)
+                return true;
+
+            // Only the value of a base matters, and the largest one is 64
+            value = Math.Min((value * numberBase) + digit, 1000);
+        }
+
+        return false;
+
+        static int GetDigit(char value, int numberBase) => value switch
+        {
+            >= '0' and <= '9' => value - '0',
+            >= 'a' and <= 'z' => value - 'a' + 10,
+            >= 'A' and <= 'Z' => value - 'A' + (numberBase <= 36 ? 10 : 36),
+            '@' => 62,
+            '_' => 63,
+            _ => -1,
+        };
     }
 
     /// <summary>

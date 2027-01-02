@@ -173,6 +173,8 @@ What an expression is differs between shells, so there is no entry point to pars
 
 A text that is not a valid expression is a [ShellRawExpressionSyntax](cref:Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax), and `SHELL0016` reports it, except when it holds an expansion that could produce what is missing, as in `$(( a $operator b ))`.
 
+In bash and sh, `SHELL0016` also reports a number with a digit that its base does not have, such as `08` or `2#2`, or with an invalid base, such as `65#1`. The number stays an operand of the expression.
+
 Precedence is in the tree: a binary expression holds its operands, which can be binary expressions themselves.
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/ShellSyntaxTreeTests.cs;region=ShellSyntaxTree_Expressions;format=md-fenced-code-block;dedent=true -->

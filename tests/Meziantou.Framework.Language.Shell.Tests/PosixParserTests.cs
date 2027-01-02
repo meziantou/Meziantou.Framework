@@ -1311,6 +1311,64 @@ public sealed class PosixParserTests
     }
 
     [Theory]
+    [InlineData("bash", "2#2")]
+    [InlineData("bash", "08")]
+    [InlineData("bash", "65#1")]
+    [InlineData("bash", "1#0")]
+    [InlineData("bash", "0xG")]
+    [InlineData("bash", "2#")]
+    [InlineData("bash", "2#1#0")]
+    [InlineData("bash", "1a")]
+    [InlineData("bash", "1_")]
+    [InlineData("bash", "36#@")]
+    [InlineData("bash", "010#1")]
+    [InlineData("bash", "0#1")]
+    [InlineData("bash", "0x#1")]
+    [InlineData("bash", "99999999999999999999#1")]
+    [InlineData("sh", "08")]
+    [InlineData("sh", "0xG")]
+    public void InvalidNumberOfAnArithmeticExpression_IsReported(string dialect, string number)
+    {
+        foreach (var (prefix, suffix) in new[] { ("echo $(( ", " ))"), ("echo $((1 + ", "))"), ("echo \"$((x ? (", ") : 0))\"") })
+        {
+            var text = prefix + number + suffix;
+            var tree = ParseDialect(text, dialect);
+            var diagnostic = Assert.Single(tree.GetDiagnostics());
+            Assert.Equal("SHELL0016", diagnostic.Id);
+            Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+            Assert.Equal(new TextSpan(prefix.Length, number.Length), diagnostic.Location.SourceSpan);
+            Assert.Empty(tree.GetRoot().DescendantNodes().OfType<ShellRawExpressionSyntax>());
+        }
+    }
+
+    [Theory]
+    [InlineData("bash", "0")]
+    [InlineData("bash", "9")]
+    [InlineData("bash", "017")]
+    [InlineData("bash", "16#ff")]
+    [InlineData("bash", "16#FF")]
+    [InlineData("bash", "64#@_")]
+    [InlineData("bash", "64#aZ")]
+    [InlineData("bash", "36#Z")]
+    [InlineData("bash", "36#z")]
+    [InlineData("bash", "0x")]
+    [InlineData("bash", "0XfF")]
+    [InlineData("bash", "10#08")]
+    [InlineData("bash", "10#$x")]
+    [InlineData("bash", "0$x")]
+    [InlineData("bash", "99999999999999999999")]
+    [InlineData("bash", "a8")]
+    [InlineData("zsh", "08")]
+    [InlineData("zsh", "1_000")]
+    [InlineData("sh", "0x1F")]
+    [InlineData("sh", "0x")]
+    [InlineData("sh", "2#2")]
+    public void ValidNumberOfAnArithmeticExpression_IsNotReported(string dialect, string number)
+    {
+        ParsesWithoutDiagnostics($"echo $(( {number} )) $((1+{number}))", dialect);
+    }
+
+    [Theory]
     [InlineData("a=$(( foo bar ))")]
     [InlineData("(( foo bar ))")]
     [InlineData("a=$[ foo bar ]")]

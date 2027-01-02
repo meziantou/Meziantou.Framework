@@ -73,7 +73,7 @@ dialect; the message says what was found.
 | `SHELL0012`, `SHELL0013` | A missing keyword or character, a missing name |
 | `SHELL0014` | A function body that is not a compound command, outside zsh |
 | `SHELL0015` | An invalid `[[ ]]` expression |
-| `SHELL0016` | sh, bash: a text that is not an arithmetic expression, a warning because the shell only rejects it when it runs it, or a `for (( ))` header that does not have three expressions |
+| `SHELL0016` | sh, bash: a text that is not an arithmetic expression, or a number that is not valid in its base such as `08`, a warning because the shell only rejects it when it runs it, or a `for (( ))` header that does not have three expressions |
 | `SHELL0017` | sh, bash, zsh: a carriage return that makes the script run differently on Linux, a warning |
 | `SHELL0018` | sh, bash, zsh: a here-document whose body starts in a place where the tree cannot hold it |
 | `SHELL0020`–`SHELL0027` | PowerShell: block comments, member names, here-strings, missing expressions, `using` placement, reserved keywords, missing parameter arguments, invalid assignment targets |

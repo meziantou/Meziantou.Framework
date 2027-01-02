@@ -134,7 +134,9 @@ internal static class PublicApiModelReader
 
         static bool HasSettableMember(PublicApiType type, string name, Dictionary<string, PublicApiType> visibleTypes)
         {
-            for (PublicApiType? current = type; current is not null;)
+            // The base types of an invalid assembly can be a cycle
+            var visitedTypes = new HashSet<PublicApiType>();
+            for (PublicApiType? current = type; current is not null && visitedTypes.Add(current);)
             {
                 foreach (var member in current.Members)
                 {

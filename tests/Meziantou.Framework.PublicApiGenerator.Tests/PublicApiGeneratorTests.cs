@@ -12512,6 +12512,37 @@ public sealed class PublicApiGeneratorTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocatedBytes, 0, 10_000_000);
     }
 
+    [Fact]
+    public async Task ReadAssembly_AttributeWhoseBaseTypesAreACycle()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var assemblyPath = temporaryDirectory / "Sample.dll";
+        File.WriteAllBytes(assemblyPath, CreateModule(isAssembly: true, static metadata =>
+        {
+            // public class FirstAttribute : SecondAttribute and public class SecondAttribute : FirstAttribute, with [First(Value = 42)]
+            var firstType = MetadataTokens.TypeDefinitionHandle(2);
+            var secondType = MetadataTokens.TypeDefinitionHandle(3);
+            metadata.AddTypeDefinition(TypeAttributes.Public, default, metadata.GetOrAddString("FirstAttribute"), secondType, MetadataTokens.FieldDefinitionHandle(1), MetadataTokens.MethodDefinitionHandle(1));
+            metadata.AddTypeDefinition(TypeAttributes.Public, default, metadata.GetOrAddString("SecondAttribute"), firstType, MetadataTokens.FieldDefinitionHandle(1), MetadataTokens.MethodDefinitionHandle(2));
+
+            var signature = new BlobBuilder();
+            new BlobEncoder(signature).MethodSignature(isInstanceMethod: true).Parameters(0, static returnType => returnType.Void(), static _ => { });
+            var constructor = metadata.AddMethodDefinition(MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, MethodImplAttributes.IL, metadata.GetOrAddString(".ctor"), metadata.GetOrAddBlob(signature), bodyOffset: -1, MetadataTokens.ParameterHandle(1));
+
+            var value = new BlobBuilder();
+            new BlobEncoder(value).CustomAttributeSignature(static _ => { }, static namedArguments => namedArguments.Count(1).AddArgument(isField: false, static type => type.ScalarType().Int32(), static name => name.Name("Value"), static literal => literal.Scalar().Constant(42)));
+            metadata.AddCustomAttribute(firstType, constructor, metadata.GetOrAddBlob(value));
+        }));
+
+        var type = PublicApi.ReadAssembly(assemblyPath).FindType("FirstAttribute")!;
+        Assert.Equal("SecondAttribute", ((PublicApiNamedTypeReference)type.BaseType!).Name);
+
+        // No type of the cycle declares the property: the attribute is not written, it would not compile
+        var content = Assert.Single(PublicApi.Generate(new[] { new AssemblySource(assemblyPath, "net10.0") }, new PublicApiOptions { FileLayout = PublicApiFileLayout.SingleFile, IncludeAllAttributes = true })).Content;
+        Assert.Contains("class FirstAttribute : SecondAttribute", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value = 42", content, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData('\u0001', (byte)SignatureTypeCode.Char, "1")]
     [InlineData(';', (byte)SignatureTypeCode.Char, "59")]

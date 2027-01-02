@@ -1864,6 +1864,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("|{.center}\nA paragraph\n", "<p>|\nA paragraph</p>\n")]
     [InlineData("a | b\n-- | {e=\"f\n\"}--!\n", "<p>a | b\n-- | --!</p>\n")]
     [InlineData("a | b\n-- | {e=\"f\n\"} --\nc | d\n", "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>c</td>\n<td>d</td>\n</tr>\n</tbody>\n</table>\n")]
+    [InlineData("|a|b|\n        {.x}|-|-|\n", "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n</table>\n")]
     public void RendersTheGenericAttributesOfPipeTables(string text, string expected)
     {
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables | MarkdownExtensions.GenericAttributes });

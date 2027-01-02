@@ -587,7 +587,7 @@ internal sealed partial class PdfFileWriter : IDisposable
                 return;
             }
 
-            WriteStreamObject(number, generation, dictionary, stream.EncodedData, ReadOnlySpan<byte>.Empty, stream.IsCompressible, references, encrypt, stream.PngPredictor);
+            WriteStreamObject(number, generation, dictionary, stream.EncodedData, ReadOnlySpan<byte>.Empty, stream.IsCompressible, references, encrypt, stream.PngPredictor, stream.PngSource);
             return;
         }
 
@@ -633,45 +633,35 @@ internal sealed partial class PdfFileWriter : IDisposable
     /// Writes a stream object whose data is <paramref name="data"/> followed by <paramref name="suffix"/>: compressed when
     /// allowed, then encrypted, with its length direct. The data of a stream of the document is written without a copy
     /// when the output keeps its blocks; the compressed data is in a buffer reused by the next stream. With a PNG
-    /// predictor, the data is also compressed after the predictor, and the smaller output is kept: for a large image,
-    /// <see cref="PngPredictorSelector"/> usually tells which one it is from a sample.
+    /// predictor, the data is also compressed after the predictor, and the smaller output is kept:
+    /// <see cref="PngPredictorSelector"/> usually tells which one it is for a photo, from a sample. The image data of the PNG
+    /// file the samples come from is stored instead when it is about as small (<see cref="PngImageData"/>).
     /// </summary>
-    private void WriteStreamObject(int number, int generation, PdfDictionary source, ReadOnlyMemory<byte> data, ReadOnlySpan<byte> suffix, bool compressible, ReferenceWriter references, bool encrypt, PdfPngPredictor? predictor = null)
+    private void WriteStreamObject(int number, int generation, PdfDictionary source, ReadOnlyMemory<byte> data, ReadOnlySpan<byte> suffix, bool compressible, ReferenceWriter references, bool encrypt, PdfPngPredictor? predictor = null, PngImageData? pngSource = null)
     {
         var dictionary = source.CloneShallow();
         var isShared = false;
         if (_options.CompressStreams && compressible && !dictionary.ContainsKey(PdfNames.Filter) && data.Length + suffix.Length > 0)
         {
             // The PNG predictors make most photos smaller, and some flat images larger: the smaller data is kept
-            var candidates = predictor is not null && suffix.Length == 0 ? PngPredictorSelector.GetCandidates(data.Span, predictor.RowLength, predictor.BytesPerPixel) : PngPredictorCandidates.Unfiltered;
-            var compressed = _compressed;
-            compressed.SetLength(0);
-            if (candidates.HasFlag(PngPredictorCandidates.Unfiltered))
+            var choice = predictor is not null && suffix.Length == 0
+                ? PngPredictorSelector.Choose(data.Span, predictor.RowLength, predictor.BytesPerPixel)
+                : new PngPredictorChoice(PngPredictorCandidates.Unfiltered, ZLibCompressionStrategy.Default, Bands: default, BandsLength: 0);
+            if (predictor is not null && pngSource is not null && pngSource.TryGetData(data.Span, predictor, choice, out var pngData))
             {
-                using var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true);
-                zlib.Write(data.Span);
-                zlib.Write(suffix);
+                data = pngData;
+                dictionary[PdfNames.DecodeParms] = predictor.CreateParameters();
             }
-
-            if (predictor is not null && candidates.HasFlag(PngPredictorCandidates.Png))
+            else
             {
-                // The rows are compressed as they are filtered: the samples of a large image are not copied (fuzz regression)
-                var rows = _compressedRows ??= new MemoryStream();
-                rows.SetLength(0);
-                using (var zlib = new ZLibStream(rows, CompressionLevel.Optimal, leaveOpen: true))
+                data = Compress(data.Span, suffix, predictor, choice, out var isPredicted);
+                isShared = true;
+                if (isPredicted)
                 {
-                    Predictor.EncodePng(data.Span, predictor.RowLength, predictor.BytesPerPixel, zlib);
-                }
-
-                if (candidates == PngPredictorCandidates.Png || rows.Length < compressed.Length)
-                {
-                    compressed = rows;
-                    dictionary[PdfNames.DecodeParms] = predictor.CreateParameters();
+                    dictionary[PdfNames.DecodeParms] = predictor!.CreateParameters();
                 }
             }
 
-            data = compressed.GetBuffer().AsMemory(0, (int)compressed.Length);
-            isShared = true;
             suffix = [];
             dictionary[PdfNames.Filter] = PdfNames.FlateDecode;
         }
@@ -712,6 +702,39 @@ internal sealed partial class PdfFileWriter : IDisposable
 
         _output.Write(suffix);
         _output.WriteAscii("\nendstream\nendobj\n");
+    }
+
+    /// <summary>Compresses <paramref name="data"/> followed by <paramref name="suffix"/> in a buffer reused by the next stream, with the PNG predictors when they make the data smaller.</summary>
+    private ReadOnlyMemory<byte> Compress(ReadOnlySpan<byte> data, ReadOnlySpan<byte> suffix, PdfPngPredictor? predictor, PngPredictorChoice choice, out bool isPredicted)
+    {
+        isPredicted = false;
+        var compressed = _compressed;
+        compressed.SetLength(0);
+        if (choice.Candidates.HasFlag(PngPredictorCandidates.Unfiltered))
+        {
+            using var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true);
+            zlib.Write(data);
+            zlib.Write(suffix);
+        }
+
+        if (predictor is not null && choice.Candidates.HasFlag(PngPredictorCandidates.Png))
+        {
+            // The rows are compressed as they are filtered: the samples of a large image are not copied (fuzz regression)
+            var rows = _compressedRows ??= new MemoryStream();
+            rows.SetLength(0);
+            using (var zlib = new ZLibStream(rows, PngPredictorSelector.GetCompressionOptions(choice.Strategy), leaveOpen: true))
+            {
+                Predictor.EncodePng(data, predictor.RowLength, predictor.BytesPerPixel, zlib);
+            }
+
+            if (choice.Candidates == PngPredictorCandidates.Png || rows.Length < compressed.Length)
+            {
+                compressed = rows;
+                isPredicted = true;
+            }
+        }
+
+        return compressed.GetBuffer().AsMemory(0, (int)compressed.Length);
     }
 
     /// <summary>Writes a stream object whose data is a range of the file the document was read from, without reading it into memory.</summary>

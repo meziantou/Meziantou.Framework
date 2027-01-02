@@ -204,6 +204,25 @@ Measured with `benchmarks/Meziantou.Framework.Pdf.Benchmarks`; each kept an outp
   with the instruction sets turned off. Reversing the rows of a 1024x1024 image of random bytes (`DecodePng` alone, AVX-512
   machine) takes 0.05 to 0.07 times as long with Paeth for 3 and 4 bytes per pixel, 0.2 to 0.3 times with Sub, 0.8 with
   Average (1.0 for 1 byte per pixel, which has no vector path) and 0.65 with Paeth for 1 byte per pixel.
+- Most of the time of a save with images is their compression. `PngPredictorSelector` compresses bands of the rows (an
+  eighth of the image, 1 MB at most) to choose between the samples and the PNG predictors instead of compressing the whole
+  image both ways, and to use the Huffman codes only (`ZLibCompressionStrategy.HuffmanOnly`) for the noisy photos: 5 to 15%
+  smaller in about a third of the time. The thresholds were chosen with about 1,900 images (photos, screenshots, drawings,
+  symbols, soft masks): none was more than 1% larger than the smaller of the two ways. Measure the sizes of such a set again
+  before changing them: with a ratio of 0.9 for the samples that compress very well, some drawings were 30% larger. The level 5
+  would save a quarter of the time of the other photos, for files 1 to 3.5% larger. A count of the bytes that are the ones
+  of the pixel before, or above, finds the flat drawings first: compressing their bands only to learn that they compress well
+  made the save of a page with a logo 25% slower. No image whose bands decide has as many of them.
+- `PngImageData` stores the data of a PNG file as it is (`PdfImage.FromImage(image, source)`, which the PDF output of
+  WebPlatform uses). The file is not trusted: each of its rows must be the samples of the image after the filter of the row,
+  and the end of the data and its checksum are checked. Its size is the hard part: the bands of `PngPredictorSelector` are
+  compressed without the rows before them, so comparing them with the part of the data that gives the same rows favors the
+  file, and accepted data up to 25% larger than what the writer makes. Three conditions together kept every one of 7,000
+  files (345 images, each written with several filters and levels) less than 3% larger, and 1.3% of the accepted ones more
+  than 1% larger: this comparison, a declared compression level of at least 2, and filters as good as the ones of the writer
+  once the same bands are compressed the same way. `PdfImage.Load` does not use it: it would keep a copy
+  of the data until the save. The chunks of a file are joined only when they are stored: a copy of every refused file raised
+  the peak memory of a page with a large photo. The `pdf-png-image-data` fuzz target checks that the accepted data decodes to the samples.
 - The Adler-32 of `FlateDecode` is `Meziantou.Framework.Hashing.Adler32` (vectorized); the password hash of revision 6
   (`SecurityHandler.HashAes256`) reuses its buffers across its rounds.
 - `PdfRenderOptions.GlyphRendering = PdfGlyphRendering.Cached` fills the glyphs with `DrawingCanvas.FillGlyphOutline`:

@@ -1,7 +1,10 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
+using System.IO.Compression;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf.Fuzz;
 
@@ -98,6 +101,124 @@ public static partial class PdfFuzzTargets
 
             yield return ($"noise-{bytesPerPixel}", [(byte)(bytesPerPixel - 1), (byte)(columns - 1), .. noise.AsSpan(0, noise.Length - (rowLength / 3))]);
             yield return ($"gradient-{bytesPerPixel}", [(byte)(bytesPerPixel - 1), (byte)(columns - 1), .. gradient.AsSpan(0, gradient.Length - 1)]);
+        }
+    }
+
+    private static byte[][] PngImageDataTokens => FuzzDictionary.Binary("\u0000", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "IDAT", "IEND", "IHDR", "\u0000\u0000\u0000\u0000", "ÿÿÿÿ", "\u0000\u0000\u0000\u000d", "x\u0001", "xÚ");
+
+    /// <summary>
+    /// The image data of a PNG file (<see cref="PngImageData"/>): the data that is accepted decodes to the samples of the image,
+    /// whatever the file, and the data of a file that is not damaged is accepted. The input is a byte of options (the color
+    /// type, the depth, the level of the compression and the number of chunks), a byte of columns, a byte with the number of
+    /// changes of the file, the changes (two bytes of position and a byte to combine), then the rows of the file, each after
+    /// its filter type, which are decoded to get the samples.
+    /// </summary>
+    [FuzzTarget("pdf-png-image-data", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPngImageDataSeeds))]
+    [FuzzDictionary(nameof(PngImageDataTokens))]
+    internal static void PngImageDataOfAFile(byte options, byte columnsByte, byte changeCountByte, ReadOnlySpan<byte> data)
+    {
+        var colors = (options & 1) == 0 ? 1 : 3;
+        var bitsPerComponent = (options & 2) == 0 ? 8 : 16;
+        var predictor = new PdfPngPredictor(colors, bitsPerComponent, 1 + columnsByte);
+        var changeLength = Math.Min(changeCountByte % 8, data.Length / 3) * 3;
+        var changes = data[..changeLength];
+        data = data[changeLength..];
+        var stride = predictor.RowLength + 1;
+        var rows = data.Length / stride;
+        if (rows < 2)
+            return;
+
+        var filtered = data[..(rows * stride)].ToArray();
+        for (var row = 0; row < rows; row++)
+        {
+            filtered[row * stride] %= 5;
+        }
+
+        var samples = Predictor.Decode(filtered.ToArray(), predictor.CreateParameters(), filtered.Length);
+        using var compressed = new MemoryStream();
+
+        // The faster levels are refused: their data is too large
+        using (var zlib = new ZLibStream(compressed, new ZLibCompressionOptions { CompressionLevel = 6 + ((options >> 2) % 4) }, leaveOpen: true))
+        {
+            zlib.Write(filtered);
+        }
+
+        var file = CreatePng(predictor, rows, compressed.ToArray(), chunkCount: 1 + (options >> 6));
+        for (var i = 0; i < changes.Length; i += 3)
+        {
+            file[BinaryPrimitives.ReadUInt16BigEndian(changes[i..]) % file.Length] ^= changes[i + 2];
+        }
+
+        // Every size is accepted: the bands of an image and their length only tell which data is small enough
+        var choice = new PngPredictorChoice(PngPredictorCandidates.Png, ZLibCompressionStrategy.Default, new PngPredictorBands(rows, Count: 2, RowCount: 1), BandsLength: int.MaxValue);
+        ReadOnlyMemory<byte> accepted = default;
+        var isAccepted = PngImageData.Find(file, predictor.Columns, rows, colors, bitsPerComponent) is { } source && source.TryGetData(samples, predictor, choice, out accepted);
+        if (changes.IsEmpty)
+        {
+            FuzzAssert.True(isAccepted, "The data of a valid file is refused");
+        }
+
+        if (isAccepted)
+        {
+            var inflated = FlateFilter.Decode(accepted, filtered.Length + 1L, out var isDamaged);
+            FuzzAssert.False(isDamaged, "The accepted data is damaged");
+            var decoded = Predictor.Decode(inflated, predictor.CreateParameters(), inflated.Length);
+            FuzzAssert.True(samples.AsSpan().SequenceEqual(decoded), "The accepted data does not decode to the samples of the image");
+        }
+    }
+
+    private static byte[] CreatePng(PdfPngPredictor predictor, int rows, ReadOnlySpan<byte> data, int chunkCount)
+    {
+        using var file = new MemoryStream();
+        file.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        Span<byte> header = stackalloc byte[13];
+        header.Clear();
+        BinaryPrimitives.WriteInt32BigEndian(header, predictor.Columns);
+        BinaryPrimitives.WriteInt32BigEndian(header[4..], rows);
+        header[8] = (byte)predictor.BitsPerComponent;
+        header[9] = predictor.Colors == 1 ? (byte)0 : (byte)2;
+        WriteChunk(file, "IHDR"u8, header);
+        for (var i = 0; i < chunkCount; i++)
+        {
+            WriteChunk(file, "IDAT"u8, data[(data.Length * i / chunkCount)..(data.Length * (i + 1) / chunkCount)]);
+        }
+
+        WriteChunk(file, "IEND"u8, []);
+        return file.ToArray();
+
+        static void WriteChunk(MemoryStream file, ReadOnlySpan<byte> type, ReadOnlySpan<byte> content)
+        {
+            Span<byte> length = stackalloc byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(length, content.Length);
+            file.Write(length);
+            file.Write(type);
+            file.Write(content);
+            file.Write([0, 0, 0, 0]);
+        }
+    }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating seeds, and the fixed seed keeps them reproducible.")]
+    private static IEnumerable<(string Name, byte[] Data)> GetPngImageDataSeeds()
+    {
+        // Each color type and depth, with other levels and numbers of chunks, without a change, then with a change of the
+        // header, of the length of a chunk, and of the compressed data
+        var random = new Random(27);
+        for (var layout = 0; layout < 4; layout++)
+        {
+            const int Columns = 21;
+            var rowLength = Columns * ((layout & 1) == 0 ? 1 : 3) * ((layout & 2) == 0 ? 1 : 2);
+            var rows = new byte[(rowLength + 1) * 8];
+            for (var i = 0; i < rows.Length; i++)
+            {
+                rows[i] = i % (rowLength + 1) == 0 ? (byte)(i / (rowLength + 1)) : (byte)random.Next(6);
+            }
+
+            var options = (byte)(layout | ((layout * 3) << 2) | (layout << 6));
+            yield return ($"valid-{layout}", [options, Columns - 1, 0, .. rows]);
+            yield return ($"header-{layout}", [options, Columns - 1, 1, 0, 28, 1, .. rows]);
+            yield return ($"chunk-{layout}", [options, Columns - 1, 1, 0, 36, 1, .. rows]);
+            yield return ($"data-{layout}", [options, Columns - 1, 2, 0, 60, 4, 0, 41, 255, .. rows]);
         }
     }
 }

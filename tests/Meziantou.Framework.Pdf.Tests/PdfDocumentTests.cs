@@ -1,11 +1,14 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
@@ -3873,14 +3876,14 @@ public sealed class PdfDocumentTests
             indexes[i] = palette[random.Next(palette.Length)];
         }
 
-        Assert.Equal(PngPredictorCandidates.Png, PngPredictorSelector.GetCandidates(photo, Width * 3, 3));
-        Assert.Equal(PngPredictorCandidates.Unfiltered, PngPredictorSelector.GetCandidates(indexes, Width * 3, 3));
+        Assert.Equal(PngPredictorCandidates.Png, PngPredictorSelector.Choose(photo, Width * 3, 3).Candidates);
+        Assert.Equal(PngPredictorCandidates.Unfiltered, PngPredictorSelector.Choose(indexes, Width * 3, 3).Candidates);
 
         // A sample does not tell them apart: a flat image, random bytes, a small image, few long rows
-        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(new byte[Width * Height * 3], Width * 3, 3));
-        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(RandomNumberGenerator.GetBytes(Width * Height * 3), Width * 3, 3));
-        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(photo.AsSpan(0, Width * 3 * 100), Width * 3, 3));
-        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(photo, Width * Height * 3 / 8, 3));
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.Choose(new byte[Width * Height * 3], Width * 3, 3).Candidates);
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.Choose(RandomNumberGenerator.GetBytes(Width * Height * 3), Width * 3, 3).Candidates);
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.Choose(photo.AsSpan(0, 60 * 1024 / (Width * 3) * Width * 3), Width * 3, 3).Candidates);
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.Choose(photo, Width * Height * 3 / 8, 3).Candidates);
 
         using var image = Image.ImportPixelData<Rgb24>([.. photo.Chunk(3).Select(pixel => new Rgb24(pixel[0], pixel[1], pixel[2]))], Width, Height);
         var document = new PdfDocument();
@@ -3888,6 +3891,306 @@ public sealed class PdfDocumentTests
         var stream = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()).Dictionary;
         Assert.Equal(15, stream.Get<PdfDictionary>(PdfNames.DecodeParms)?.GetInteger(PdfNames.Predictor));
         Assert.True(photo.AsSpan().SequenceEqual(Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()).Stream!.GetDecodedData()));
+    }
+
+    [Fact]
+    public void TheDetailsOfASmallerImageAreChosenFromASample()
+    {
+        // The short matches of a noisy photo cost more than the bytes they replace: only the Huffman codes are used
+        var noisy = CreatePhoto(400, 300, 3, noise: 2);
+        var choice = PngPredictorSelector.Choose(noisy, 400 * 3, 3);
+        Assert.Equal(PngPredictorCandidates.Png, choice.Candidates);
+        Assert.Equal(ZLibCompressionStrategy.HuffmanOnly, choice.Strategy);
+        var written = WriteImage(CreateImage(noisy, 400, 300, 3));
+        Assert.True(noisy.AsSpan().SequenceEqual(written.GetDecodedData()));
+        Assert.HasCountLessThan(FlateFilter.Encode(Predictor.EncodePng(noisy, 400 * 3, 3)).Length, written.EncodedData.ToArray());
+
+        // A gradient without noise compresses very well after the predictors, whose matches are kept
+        var gradient = new byte[400 * 300 * 3];
+        for (var i = 0; i < gradient.Length; i++)
+        {
+            gradient[i] = (byte)((((i / 3 % 400) * (1 + (i % 3))) + (i / 1200)) / 3);
+        }
+
+        choice = PngPredictorSelector.Choose(gradient, 400 * 3, 3);
+        Assert.Equal((PngPredictorCandidates.Png, ZLibCompressionStrategy.Default), (choice.Candidates, choice.Strategy));
+        Assert.True(gradient.AsSpan().SequenceEqual(WriteImage(CreateImage(gradient, 400, 300, 3)).GetDecodedData()));
+
+        // A flat image, and an image of less than 64 KB, are compressed both ways
+        Assert.Equal(PngPredictorChoice.Undecided, PngPredictorSelector.Choose(new byte[400 * 300 * 3], 400 * 3, 3));
+        Assert.Equal(PngPredictorChoice.Undecided, PngPredictorSelector.Choose(noisy.AsSpan(0, 50 * 400 * 3), 400 * 3, 3));
+    }
+
+    [Fact]
+    public void TheSameBytesAreCounted()
+    {
+        for (var length = 0; length <= 70; length++)
+        {
+            for (var step = 1; step <= 20; step++)
+            {
+                var left = new byte[length];
+                var right = Enumerable.Range(0, length).Select(i => i % step == 0 ? (byte)0 : (byte)(1 + (i % 255))).ToArray();
+                Assert.Equal(right.Count(value => value == 0), PngPredictorSelector.CountEqual(left, right));
+            }
+        }
+    }
+
+    [Fact]
+    public void TheSamplesOfEveryWidthAreCopied()
+    {
+        // The pixels are copied by vectors: each width, opaque or with a single pixel that is not
+        for (var width = 1; width <= 40; width++)
+        {
+            for (var transparent = -1; transparent < width; transparent += 3)
+            {
+                var pixels = new Rgba32[width * 2];
+                for (var i = 0; i < pixels.Length; i++)
+                {
+                    pixels[i] = new Rgba32((byte)(i * 3), (byte)((i * 3) + 1), (byte)((i * 3) + 2), i == width + transparent && transparent >= 0 ? (byte)254 : (byte)255);
+                }
+
+                using var image = Image.ImportPixelData<Rgba32>(pixels, width, 2);
+                using var bgra = image.CloneAs<Bgra32>();
+                foreach (var stream in (PdfStream[])[WriteImage(PdfImage.FromImage(image)), WriteImage(PdfImage.FromImage(bgra))])
+                {
+                    Assert.Equal(pixels.SelectMany(pixel => (byte[])[pixel.R, pixel.G, pixel.B]), stream.GetDecodedData());
+                    Assert.Equal(transparent < 0 ? null : pixels.Select(pixel => pixel.A).ToArray(), stream.Dictionary.Get<PdfStream>(PdfNames.SMask)?.GetDecodedData());
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Example_ImageWithItsPngFile()
+    {
+        byte[] file;
+        using (var photo = CreateImageOfSamples(CreateTextile(400, 300, 3), 400, 300, 3))
+        {
+            using var png = new MemoryStream();
+            photo.Save(png, new PngEncoder { Effort = 8 });
+            file = png.ToArray();
+        }
+
+        #region Pdf_FromImageWithSource
+        // The image is decoded, and the content of its file is given with it
+        using var image = Image.Load(file);
+        var pdfImage = PdfImage.FromImage(image, file);
+
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(pdfImage, 50, 500, 400, 300);
+
+        // The compressed data of the PNG file is stored as it is, unless the library compresses the pixels better
+        var data = document.ToByteArray();
+        #endregion
+
+        var stream = Assert.Single(PdfDocument.Open(data).Pages[0].GetImages()).Stream!;
+        Assert.Equal(GetImageData(file), stream.EncodedData.ToArray());
+    }
+
+    [Theory]
+    [InlineData(1, 8, 1)]
+    [InlineData(1, 16, 7)]
+    [InlineData(3, 8, 1)]
+    [InlineData(3, 8, 7)]
+    [InlineData(3, 16, 1)]
+    public void TheDataOfAPngFileIsStoredAsItIs(int colors, int bitsPerComponent, int chunkCount)
+    {
+        const int Width = 400;
+        const int Height = 300;
+        var bytesPerPixel = colors * bitsPerComponent / 8;
+        var samples = CreateTextile(Width, Height, bytesPerPixel);
+        var filtered = Predictor.EncodePng(samples, Width * bytesPerPixel, bytesPerPixel);
+        var compressed = Compress(filtered, 9);
+        var file = CreatePng(Width, Height, colors, bitsPerComponent, compressed, chunkCount);
+        using var image = CreateImageOfSamples(samples, Width, Height, bytesPerPixel, colors);
+        var pdfImage = PdfImage.FromImage(image, file);
+
+        var written = WriteImage(pdfImage);
+        Assert.Equal(compressed, written.EncodedData.ToArray());
+        Assert.True(samples.AsSpan().SequenceEqual(written.GetDecodedData()));
+
+        // The other ways to save the document
+        PdfSaveOptions[] options = [new() { Linearize = true }, new() { UseObjectStreams = false }, new() { CompressStreams = false }];
+        foreach (var option in options)
+        {
+            written = WriteImage(pdfImage, option);
+            Assert.Equal(option.CompressStreams ? compressed : samples, written.EncodedData.ToArray());
+            Assert.True(samples.AsSpan().SequenceEqual(written.GetDecodedData()));
+        }
+    }
+
+    [Fact]
+    public void TheDataOfAPngFileThatIsNotTheImageIsNotUsed()
+    {
+        const int Width = 400;
+        const int Height = 300;
+        const int RowLength = Width * 3;
+        var samples = CreateTextile(Width, Height, 3);
+        var filtered = Predictor.EncodePng(samples, RowLength, 3);
+        var compressed = Compress(filtered, 9);
+        var image = CreateImage(samples, Width, Height, 3);
+        var expected = WriteImage(image).EncodedData.ToArray();
+        Assert.NotEqual(expected, compressed);
+
+        // The other header values: the size, the depth, the color type, the methods, the interlacing
+        var file = CreatePng(Width, Height, 3, 8, compressed, 1);
+        for (var i = 16; i < 29; i++)
+        {
+            AssertNotUsed(Modify(file, bytes => bytes[i] ^= 1));
+        }
+
+        // A sample of the last row, a sample of the first one, a filter that does not exist, a row more, a row less
+        AssertNotUsed(CreateFile(Modify(filtered, bytes => bytes[^1]++)));
+        AssertNotUsed(CreateFile(Modify(filtered, bytes => bytes[1]++)));
+        AssertNotUsed(CreateFile(Modify(filtered, bytes => bytes[RowLength + 1] = 5)));
+        AssertNotUsed(CreateFile([.. filtered, .. new byte[RowLength + 1]]));
+        AssertNotUsed(CreateFile([.. filtered, 0]));
+        AssertNotUsed(CreateFile(filtered[..^(RowLength + 1)]));
+        AssertNotUsed(CreateFile(filtered[..^1]));
+
+        // A wrong checksum, a wrong header, truncated data, data after the checksum, and no data at all
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, Modify(compressed, bytes => bytes[^1]++), 1));
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, Modify(compressed, bytes => bytes[0]++), 1));
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, Modify(compressed, bytes => bytes[1] |= 0x20), 1));
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, compressed[..^1], 1));
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, compressed[..^4], 1));
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, compressed[..(compressed.Length / 2)], 3));
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, [.. compressed, 1, 2, 3, 4], 2));
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, [], 1));
+        AssertNotUsed(file[..^(compressed.Length / 2)]);
+        AssertNotUsed([]);
+        AssertNotUsed(file[..20]);
+
+        // Data that is not well compressed: a low level, another filter, no compression
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, Compress(filtered, 1), 1));
+        AssertNotUsed(CreatePng(Width, Height, 3, 8, Compress(filtered, 0), 1));
+        var unfiltered = new byte[filtered.Length];
+        for (var y = 0; y < Height; y++)
+        {
+            samples.AsSpan(y * RowLength, RowLength).CopyTo(unfiltered.AsSpan((y * (RowLength + 1)) + 1));
+        }
+
+        AssertNotUsed(CreateFile(unfiltered));
+
+        byte[] CreateFile(byte[] rows) => CreatePng(Width, Height, 3, 8, Compress(rows, 9), 1);
+
+        void AssertNotUsed(byte[] source)
+        {
+            using var pixels = CreateImageOfSamples(samples, Width, Height, 3);
+            Assert.Equal(expected, WriteImage(PdfImage.FromImage(pixels, source)).EncodedData.ToArray());
+        }
+
+        static byte[] Modify(byte[] data, Action<byte[]> modify)
+        {
+            var copy = data.ToArray();
+            modify(copy);
+            return copy;
+        }
+    }
+
+    /// <summary>Creates the samples of a photo: colors that change slowly, with noise.</summary>
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    private static byte[] CreatePhoto(int width, int height, int bytesPerPixel, int noise)
+    {
+        var random = new Random(42);
+        var samples = new byte[width * height * bytesPerPixel];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var x = i / bytesPerPixel % width;
+            var y = i / bytesPerPixel / width;
+            samples[i] = (byte)(128 + (100 * Math.Sin((x + (i % bytesPerPixel * 50)) / 50.0) * Math.Cos(y / 40.0)) + random.Next(-noise, noise + 1));
+        }
+
+        return samples;
+    }
+
+    /// <summary>Creates the samples of a textile: colors that change slowly, with a texture that repeats, whose matches make the data smaller.</summary>
+    private static byte[] CreateTextile(int width, int height, int bytesPerPixel)
+    {
+        var texture = CreatePhoto(37, 11, bytesPerPixel, noise: 20);
+        var samples = new byte[width * height * bytesPerPixel];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var x = i / bytesPerPixel % width;
+            var y = i / bytesPerPixel / width;
+            samples[i] = (byte)((texture[((((y % 11) * 37) + (x % 37)) * bytesPerPixel) + (i % bytesPerPixel)] / 4) + ((x + y) / 7));
+        }
+
+        return samples;
+    }
+
+    /// <summary>Creates an image from samples of 8 bits, or of 16 bits (big-endian) for the other numbers of bytes per pixel.</summary>
+    private static Image CreateImageOfSamples(byte[] samples, int width, int height, int bytesPerPixel, int colors = 3)
+    {
+        if (bytesPerPixel == colors)
+            return colors == 1 ? Image.ImportPixelBytes<Gray8>(samples, width, height) : Image.ImportPixelBytes<Rgb24>(samples, width, height);
+
+        var values = Enumerable.Range(0, samples.Length / 2).Select(i => (ushort)((samples[i * 2] << 8) | samples[(i * 2) + 1])).ToArray();
+        return colors == 1
+            ? Image.ImportPixelData<Gray16>([.. values.Select(value => new Gray16(value))], width, height)
+            : Image.ImportPixelData<Rgb48>([.. values.Chunk(3).Select(value => new Rgb48(value[0], value[1], value[2]))], width, height);
+    }
+
+    private static PdfImage CreateImage(byte[] samples, int width, int height, int bytesPerPixel)
+    {
+        using var image = CreateImageOfSamples(samples, width, height, bytesPerPixel);
+        return PdfImage.FromImage(image);
+    }
+
+    /// <summary>Writes a document that draws an image, and reads the image.</summary>
+    private static PdfStream WriteImage(PdfImage image, PdfSaveOptions? options = null)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(image, 0, 0, 100, 100);
+        return Assert.Single(PdfDocument.Open(document.ToByteArray(options)).Pages[0].GetImages()).Stream!;
+    }
+
+    private static byte[] Compress(byte[] data, int level)
+    {
+        using var result = new MemoryStream();
+        using (var zlib = new ZLibStream(result, new ZLibCompressionOptions { CompressionLevel = level }, leaveOpen: true))
+        {
+            zlib.Write(data);
+        }
+
+        return result.ToArray();
+    }
+
+    /// <summary>Creates a PNG file, whose checksums of the chunks are 0, with its image data cut in chunks.</summary>
+    private static byte[] CreatePng(int width, int height, int colors, int bitsPerComponent, byte[] data, int chunkCount)
+    {
+        List<byte> file = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        AddChunk("IHDR", [.. ToBytes(width), .. ToBytes(height), (byte)bitsPerComponent, colors == 1 ? (byte)0 : (byte)2, 0, 0, 0]);
+        AddChunk("tEXt", "Comment\0IDAT"u8);
+        for (var i = 0; i < chunkCount; i++)
+        {
+            AddChunk("IDAT", data.AsSpan((data.Length * i / chunkCount)..(data.Length * (i + 1) / chunkCount)));
+        }
+
+        AddChunk("IEND", []);
+        return [.. file];
+
+        static byte[] ToBytes(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+
+        void AddChunk(string type, ReadOnlySpan<byte> content) => file.AddRange([.. ToBytes(content.Length), .. Encoding.ASCII.GetBytes(type), .. content, 0, 0, 0, 0]);
+    }
+
+    /// <summary>Gets the image data of a PNG file: the content of its IDAT chunks.</summary>
+    private static byte[] GetImageData(byte[] png)
+    {
+        var result = new List<byte>();
+        for (var position = 8; position < png.Length;)
+        {
+            var length = (png[position] << 24) | (png[position + 1] << 16) | (png[position + 2] << 8) | png[position + 3];
+            if (png.AsSpan(position + 4, 4).SequenceEqual("IDAT"u8))
+            {
+                result.AddRange(png.AsSpan(position + 8, length));
+            }
+
+            position += length + 12;
+        }
+
+        return [.. result];
     }
 
     [Fact]

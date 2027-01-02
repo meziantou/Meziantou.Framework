@@ -82,6 +82,9 @@ public sealed class PdfStream : PdfObject
     /// <summary>Gets or sets the PNG predictor the writer applies to the data before it compresses it (the samples of an image), or <see langword="null"/>.</summary>
     internal PdfPngPredictor? PngPredictor { get; set; }
 
+    /// <summary>Gets or sets the image data of the PNG file the data was decoded from, which the writer can store instead of compressing the data, or <see langword="null"/>.</summary>
+    internal PngImageData? PngSource { get; set; }
+
     /// <summary>Gets or sets the limits the decoding applies (the read options of the document the stream was loaded from).</summary>
     internal PdfDecodeLimits DecodeLimits { get; set; } = PdfDecodeLimits.Default;
 
@@ -125,6 +128,7 @@ public sealed class PdfStream : PdfObject
         _encoded = data.ToArray();
         IsCompressible = true;
         PngPredictor = null;
+        PngSource = null;
         DataVersion++;
         Dictionary[PdfNames.Length] = PdfInteger.Get(_encoded.Length);
     }
@@ -158,6 +162,7 @@ public sealed class PdfStream : PdfObject
         _encoded = data;
         IsCompressible = compressible;
         PngPredictor = null;
+        PngSource = null;
         DataVersion++;
         Dictionary[PdfNames.Length] = PdfInteger.Get(data.Length);
     }

@@ -349,7 +349,7 @@ internal sealed class PdfDocumentWriter
             {
                 var pixels = new byte[checked(decoded.Width * decoded.Height * 4)];
                 decoded.ReadPixels(pixels);
-                result = CreateImage(pixels, decoded.Width, decoded.Height, decoded.Width * 4);
+                result = CreateImage(pixels, decoded.Width, decoded.Height, decoded.Width * 4, image.Data);
             }
             catch (Exception ex) when (ex is OutOfMemoryException or OverflowException)
             {
@@ -364,8 +364,8 @@ internal sealed class PdfDocumentWriter
         return result;
     }
 
-    /// <summary>Creates the PDF image of pixels (RGBA, not premultiplied) of the rendering backend, whose limits are the ones that apply to them.</summary>
-    public static PdfImage CreateImage(Memory<byte> pixels, int width, int height, int stride)
+    /// <summary>Creates the PDF image of pixels (RGBA, not premultiplied) of the rendering backend, whose limits are the ones that apply to them. The encoded image they come from, if any, can have compressed data that the document stores as it is.</summary>
+    public static PdfImage CreateImage(Memory<byte> pixels, int width, int height, int stride, ReadOnlyMemory<byte> source = default)
     {
         // The default limits of an image are lower than the ones of the images and of the surfaces of the backend
         var configuration = new ImageConfiguration
@@ -373,7 +373,7 @@ internal sealed class PdfDocumentWriter
             Limits = new ImageResourceLimits { MaxWidth = width, MaxHeight = height, MaxFramePixels = (long)width * height },
         };
         using var bitmap = ImagingImage.WrapMemory<Rgba32>(pixels, width, height, stride, configuration: configuration);
-        return PdfImage.FromImage(bitmap);
+        return PdfImage.FromImage(bitmap, source);
     }
 
     /// <summary>Returns the graphics state of an opacity and a blend mode (shared by the content of the document).</summary>

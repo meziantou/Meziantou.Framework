@@ -1617,6 +1617,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - Entropy decoding dominates: `ReadRefinement` (the flexbits, a third of a lossless decoding) has no branch on the
     signs, which are random. Only the color transform, the scaling and the packing of the rows have vector paths.
   - WIC needs the IMAGE_WIDTH and IMAGE_HEIGHT tags, which the library does not read.
+  - The samples of a quantized half or single-precision plane are limited to the largest finite number (T.832 and jxrlib give
+    NaN or infinity next to it); a lossless plane keeps every bit pattern (`JpegXrPlaneHeader.IsLossless`).
+  - `JpegXrFormat.IsDescriptiveTag` is the single list of the EXIF tags that the first directory holds, for the reader and the writer.
 - **KTX 2.0** (`Internals/Codecs/Ktx2`). Written from the KTX File Format Specification 2.0 (revision 4), the
   Khronos Data Format Specification 1.4 (sections 5, 21 to 23 and 25) and Appendices C and D of the KTX specification
   (BasisLZ), never from KTX-Software, astcenc or basisu. A random-access container, like TIFF and ICO

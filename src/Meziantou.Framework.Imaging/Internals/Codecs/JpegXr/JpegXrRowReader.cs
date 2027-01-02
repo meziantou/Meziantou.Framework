@@ -21,6 +21,8 @@ internal sealed class JpegXrRowReader : IDisposable
     private readonly JpegXrPixelFormat _format;
     private readonly PixelFormat _pixelFormat;
     private readonly int _width;
+    private readonly bool _isExact;
+    private readonly bool _isAlphaExact;
 
     // The samples of the 4 components of a row, and a row of upsampled chroma with the margins
     private readonly PooledBuffer _row;
@@ -35,6 +37,8 @@ internal sealed class JpegXrRowReader : IDisposable
         _format = document.PixelFormat;
         _pixelFormat = document.Output.SourcePixelFormat;
         _width = document.Size.Width;
+        _isExact = header.Plane.IsLossless && !header.HasTrimmedFlexbits;
+        _isAlphaExact = alphaHeader is null ? header.AlphaPlane is { IsLossless: true } && !header.HasTrimmedFlexbits : alphaHeader.Plane.IsLossless && !alphaHeader.HasTrimmedFlexbits;
         _row = scope.Rent(checked(((_width * 4) + (header.MacroblockColumns * JpegXrFormat.MacroblockSize)) * sizeof(int)), AllocationKind.DecoderState);
     }
 
@@ -107,14 +111,14 @@ internal sealed class JpegXrRowReader : IDisposable
             case PixelFormat.GrayHalf:
                 for (var x = 0; x < c0.Length; x++)
                 {
-                    c0[x] = GetHalf(c0[x]);
+                    c0[x] = GetHalf(c0[x], _isExact);
                 }
 
                 WriteGray16(c0, destination);
                 break;
             case PixelFormat.GrayFloat:
                 var floats = unsafe(MemoryMarshal.Cast<byte, float>(destination));
-                ConvertToSingle(c0, _plane);
+                ConvertToSingle(c0, _plane, _isExact);
                 for (var x = 0; x < c0.Length; x++)
                 {
                     floats[x] = BitConverter.Int32BitsToSingle(c0[x]);
@@ -431,12 +435,12 @@ internal sealed class JpegXrRowReader : IDisposable
         for (var x = 0; x < c0.Length; x++)
         {
             var pixel = words.Slice(x * 4, 4);
-            pixel[0] = GetHalf(c0[x]);
-            pixel[1] = GetHalf(c1[x]);
-            pixel[2] = GetHalf(c2[x]);
+            pixel[0] = GetHalf(c0[x], _isExact);
+            pixel[1] = GetHalf(c1[x], _isExact);
+            pixel[2] = GetHalf(c2[x], _isExact);
 
             // 1.0, without an alpha channel
-            pixel[3] = _format.HasAlpha ? GetHalf(c3[x]) : (ushort)0x3C00;
+            pixel[3] = _format.HasAlpha ? GetHalf(c3[x], _isAlphaExact) : (ushort)0x3C00;
         }
     }
 
@@ -453,12 +457,12 @@ internal sealed class JpegXrRowReader : IDisposable
             return;
         }
 
-        ConvertToSingle(c0, _plane);
-        ConvertToSingle(c1, _plane);
-        ConvertToSingle(c2, _plane);
+        ConvertToSingle(c0, _plane, _isExact);
+        ConvertToSingle(c1, _plane, _isExact);
+        ConvertToSingle(c2, _plane, _isExact);
         if (_format.HasAlpha)
         {
-            ConvertToSingle(c3, _alphaHeader?.Plane ?? _header.AlphaPlane!);
+            ConvertToSingle(c3, _alphaHeader?.Plane ?? _header.AlphaPlane!, _isAlphaExact);
         }
         else
         {
@@ -481,7 +485,7 @@ internal sealed class JpegXrRowReader : IDisposable
     }
 
     /// <summary>Replaces the samples with the bits of their single-precision values.</summary>
-    private void ConvertToSingle(Span<int> values, JpegXrPlaneHeader plane)
+    private void ConvertToSingle(Span<int> values, JpegXrPlaneHeader plane, bool isExact)
     {
         switch (_header.BitDepth)
         {
@@ -502,7 +506,7 @@ internal sealed class JpegXrRowReader : IDisposable
             default:
                 foreach (ref var value in values)
                 {
-                    value = GetSingleBits(value, plane.MantissaLength, plane.ExponentBias);
+                    value = GetSingleBits(value, plane.MantissaLength, plane.ExponentBias, isExact);
                 }
 
                 break;
@@ -510,10 +514,23 @@ internal sealed class JpegXrRowReader : IDisposable
     }
 
     /// <summary>Gets the bits of a half-precision number from its sign and magnitude (T.832 clause 9.10.7.3).</summary>
-    private static ushort GetHalf(int value) => value < 0 ? (ushort)(0x8000 | Math.Min(-(long)value, 0x7FFF)) : (ushort)Math.Min(value, 0x7FFF);
+    /// <param name="value">The sign and the magnitude.</param>
+    /// <param name="isExact">
+    /// Whether the sample is the one of the source, which can be infinite or not a number. The error of a lossy sample next to
+    /// the largest number would make it one too, so it is limited to this number, which the specification does not ask for.
+    /// </param>
+    private static ushort GetHalf(int value, bool isExact)
+    {
+        var max = isExact ? 0x7FFF : 0x7BFF;
+        return value < 0 ? (ushort)(0x8000 | Math.Min(-(long)value, max)) : (ushort)Math.Min(value, max);
+    }
 
     /// <summary>Gets the bits of a single-precision number from a number with a shorter mantissa and another exponent bias (T.832 clause 9.10.7.3).</summary>
-    public static int GetSingleBits(int value, int mantissaLength, int exponentBias)
+    /// <param name="value">The number.</param>
+    /// <param name="mantissaLength">The number of bits of its mantissa.</param>
+    /// <param name="exponentBias">The bias of its exponent.</param>
+    /// <param name="isExact">Whether a number out of range is infinite, instead of the largest number as in <see cref="GetHalf"/>.</param>
+    public static int GetSingleBits(int value, int mantissaLength, int exponentBias, bool isExact)
     {
         var sign = value & int.MinValue;
         var magnitude = (uint)JpegXrTransform.Magnitude(value);
@@ -545,9 +562,9 @@ internal sealed class JpegXrRowReader : IDisposable
             mantissa ^= hiddenBit;
         }
 
-        // A malformed file can give an exponent out of range: the number is then infinite, or zero
+        // The exponent can be out of range: the number is then infinite or the largest one, or zero
         if (exponent >= 255)
-            return sign | 0x7F800000;
+            return sign | (isExact ? 0x7F800000 : 0x7F7FFFFF);
 
         return exponent < 0 ? sign : sign | (exponent << 23) | (mantissa << (23 - mantissaLength));
     }

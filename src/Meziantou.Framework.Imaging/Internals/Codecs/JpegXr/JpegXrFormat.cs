@@ -16,6 +16,7 @@ internal static class JpegXrFormat
     public const ushort TagXmp = 0x02BC;
     public const ushort TagExif = 0x8769;
     public const ushort TagIccProfile = 0x8773;
+    public const ushort TagGps = 0x8825;
     public const ushort TagPixelFormat = 0xBC01;
     public const ushort TagSpatialTransform = 0xBC02;
     public const ushort TagImageWidth = 0xBC80;
@@ -35,6 +36,27 @@ internal static class JpegXrFormat
     /// for the files of the preliminary versions.
     /// </summary>
     public static bool MatchesSignature(ReadOnlySpan<byte> prefix) => prefix.Length >= 4 && prefix[0] == (byte)'I' && prefix[1] == (byte)'I' && prefix[2] == 0xBC && prefix[3] <= 1;
+
+    /// <summary>
+    /// Determines whether a tag describes the image and its origin, so that the first directory of EXIF data and the one of a
+    /// JPEG XR file hold it alike: the ones of T.832 table A.4, the other ones of EXIF, and the ones of the applications. The
+    /// tags that locate data or that give the layout, the orientation and the resolution of a TIFF image do not.
+    /// </summary>
+    public static bool IsDescriptiveTag(ushort tag) => tag switch
+    {
+        // 286 and 287 are the position on the page, 301 the transfer function, 306 the date, 315 the artist, 316 the computer
+        // and 319 the primary chromaticities
+        TiffFormat.DocumentNameTag or TiffFormat.ImageDescriptionTag or DngFormat.MakeTag or DngFormat.ModelTag or TiffFormat.PageNameTag or 286 or 287 or TiffFormat.PageNumberTag => true,
+        301 or TiffFormat.SoftwareTag or 306 or 315 or 316 or TiffFormat.WhitePointTag or 319 => true,
+        < 0x4000 => false,
+
+        // COLOR_SPACE, the pointer to the interoperability directory, the tags of JPEG XR and the padding
+        TagExif or TagIccProfile or TagGps or 0xA001 or 0xA005 or (>= 0xBC00 and <= 0xBCFF) or 0xEA1C => false,
+        _ => !IsReservedTag(tag),
+    };
+
+    /// <summary>Determines whether T.832 reserves a tag: applications only use the other ones (clause A.7).</summary>
+    public static bool IsReservedTag(ushort tag) => tag is (>= 0x1000 and <= 0x3FFF) or (>= 0x5000 and <= 0x7FFF);
 
     /// <summary>Gets the samples that a buffer holds.</summary>
     public static Span<int> AsInt32(PooledBuffer buffer) => unsafe(MemoryMarshal.Cast<byte, int>(buffer.Span));

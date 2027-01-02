@@ -30,6 +30,9 @@ internal sealed class JpegXrQuantizers
         _highPass.AsSpan().Fill(1);
     }
 
+    /// <summary>Gets a value indicating whether every factor is 1.</summary>
+    public bool IsLossless => !_dc.AsSpan().ContainsAnyExcept(1) && !_lowPass.AsSpan().ContainsAnyExcept(1) && !_highPass.AsSpan().ContainsAnyExcept(1);
+
     /// <summary>Gets the number of low-pass quantizers a macroblock can use.</summary>
     public int LowPassCount { get; private set; } = 1;
 

@@ -43,8 +43,8 @@ public static partial class ImagingFuzzTargets
 
     /// <summary>
     /// An image of any samples: the output is deterministic, a lossless one decodes to the samples of the image, except that the
-    /// two zeros of a half-precision number are one, and a lossy one never changes the opacity. The tiles only change how the
-    /// coefficients are coded, never the decoded samples.
+    /// two zeros of a half-precision number are one, and a lossy one never changes the opacity and only decodes to finite numbers.
+    /// The tiles only change how the coefficients are coded, never the decoded samples.
     /// </summary>
     [FuzzTarget("imaging-jxr-encoder")]
     [FuzzSeedSource(nameof(GetJpegXrEncoderSeeds))]
@@ -94,6 +94,12 @@ public static partial class ImagingFuzzTargets
         var hasAlpha = PixelFormats.HasAlpha(format);
         for (var i = 0; i < pixels.Length; i += componentSize)
         {
+            if (isLossy && PixelFormats.IsFloatingPoint(format))
+            {
+                var isFinite = componentSize == 2 ? Half.IsFinite(BinaryPrimitives.ReadHalfLittleEndian(decoded.AsSpan(i))) : float.IsFinite(BinaryPrimitives.ReadSingleLittleEndian(decoded.AsSpan(i)));
+                FuzzAssert.True(isFinite, "A lossy sample is infinite or is not a number");
+            }
+
             if (isLossy && (!hasAlpha || i / componentSize % componentCount != componentCount - 1))
                 continue;
 

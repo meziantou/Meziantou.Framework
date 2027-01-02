@@ -367,6 +367,55 @@ public sealed class JpegXrDecoderTests
         Assert.Null(Image.Identify(File(Gray8, codestream)).Metadata.Resolution);
     }
 
+    [Fact]
+    public void AnImageByteCountOfZeroIsTheEndOfTheFile()
+    {
+        // Clause A.7.28
+        var builder = new JpegXrFileBuilder(Gray8, Gray(40, 20, 10).Build()) { ImageByteCount = 0 };
+        using var image = Image.Load<Gray8>(builder.Build());
+        AssertFlat(image, new Gray8(138));
+        Assert.Equal(new Size(40, 20), Image.Identify(builder.Build()).Size);
+
+        // An offset at the end of the file leaves no codestream
+        builder.Image = [];
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(builder.Build()));
+    }
+
+    [Fact]
+    public void DescriptiveTagsAreExifDataWithoutAnExifDirectory()
+    {
+        var builder = new JpegXrFileBuilder(Gray8, Gray(4, 4, 10).Build())
+            .Set(0x013B, 2, 7, "Artist\0"u8.ToArray())
+            .Set(0x8298, 2, 10, "Copyright\0"u8.ToArray())
+            .Set(0xEA1C, 7, 8, new byte[8]);
+        var data = Image.Identify(builder.Build()).Metadata.ExifProfile!.Data.ToArray();
+        Assert.True(ExifTiff.ExifStructure.TryParse(data, out var structure, out _));
+        Assert.Equal([0x013B, 0x8298], structure.Ifd0.Entries.Select(entry => (int)entry.Tag));
+        Assert.Null(structure.ExifIfd);
+        Assert.Equal("Artist\0"u8.ToArray(), data.AsSpan(structure.Ifd0.Entries[0].ValueOffset, 7).ToArray());
+
+        // The tags of the format alone are not EXIF data
+        Assert.Null(Image.Identify(File(Gray8, Gray(4, 4, 10))).Metadata.ExifProfile);
+    }
+
+    [Theory]
+    [InlineData(1999, false)]
+    [InlineData(4000, true)]
+    public void ExifDataOverTheMetadataLimitIsReported(int limit, bool isLoaded)
+    {
+        var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = limit } } };
+        var file = new JpegXrFileBuilder(Gray8, Gray(4, 4, 10).Build()).Set(0x013B, 2, 2000, [.. Enumerable.Repeat((byte)'a', 1999), 0]).Build();
+        if (isLoaded)
+        {
+            using var image = Image.Load(file, options);
+            Assert.NotNull(image.Metadata.ExifProfile);
+        }
+        else
+        {
+            Assert.Throws<ImageResourceLimitException>(() => Image.Load(file, options));
+        }
+    }
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 4)]

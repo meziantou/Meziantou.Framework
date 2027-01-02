@@ -190,7 +190,60 @@ public sealed class JpegXrEncoderTests
     [InlineData(0.0625f, 13, 4)]
     [InlineData(1000f, 10, 15)]
     public void SinglePrecisionNumbersWithAShortMantissaAreExact(float value, int mantissaLength, int exponentBias)
-        => Assert.Equal(BitConverter.SingleToInt32Bits(value), (int)JpegXrRowReader.GetSingleBits(JpegXrSampleReader.GetNumber(value, mantissaLength, exponentBias), mantissaLength, exponentBias));
+        => Assert.Equal(BitConverter.SingleToInt32Bits(value), (int)JpegXrRowReader.GetSingleBits(JpegXrSampleReader.GetNumber(value, mantissaLength, exponentBias), mantissaLength, exponentBias, isExact: true));
+
+    [Theory]
+    [InlineData(float.MaxValue)]
+    [InlineData(float.MinValue)]
+    [InlineData(3.4e38f)]
+    public void TheLargestSinglePrecisionNumbersAreNotRoundedToInfinity(float value)
+    {
+        var number = JpegXrSampleReader.GetNumber(value, 13, 4);
+        var decoded = BitConverter.Int32BitsToSingle(JpegXrRowReader.GetSingleBits(number, 13, 4, isExact: true));
+        Assert.True(float.IsFinite(decoded) && Math.Abs((decoded / value) - 1) < 0.001f, $"{decoded}");
+
+        // The error of a lossy sample can go further
+        Assert.Equal(MathF.CopySign(float.MaxValue, value), BitConverter.Int32BitsToSingle(JpegXrRowReader.GetSingleBits(number * 2, 13, 4, isExact: false)));
+        Assert.Equal(MathF.CopySign(float.PositiveInfinity, value), BitConverter.Int32BitsToSingle(JpegXrRowReader.GetSingleBits(number * 2, 13, 4, isExact: true)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(50)]
+    [InlineData(90)]
+    [InlineData(100)]
+    public void LossyHighlightsStayFinite(int quality)
+    {
+        // The largest number next to a dark color: the quantization gives samples above it
+        using var halves = new Image<RgbaHalf>(64, 64, new RgbaHalf((Half)0.1f, (Half)0.2f, (Half)0.3f, (Half)1f));
+        using var singles = new Image<RgbaFloat>(64, 64, new RgbaFloat(0.1f, 0.2f, 0.3f, 1f));
+        using var gray = new Image<GrayHalf>(64, 64, new GrayHalf((Half)0.1f));
+        for (var y = 0; y < 64; y++)
+        {
+            for (var x = 29; x < 64; x++)
+            {
+                halves.Frames[0][x, y] = new RgbaHalf(Half.MaxValue, Half.MinValue, Half.MaxValue, Half.MaxValue);
+                singles.Frames[0][x, y] = new RgbaFloat(float.MaxValue, float.MinValue, float.MaxValue, float.MaxValue);
+                gray.Frames[0][x, y] = new GrayHalf(Half.MaxValue);
+            }
+        }
+
+        var encoder = new JpegXrEncoder { Compression = JpegXrCompression.Lossy, Quality = quality };
+        using var decodedHalves = Assert.IsType<Image<RgbaHalf>>(Image.Load(Encode(halves, encoder)));
+        using var decodedSingles = Assert.IsType<Image<RgbaFloat>>(Image.Load(Encode(singles, encoder)));
+        using var decodedGray = Assert.IsType<Image<GrayHalf>>(Image.Load(Encode(gray, encoder)));
+        for (var y = 0; y < 64; y++)
+        {
+            for (var x = 0; x < 64; x++)
+            {
+                var half = decodedHalves.Frames[0][x, y];
+                var single = decodedSingles.Frames[0][x, y];
+                Assert.True(Half.IsFinite(half.R) && Half.IsFinite(half.G) && Half.IsFinite(half.B) && Half.IsFinite(decodedGray.Frames[0][x, y].Value), $"({x}, {y}): {half}");
+                Assert.True(float.IsFinite(single.R) && float.IsFinite(single.G) && float.IsFinite(single.B) && float.IsFinite(single.A), $"({x}, {y}): {single}");
+                Assert.Equal(x < 29 ? (Half)1f : Half.MaxValue, half.A);
+            }
+        }
+    }
 
     [Fact]
     public void GrayPixelsWithAlphaAreStoredAsRgba()
@@ -275,6 +328,71 @@ public sealed class JpegXrEncoderTests
             using var decoded = Image.Load(Encode(image, new JpegXrEncoder()));
             Assert.Equal(expected, decoded.Metadata.Resolution);
             Assert.Null(ExifTiff.ReadResolution(decoded.Metadata.ExifProfile!.Data.Span));
+        }
+    }
+
+    [Fact]
+    public void EveryDescriptiveTagOfTheExifDataIsStored()
+    {
+        // T.832 table A.4 (document name, page name and number, artist, computer), then tags of EXIF and of applications
+        // (transfer function, rating, copyright, title of Windows)
+        ushort[] tags = [0x010D, 0x010E, 0x010F, 0x0110, 0x011D, 0x0129, 0x012D, 0x0131, 0x0132, 0x013B, 0x013C, 0x4746, 0x8298, 0x9C9B];
+        using var image = new Image<Gray8>(3, 2);
+
+        // The layout of the image that the data comes from: its width, its compression and the position of its chroma
+        TiffEntry[] layout = [TiffBuilder.Long(0x0100, 3), TiffBuilder.Short(0x0103, 6), TiffBuilder.Short(0x0213, 1)];
+        image.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(new TiffBuilder(bigEndian: true).Ifd0([.. layout, .. tags.Select(tag => TiffBuilder.Ascii(tag, $"Value {tag}"))]).Build()));
+        using var decoded = Image.Load(Encode(image, new JpegXrEncoder()));
+        var data = decoded.Metadata.ExifProfile!.Data.ToArray();
+        Assert.True(ExifTiff.ExifStructure.TryParse(data, out var structure, out _));
+        Assert.Equal(tags.Append(ExifTiff.ExifIfdPointerTag).Order(), structure.Ifd0.Entries.Select(entry => entry.Tag));
+        foreach (var entry in structure.Ifd0.Entries.Where(entry => entry.Tag != ExifTiff.ExifIfdPointerTag))
+        {
+            Assert.Equal($"Value {entry.Tag}\0", Encoding.ASCII.GetString(data.AsSpan(entry.ValueOffset, (int)entry.ValueByteCount)));
+        }
+    }
+
+    [Fact]
+    public void ReservedTagsOfTheExifDataFollowTheMetadataPolicy()
+    {
+        using var image = new Image<Gray8>(3, 2);
+        image.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(new TiffBuilder(bigEndian: false).Ifd0(TiffBuilder.Ascii(0x013B, "Artist"), TiffBuilder.Short(0x5110, 1)).Build()));
+        Assert.Throws<UnsupportedImageFeatureException>(() => Encode(image, new JpegXrEncoder()));
+        using var decoded = Image.Load(Encode(image, new JpegXrEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported }));
+        Assert.True(ExifTiff.ExifStructure.TryParse(decoded.Metadata.ExifProfile!.Data.Span, out var structure, out _));
+        Assert.Equal([0x013B, 0x8769], structure.Ifd0.Entries.Select(entry => (int)entry.Tag));
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(200, false)]
+    public void ExifValuesThatShareTheirBytesAreNotCopiedWithoutLimit(int count, bool isStored)
+    {
+        // A directory whose entries all locate the same value
+        const int ValueLength = 4000;
+        var exif = new byte[8 + 2 + (count * 12) + 4 + ValueLength];
+        "II*\0"u8.CopyTo(exif);
+        exif[4] = 8;
+        BinaryPrimitives.WriteUInt16LittleEndian(exif.AsSpan(8), (ushort)count);
+        for (var i = 0; i < count; i++)
+        {
+            var entry = exif.AsSpan(10 + (i * 12));
+            BinaryPrimitives.WriteUInt16LittleEndian(entry, (ushort)(0x9C00 + i));
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[2..], 7);
+            BinaryPrimitives.WriteInt32LittleEndian(entry[4..], ValueLength);
+            BinaryPrimitives.WriteInt32LittleEndian(entry[8..], exif.Length - ValueLength);
+        }
+
+        using var image = new Image<Gray8>(3, 2);
+        image.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(exif));
+        if (isStored)
+        {
+            using var decoded = Image.Load(Encode(image, new JpegXrEncoder()));
+            Assert.NotNull(decoded.Metadata.ExifProfile);
+        }
+        else
+        {
+            Assert.Throws<InvalidImageContentException>(() => Encode(image, new JpegXrEncoder()));
         }
     }
 

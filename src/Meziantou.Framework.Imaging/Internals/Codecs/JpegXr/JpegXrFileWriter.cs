@@ -9,18 +9,18 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 /// <remarks>
 /// The codestreams follow these bytes, the color one first. The EXIF data is taken apart, because its offsets are then
-/// relative to the file: the tags of its first directory that describe the image go to the one of the file, and the EXIF and
-/// GPS directories are copied. <see cref="DngExifExtractor"/> does the opposite. The thumbnail and the interoperability
-/// directory are left out.
+/// relative to the file: the tags of its first directory that describe the image (<see cref="JpegXrFormat.IsDescriptiveTag"/>)
+/// go to the one of the file, and the EXIF and GPS directories are copied. <see cref="DngExifExtractor"/> does the opposite.
+/// The thumbnail and the interoperability directory are left out.
 /// </remarks>
 internal static class JpegXrFileWriter
 {
-    private const ushort GpsIfdTag = 34853;
     private const ushort InteroperabilityIfdTag = 40965;
     private const ushort ExifVersionTag = 0x9000;
 
-    // The tags of the first directory that describe the image and its origin: the orientation is the spatial transformation
-    private static ReadOnlySpan<ushort> CopiedTags => [TiffFormat.ImageDescriptionTag, DngFormat.MakeTag, DngFormat.ModelTag, TiffFormat.SoftwareTag, 306, 315, 33432];
+    /// <summary>Determines whether the first directory of EXIF data has tags that a JPEG XR file cannot hold, because T.832 reserves them.</summary>
+    public static bool HasReservedTags(ReadOnlySpan<byte> exif)
+        => ExifTiff.ExifStructure.TryParse(exif, out var structure, out _) && structure.Ifd0.Entries.Exists(entry => JpegXrFormat.IsReservedTag(entry.Tag));
 
     /// <summary>Builds the bytes that precede the codestreams.</summary>
     /// <param name="size">The size of the image.</param>
@@ -58,14 +58,16 @@ internal static class JpegXrFileWriter
         var children = new List<(Entry Pointer, List<Entry> Entries)>();
         if (metadata.Exif is { } exif && ExifTiff.ExifStructure.TryParse(exif, out var structure, out _))
         {
-            entries.AddRange(Copy(exif, structure.BigEndian, structure.Ifd0).Where(entry => CopiedTags.Contains(entry.Tag)));
+            // A few values can share their bytes, but data made to grow when it is copied is rejected
+            var remainingLength = exif.Length * 2L;
+            entries.AddRange(Copy(exif, structure.BigEndian, structure.Ifd0, JpegXrFormat.IsDescriptiveTag, ref remainingLength));
 
             // Readers find the EXIF data by its directory, which then exists even when the data has none: the version is its
             // only mandatory tag
-            AddChild(JpegXrFormat.TagExif, structure.ExifIfd is { } exifIfd ? Copy(exif, structure.BigEndian, exifIfd) : [new Entry(ExifVersionTag, TiffFieldType.Undefined, 4, "0232"u8.ToArray())]);
+            AddChild(JpegXrFormat.TagExif, structure.ExifIfd is { } exifIfd ? Copy(exif, structure.BigEndian, exifIfd, IsValueTag, ref remainingLength) : [new Entry(ExifVersionTag, TiffFieldType.Undefined, 4, "0232"u8.ToArray())]);
             if (structure.GpsIfd is { } gpsIfd)
             {
-                AddChild(GpsIfdTag, Copy(exif, structure.BigEndian, gpsIfd));
+                AddChild(JpegXrFormat.TagGps, Copy(exif, structure.BigEndian, gpsIfd, IsValueTag, ref remainingLength));
             }
         }
 
@@ -109,6 +111,8 @@ internal static class JpegXrFileWriter
             entries.Add(pointer);
             children.Add((pointer, values));
         }
+
+        static bool IsValueTag(ushort tag) => tag is not (JpegXrFormat.TagExif or JpegXrFormat.TagGps or InteroperabilityIfdTag);
     }
 
     /// <summary>Gets the spatial transformation of an EXIF orientation: the inverse of <see cref="JpegXrDocument.GetOrientation"/>.</summary>
@@ -123,15 +127,26 @@ internal static class JpegXrFileWriter
         return 0;
     }
 
-    /// <summary>Copies the entries of a directory in little-endian order, without the pointers to other directories.</summary>
-    private static List<Entry> Copy(ReadOnlySpan<byte> data, bool isBigEndian, ExifTiff.IfdInfo directory)
+    /// <summary>Copies the entries of a directory in little-endian order.</summary>
+    /// <param name="data">The EXIF data.</param>
+    /// <param name="isBigEndian">Whether the EXIF data is big-endian.</param>
+    /// <param name="directory">The directory.</param>
+    /// <param name="isCopied">Chooses the tags to copy, without the pointers to other directories.</param>
+    /// <param name="remainingLength">The number of bytes of values that can still be copied.</param>
+    /// <exception cref="InvalidImageContentException">The values are longer than <paramref name="remainingLength"/>.</exception>
+    private static List<Entry> Copy(ReadOnlySpan<byte> data, bool isBigEndian, ExifTiff.IfdInfo directory, Func<ushort, bool> isCopied, ref long remainingLength)
     {
-        var result = new List<Entry>(directory.Entries.Count);
+        var result = new List<Entry>();
+        var tags = new HashSet<ushort>();
         foreach (var entry in directory.Entries)
         {
             var size = ExifTiff.GetTypeSize(entry.Type);
-            if (size == 0 || entry.Tag is JpegXrFormat.TagExif or GpsIfdTag or InteroperabilityIfdTag || result.Exists(other => other.Tag == entry.Tag))
+            if (size == 0 || !isCopied(entry.Tag) || !tags.Add(entry.Tag))
                 continue;
+
+            remainingLength -= entry.ValueByteCount;
+            if (remainingLength < 0)
+                throw JpegXrFormat.Invalid("The EXIF profile is malformed: its values overlap.");
 
             var values = data.Slice(entry.ValueOffset, (int)entry.ValueByteCount).ToArray();
             if (isBigEndian)

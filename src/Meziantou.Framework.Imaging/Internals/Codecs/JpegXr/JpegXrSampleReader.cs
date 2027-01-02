@@ -274,8 +274,10 @@ internal sealed class JpegXrSampleReader : IDisposable
             exponent = 1;
         }
 
-        // A number without its hidden bit has the exponent 0; rounding can give it back, or go to the next exponent
+        // A number without its hidden bit has the exponent 0; rounding can give it back, or go to the next exponent. The
+        // largest numbers are not rounded to infinity
         var magnitude = ((exponent - 1) << mantissaLength) + ((mantissa + (1 << (22 - mantissaLength))) >> (23 - mantissaLength));
+        magnitude = Math.Min(magnitude, ((128 + exponentBias) << mantissaLength) - 1);
         return bits < 0 ? -magnitude : magnitude;
     }
 }

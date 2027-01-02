@@ -65,12 +65,12 @@ CMYK with an alpha channel and the formats whose channels have no color meaning 
 | [TileWidth](cref:Meziantou.Framework.Imaging.Formats.JpegXrEncoder.TileWidth), [TileHeight](cref:Meziantou.Framework.Imaging.Formats.JpegXrEncoder.TileHeight) | The size of the tiles, a multiple of 16, or 0 for a single tile | 0 |
 
 - Gray, RGB, RGBA and CMYK pixels are stored with the depth they have. JPEG XR has no gray pixels with alpha: they are written as RGBA.
-- The opacity is always stored without loss.
+- The opacity is never quantized: it is exact, except that the one of [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) pixels is rounded to 13 bits of mantissa, as their colors are.
 - Lossless output gives back every 8-bit and 16-bit sample. In half precision, a negative zero becomes a positive one.
 - Single-precision pixels ([RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat)) cannot be stored without loss: a lossless save throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Use the lossy compression, or convert the image to [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) first.
-- A lossy save of floating-point pixels rejects infinite values and NaN.
+- A lossy save of floating-point pixels rejects infinite values and NaN, and a lossy file never decodes to them.
 - On photos, 4:4:4 is often as small as 4:2:0 at the same visual quality: change the quality rather than the subsampling to get a smaller file.
 
 ## Metadata
 
-The ICC profile, the XMP packet, the resolution and the orientation are read and written. From the EXIF profile, the camera settings, the GPS location and the descriptive tags (description, make, model, software, date, artist, copyright) are kept; its thumbnail is not. Text entries and a CICP color description follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.MetadataHandling): they are rejected by default.
+The ICC profile, the XMP packet, the resolution and the orientation are read and written. From the EXIF profile, the camera settings, the GPS location and the tags that describe the image (description, make, model, software, date, artist, copyright, rating...) are kept; its thumbnail and the tags that describe the layout of a TIFF image are not. Text entries and a CICP color description follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.MetadataHandling): they are rejected by default.

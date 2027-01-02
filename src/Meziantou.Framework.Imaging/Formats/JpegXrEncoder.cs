@@ -11,8 +11,8 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// Gray pixels (<see cref="Gray8"/>, <see cref="Gray16"/>, <see cref="GrayHalf"/>, <see cref="GrayFloat"/>), RGB pixels
 /// (<see cref="Rgb24"/>, <see cref="Rgb48"/>), RGBA pixels (<see cref="Rgba32"/>, <see cref="Bgra32"/>, <see cref="Rgba64"/>,
 /// <see cref="RgbaHalf"/>, <see cref="RgbaFloat"/>) and CMYK pixels (<see cref="Cmyk32"/>, <see cref="Cmyk64"/>) are stored
-/// with the depth they have. The format has no gray pixels with alpha: they are written as RGBA. The opacity is stored
-/// without loss, in a codestream of its own.
+/// with the depth they have. The format has no gray pixels with alpha: they are written as RGBA. The opacity is stored in a
+/// codestream of its own and is never quantized: it is exact, except that the one of single-precision pixels is rounded.
 /// </para>
 /// <para>
 /// Floating-point samples hold linear light. Single-precision samples cannot be stored without loss: a lossless encoder

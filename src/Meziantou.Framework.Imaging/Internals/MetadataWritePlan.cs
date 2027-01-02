@@ -203,6 +203,11 @@ internal sealed class MetadataWritePlan
                 context.Unsupported("EXIF profile larger than one JPEG APP1 segment");
                 exif = null;
             }
+            else if (exif is not null && format == ImageFormat.JpegXr && JpegXrFileWriter.HasReservedTags(exif))
+            {
+                // The other tags are written
+                context.Unsupported("EXIF tags whose numbers are reserved (0x1000 to 0x3FFF and 0x5000 to 0x7FFF)");
+            }
         }
         else
         {

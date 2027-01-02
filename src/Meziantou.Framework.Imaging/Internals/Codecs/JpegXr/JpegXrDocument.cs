@@ -107,6 +107,12 @@ internal sealed class JpegXrDocument
             length -= offset;
         }
 
+        // 0 stands for the end of the file (clause A.7.28)
+        if (lengthTag == JpegXrFormat.TagImageByteCount && length == 0 && offset < (ulong)source.Length)
+        {
+            length = (ulong)source.Length - offset;
+        }
+
         source.EnsureRange((long)offset, (long)length);
         return ((long)offset, (long)length);
     }
@@ -147,7 +153,13 @@ internal sealed class JpegXrDocument
             builder.TryAdoptXmp(xmp);
         }
 
-        if (DngExifExtractor.TryExtract(directory, context.Limits.MaxMetadataBytes) is { } exif)
+        var exif = DngExifExtractor.TryExtractJpegXr(directory, context.Limits.MaxMetadataBytes, out var excessiveLength);
+        if (excessiveLength > 0)
+        {
+            builder.Charge(excessiveLength);
+        }
+
+        if (exif is not null)
         {
             builder.TryAdoptExif(exif, adoptOrientation: false);
         }

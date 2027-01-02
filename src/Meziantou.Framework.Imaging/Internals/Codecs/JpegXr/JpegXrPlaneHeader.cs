@@ -34,6 +34,9 @@ internal sealed class JpegXrPlaneHeader
     /// <summary>Gets a value indicating whether the chroma components are halved horizontally.</summary>
     public bool IsSubsampled => ColorFormat is JpegXrInternalColorFormat.Yuv420 or JpegXrInternalColorFormat.Yuv422;
 
+    /// <summary>Gets a value indicating whether the coefficients are all stored and none is quantized: the plane then decodes to the exact samples of its source.</summary>
+    public bool IsLossless => !IsScaled && HasFlexbits && IsDcUniform && IsLowPassUniform && IsHighPassUniform && Quantizers.IsLossless;
+
     /// <summary>Gets the number of low-order bits that the samples do not store.</summary>
     public int ShiftBits { get; private set; }
 

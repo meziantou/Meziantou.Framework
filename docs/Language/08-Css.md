@@ -220,7 +220,7 @@ An error is something a browser drops: the declaration, the rule, or the constru
 | `CSS0017` | A misplaced `@import` or `@namespace`, which a browser ignores (warning). An `@import` comes before every valid rule but `@charset` and the `@layer` statements before the first `@import`; an `@namespace` can also come after the `@import` rules |
 | `CSS0018` | A `!` that is not followed by `important`, or not at the end of the value, in a custom property too |
 | `CSS0019` | An unknown at-rule (warning) |
-| `CSS0020` to `CSS0029` | Invalid selectors: a missing selector, an unexpected token, whitespace where it is not allowed, simple selectors in the wrong order, an invalid attribute selector, An+B or ID, a leading combinator outside a nested rule, an invalid pseudo-class argument; and an unknown pseudo-class or pseudo-element (warning) |
+| `CSS0020` to `CSS0029` | Invalid selectors: a missing selector, an unexpected token, whitespace where it is not allowed, simple selectors in the wrong order, an invalid attribute selector, An+B or ID, a leading combinator outside a nested rule, an invalid pseudo-class or pseudo-element argument; and an unknown pseudo-class or pseudo-element (warning) |
 | `CSS0030` | A selector of a forgiving list that does not parse (warning) |
 | `CSS0031` | A pseudo-element or a `:has()` where the selector cannot hold it, such as `:not(::before)`, `::before b` or `:has(:has(a))` |
 | `CSS0040` | An at-rule prelude that does not match its grammar |

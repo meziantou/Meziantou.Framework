@@ -283,13 +283,13 @@ internal sealed partial class LanguageParser
                 return ParseComplexSelector(relative: false);
 
             case SyntaxKind.FontTechFunction:
-                return ParseNameList("font-tech()", kind => kind == SyntaxKind.IdentToken, SyntaxKind.None, minCount: 1, maxCount: 1);
+                return ParseNameList("font-tech()", token => (SyntaxKind)token.RawKind == SyntaxKind.IdentToken, SyntaxKind.None, minCount: 1, maxCount: 1);
 
             case SyntaxKind.FontFormatFunction:
-                return ParseNameList("font-format()", kind => kind is SyntaxKind.IdentToken or SyntaxKind.StringToken, SyntaxKind.None, minCount: 1, maxCount: 1);
+                return ParseNameList("font-format()", token => (SyntaxKind)token.RawKind is SyntaxKind.IdentToken or SyntaxKind.StringToken, SyntaxKind.None, minCount: 1, maxCount: 1);
 
             case SyntaxKind.AtRuleFunction:
-                return ParseNameList("at-rule()", kind => kind == SyntaxKind.AtKeywordToken, SyntaxKind.None, minCount: 1, maxCount: 1);
+                return ParseNameList("at-rule()", token => (SyntaxKind)token.RawKind == SyntaxKind.AtKeywordToken, SyntaxKind.None, minCount: 1, maxCount: 1);
 
             case SyntaxKind.StyleQuery:
                 return ParseFeatureOrCondition(ConditionFlavor.Style);

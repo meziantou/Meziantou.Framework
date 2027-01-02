@@ -352,6 +352,7 @@ public sealed class CssSyntaxTreeTests
         ":host-context(.dark) ::cue(b), ::picker(select), ::scroll-button(*), :heading(1, 2) {}",
         ":nth-col(odd) :nth-last-of-type(3n) :nth-of-type(+n-1) {}",
         "::view-transition-old(card), ::view-transition-new(.a.b), ::view-transition-image-pair(*) {}",
+        ":heading(0, -1), :heading(+2), :local-link(0), ::picker(SELECT), ::picker(s\\65 lect) {}",
         "div& {}",
         "a::before::marker, ::part(x)::before, ::slotted(a)::after, ::details-content::before, ::picker(select)::before, ::column::scroll-marker {}",
         "a:hover ::before, ::before, b, ::-webkit-foo::before, ::-webkit-foo b, :nth-child(1 of :has(b)), a:has(b) c:has(d), :not(:has(a)):is(b) {}",
@@ -463,6 +464,14 @@ public sealed class CssSyntaxTreeTests
     [InlineData(":nth-child(2n+1 of) {}", "CSS0020@18:0")]
     [InlineData(":nth-of-type(2n of a) {}", "CSS0029@16:2")]
     [InlineData(":dir(ltr rtl) {}", "CSS0029@9:3")]
+    [InlineData(":heading(1.4) {}", "CSS0029@9:3")]
+    [InlineData(":heading(1.0) {}", "CSS0029@9:3")]
+    [InlineData(":heading(1, 1e0) {}", "CSS0029@12:3")]
+    [InlineData(":heading(1,) {}", "CSS0029@11:0")]
+    [InlineData(":local-link(1.5) {}", "CSS0029@12:3")]
+    [InlineData(":local-link(-1) {}", "CSS0029@12:2")]
+    [InlineData("select::picker(foo) {}", "CSS0029@15:3")]
+    [InlineData("select::picker(select select) {}", "CSS0029@22:6")]
     [InlineData("@media screen and (min-width: 1px) or (x) {}", "CSS0041@7:34")]
     [InlineData("@media (a) and (b) or (c) {}", "CSS0041@7:18")]
     [InlineData("@media foo bar {}", "CSS0041@7:7")]

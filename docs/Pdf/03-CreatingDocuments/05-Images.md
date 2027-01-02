@@ -40,17 +40,41 @@ public static void DrawImage(string imagePath, string outputPath)
 | `PdfImage.Load(path)`, `PdfImage.Load(bytes)` | A JPEG file as it is; any other format `Meziantou.Framework.Imaging` reads (PNG, WebP, GIF, TIFF...) decoded, as with [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage) |
 | `PdfImage.FromJpeg(bytes)` | A JPEG file as it is (gray, YCbCr or CMYK, 8 bits per sample), without decoding it |
 | `PdfImage.FromImage(image)` | The first frame of an [Image](cref:Meziantou.Framework.Imaging.Image) of `Meziantou.Framework.Imaging`, whose pixels are copied |
+| `PdfImage.FromImage(image, file)` | The same image, with the PNG file it was decoded from: see [PNG files](#png-files) |
 | `PdfImage.FromAlphaMask(alpha, width, height, color)` | A single color and the alpha of each pixel, compressed without loss: see [Shadows and glows](#shadows-and-glows) |
 | `PdfImage.FromImageAsJpeg(image, encoder)` | The first frame of an [Image](cref:Meziantou.Framework.Imaging.Image), compressed as JPEG: see [Photos](#photos) |
 
 - A JPEG file is kept as it is: it is not decoded and compressed again, so no quality is lost.
-- The other images are stored as gray or RGB samples of 8 or 16 bits, compressed without loss. The save applies the PNG predictors to the samples when they make them smaller, as they do for most photos and gradients. Their transparent pixels become a soft mask ([HasSoftMask](cref:Meziantou.Framework.Pdf.PdfImage.HasSoftMask)), so the page shows through them as in the example.
+- The other images are stored as gray or RGB samples of 8 or 16 bits, compressed without loss. The save applies the PNG predictors to the samples when they make them smaller, as they do for most photos and gradients, and it can choose from a sample of the rows. Their transparent pixels become a soft mask ([HasSoftMask](cref:Meziantou.Framework.Pdf.PdfImage.HasSoftMask)), so the page shows through them as in the example.
 - The ICC profile of an image is kept, so that its colors are shown as they were meant.
 - [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage) throws `ArgumentException` for an image with floating-point pixels: convert it to an integer pixel format first.
 
 A shadow or a glow, whose pixels have one color, is smaller with [FromAlphaMask](cref:Meziantou.Framework.Pdf.PdfImage.FromAlphaMask): see [Shadows and glows](#shadows-and-glows).
 
 To resize, crop or convert an image before drawing it, process it with `Meziantou.Framework.Imaging`, then pass it to [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage). A large photo drawn small still stores all its pixels: resize it to the resolution the page needs.
+
+## PNG files
+
+Compressing the samples takes most of the time of saving a document with images. The data of a PNG file is compressed in a way that PDF supports: give the content of the file with the image it was decoded from, and the save stores this data as it is when it can.
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_FromImageWithSource;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The image is decoded, and the content of its file is given with it
+using var image = Image.Load(file);
+var pdfImage = PdfImage.FromImage(image, file);
+
+var document = new PdfDocument();
+document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(pdfImage, 50, 500, 400, 300);
+
+// The compressed data of the PNG file is stored as it is, unless the library compresses the pixels better
+var data = document.ToByteArray();
+```
+<!-- endref -->
+
+- The data is used for the gray and RGB images of 8 or 16 bits without alpha channel or interlacing, of more than 64 KB of samples. It must decode to the pixels of the image: the data of a file whose image was resized, or whose colors were converted, is not used.
+- The data must be about as small as what the library would write, which a sample of the rows and the compression level of the file tell: it is at most a few percent larger. The data of an optimized PNG file gives a smaller document.
+- When the data is not used, or when the content is not a PNG file, the pixels are compressed as with `PdfImage.FromImage(image)`.
+- The content of the file must not change until the document is saved.
 
 ## Photos
 

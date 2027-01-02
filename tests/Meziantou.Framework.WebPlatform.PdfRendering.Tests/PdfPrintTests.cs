@@ -554,6 +554,40 @@ public sealed class PdfPrintTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrintToPdf_TheDataOfAPngImageIsStoredWhenItHasTheColorsOfThePage(bool hasColorProfile)
+    {
+        // A texture in a PNG file compressed with care: its data is stored as it is, unless its colors are converted to sRGB
+        var pixels = new Meziantou.Framework.Imaging.Rgb24[300 * 200];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var (x, y) = (i % 300, i / 300);
+            var texture = ((x % 37 * 31) ^ (y % 11 * 17)) % 13;
+            pixels[i] = new((byte)(((x + y) / 7) + texture), (byte)(((x + y) / 7) + (texture * 2)), (byte)(100 + texture));
+        }
+
+        using var image = Meziantou.Framework.Imaging.Image.ImportPixelData<Meziantou.Framework.Imaging.Rgb24>(pixels, 300, 200);
+        if (hasColorProfile)
+        {
+            image.Metadata.IccProfile = Meziantou.Framework.Imaging.Metadata.IccProfile.DisplayP3;
+        }
+
+        using var png = new MemoryStream();
+        image.Save(png, new Meziantou.Framework.Imaging.Formats.PngEncoder { Effort = 8 });
+        _pages.Resources["/a.png"] = (png.ToArray(), "image/png");
+        var context = _pages.Load(PageStyle + "<img src='/a.png' width=90 height=60>");
+
+        var pdf = Reopen(context.PrintToPdf());
+        var stream = Assert.IsType<PdfStream>(Assert.Single(GetXObjects(pdf.Pages[0])));
+
+        Assert.Equal(!hasColorProfile, png.ToArray().AsSpan().IndexOf(stream.EncodedData.Span) > 0);
+        var decoded = new byte[300 * 200 * 3];
+        image.Frames[0].CopyPixelBytesTo(decoded);
+        Assert.Equal(!hasColorProfile, decoded.AsSpan().SequenceEqual(stream.GetDecodedData()));
+    }
+
     [Fact]
     public void PrintToPdf_ImagesAreEmbedded()
     {

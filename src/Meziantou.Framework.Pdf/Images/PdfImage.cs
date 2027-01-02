@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.Intrinsics;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Pdf.Filters;
@@ -27,6 +28,9 @@ public sealed partial class PdfImage
     private readonly bool _invertedCmyk;
     private readonly byte[]? _iccProfile;
     private readonly PdfImage? _softMask;
+
+    // The image data of the PNG file the samples come from (see FromImage)
+    private PngImageData? _pngSource;
 
     internal PdfImage(int width, int height, PdfDeviceColorSpace colorSpace, int bitsPerComponent, ReadOnlyMemory<byte> data, PdfName? filter, byte[]? iccProfile, PdfImage? softMask, bool invertedCmyk = false)
     {
@@ -103,6 +107,31 @@ public sealed partial class PdfImage
     }
 
     /// <summary>
+    /// Creates an image from the first frame of an image of <c>Meziantou.Framework.Imaging</c>, as <see cref="FromImage(Image)"/>,
+    /// with the file it was decoded from: saving the document is faster when the compressed data of the file can be used.
+    /// </summary>
+    /// <param name="image">The image. Its pixels are copied.</param>
+    /// <param name="source">
+    /// The content of the file, which must not change until the last save of the documents that use the image. Only the PNG
+    /// files without palette, alpha channel or interlacing are used; any other content is ignored.
+    /// </param>
+    /// <returns>
+    /// The image, whose samples are the ones of <paramref name="image"/>. When the document is saved with
+    /// <see cref="PdfSaveOptions.CompressStreams"/>, the compressed data of the file is stored as it is if it decodes to these
+    /// samples and is about as small as what the library would write. Otherwise, the samples are compressed.
+    /// </returns>
+    /// <exception cref="ArgumentException">The image has floating-point pixels, which PDF samples cannot store: convert it to an integer pixel format first.</exception>
+    public static PdfImage FromImage(Image image, ReadOnlyMemory<byte> source)
+    {
+        var result = FromImage(image);
+        result._pngSource = result.FindPngSource(source);
+        return result;
+    }
+
+    private PngImageData? FindPngSource(ReadOnlyMemory<byte> file)
+        => _colorSpace == PdfDeviceColorSpace.Cmyk ? null : PngImageData.Find(file, Width, Height, _colorSpace == PdfDeviceColorSpace.Gray ? 1 : 3, _bitsPerComponent);
+
+    /// <summary>
     /// Creates an image of a single color whose pixels only differ by their alpha, such as a shadow or a glow, compressed
     /// without loss.
     /// </summary>
@@ -112,7 +141,7 @@ public sealed partial class PdfImage
     /// <param name="color">The color of the pixels.</param>
     /// <returns>
     /// The image: its color is stored once, in the palette of an image whose soft mask is <paramref name="alpha"/>.
-    /// It draws the same pixels as <see cref="FromImage"/> with an image of this color, with less data. The mask is compressed with
+    /// It draws the same pixels as <see cref="FromImage(Image)"/> with an image of this color, with less data. The mask is compressed with
     /// <c>FlateDecode</c> and a PNG predictor when this method is called.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not positive.</exception>
@@ -179,7 +208,7 @@ public sealed partial class PdfImage
 
     /// <summary>
     /// Creates an image from the first frame of an image of <c>Meziantou.Framework.Imaging</c>, compressed as JPEG
-    /// (<c>DCTDecode</c>): much smaller than the samples <see cref="FromImage"/> stores for photos, at the cost of the
+    /// (<c>DCTDecode</c>): much smaller than the samples <see cref="FromImage(Image)"/> stores for photos, at the cost of the
     /// losses of JPEG.
     /// </summary>
     /// <param name="image">The image. Its pixels are copied.</param>
@@ -190,7 +219,7 @@ public sealed partial class PdfImage
     /// <returns>
     /// The image: gray or RGB (YCbCr in the JPEG data), or CMYK for the CMYK pixel formats, 8 bits per component; the
     /// samples of 16 bits are rounded to 8 bits. The transparent pixels give a soft mask compressed without loss, as with
-    /// <see cref="FromImage"/>, and the ICC profile of the image becomes the color space of the image.
+    /// <see cref="FromImage(Image)"/>, and the ICC profile of the image becomes the color space of the image.
     /// </returns>
     /// <exception cref="ArgumentException">The image has floating-point pixels: convert it to an integer pixel format first.</exception>
     public static PdfImage FromImageAsJpeg(Image image, JpegEncoder? encoder = null)
@@ -311,34 +340,39 @@ public sealed partial class PdfImage
 
         // The pixels are read row by row: a copy of all of them would double the memory of a large image (fuzz regression)
         var samples = new byte[checked(width * height * colorComponents * bytesPerSample)];
-        var alpha = hasAlpha ? new byte[width * height * bytesPerSample] : null;
-        var opaque = true;
-        var isBgra = pixelFormat == PixelFormat.Bgra32;
+        byte[]? alpha = null;
         frame.ProcessPixelBytes(rows =>
         {
+            // An opaque image has no soft mask: its alpha is not copied
+            if (hasAlpha && !IsOpaque(rows, height, components, bytesPerSample))
+            {
+                alpha = new byte[width * height * bytesPerSample];
+            }
+
+            var rowLength = width * colorComponents * bytesPerSample;
             for (var y = 0; y < height; y++)
             {
                 var row = rows.GetRowSpan(y);
-                for (var x = 0; x < width; x++)
+                var target = samples.AsSpan(y * rowLength, rowLength);
+                var alphaRow = alpha is null ? [] : alpha.AsSpan(y * width * bytesPerSample, width * bytesPerSample);
+                switch (pixelFormat)
                 {
-                    var i = (y * width) + x;
-                    for (var c = 0; c < storedColorComponents; c++)
-                    {
-                        var source = isBgra ? 2 - c : c;
-                        CopySample(row, ((x * components) + source) * bytesPerSample, samples, ((i * colorComponents) + c) * bytesPerSample, bytesPerSample);
-                    }
+                    case PixelFormat.Rgba32:
+                        CopyRgba32(row, target, alphaRow);
+                        break;
 
-                    if (alpha is not null)
-                    {
-                        var offset = ((x * components) + storedColorComponents) * bytesPerSample;
-                        CopySample(row, offset, alpha, i * bytesPerSample, bytesPerSample);
-                        opaque &= row[offset] == 0xFF && (bytesPerSample == 1 || row[offset + 1] == 0xFF);
-                    }
+                    case PixelFormat.Rgb24 or PixelFormat.Gray8 or PixelFormat.Cmyk32:
+                        row[..rowLength].CopyTo(target);
+                        break;
+
+                    default:
+                        CopyRow(row, target, alphaRow, width, storedColorComponents, components, bytesPerSample, isBgra: pixelFormat == PixelFormat.Bgra32);
+                        break;
                 }
             }
         });
 
-        var softMask = alpha is not null && !opaque ? new PdfImage(width, height, PdfDeviceColorSpace.Gray, bitsPerComponent, alpha, filter: null, iccProfile: null, softMask: null) : null;
+        var softMask = alpha is not null ? new PdfImage(width, height, PdfDeviceColorSpace.Gray, bitsPerComponent, alpha, filter: null, iccProfile: null, softMask: null) : null;
         return new ImageSamples(width, height, colorSpace, bitsPerComponent, samples, GetIccProfile(image.Metadata.IccProfile, colorSpace), softMask);
     }
 
@@ -399,6 +433,7 @@ public sealed partial class PdfImage
             // The samples are compressed with the PNG predictors (7.4.4.4), which make them smaller for most images
             stream.SetData(_data, compressible: true);
             stream.PngPredictor = new PdfPngPredictor(_colorSpace switch { PdfDeviceColorSpace.Gray => 1, PdfDeviceColorSpace.Rgb => 3, _ => 4 }, _bitsPerComponent, Width);
+            stream.PngSource = _pngSource;
         }
 
         return stream;
@@ -442,7 +477,81 @@ public sealed partial class PdfImage
         return matches ? profile.Data.ToArray() : null;
     }
 
-    private static void CopySample(ReadOnlySpan<byte> source, int sourceOffset, byte[] destination, int destinationOffset, int bytesPerSample)
+    /// <summary>Returns whether the alpha, which is the last component of the pixels, has its largest value in every pixel.</summary>
+    private static bool IsOpaque(PixelBytesAccessor rows, int height, int components, int bytesPerSample)
+    {
+        var pixelLength = components * bytesPerSample;
+        for (var y = 0; y < height; y++)
+        {
+            var row = rows.GetRowSpan(y);
+            if (pixelLength == 4 && bytesPerSample == 1)
+            {
+                // The alpha is the last byte of each group of 4 bytes, and the others are ignored
+                var ignored = Vector128.Create((byte)0xFF, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0);
+                while (row.Length >= Vector128<byte>.Count)
+                {
+                    if ((Vector128.Create(row) | ignored) != Vector128<byte>.AllBitsSet)
+                        return false;
+
+                    row = row[Vector128<byte>.Count..];
+                }
+            }
+
+            for (var offset = pixelLength - bytesPerSample; offset < row.Length; offset += pixelLength)
+            {
+                if (row.Slice(offset, bytesPerSample).ContainsAnyExcept((byte)0xFF))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Copies the colors of a row of RGBA pixels, and their alpha unless <paramref name="alpha"/> is empty.</summary>
+    private static void CopyRgba32(ReadOnlySpan<byte> row, Span<byte> samples, Span<byte> alpha)
+    {
+        if (!alpha.IsEmpty)
+        {
+            for (var x = 0; x < alpha.Length; x++)
+            {
+                alpha[x] = row[(x * 4) + 3];
+            }
+        }
+
+        // 4 pixels at once: the 4 bytes written after their 12 bytes of colors are overwritten by the next ones
+        var colors = Vector128.Create((byte)0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 0xFF, 0xFF, 0xFF, 0xFF);
+        while (samples.Length >= Vector128<byte>.Count)
+        {
+            Vector128.Shuffle(Vector128.Create(row), colors).CopyTo(samples);
+            row = row[16..];
+            samples = samples[12..];
+        }
+
+        for (; samples.Length >= 3; row = row[4..], samples = samples[3..])
+        {
+            row[..3].CopyTo(samples);
+        }
+    }
+
+    /// <summary>Copies the samples of a row of pixels of any format, and their alpha unless <paramref name="alpha"/> is empty.</summary>
+    private static void CopyRow(ReadOnlySpan<byte> row, Span<byte> samples, Span<byte> alpha, int width, int colorComponents, int components, int bytesPerSample, bool isBgra)
+    {
+        for (var x = 0; x < width; x++)
+        {
+            for (var c = 0; c < colorComponents; c++)
+            {
+                var source = isBgra ? 2 - c : c;
+                CopySample(row, ((x * components) + source) * bytesPerSample, samples, ((x * colorComponents) + c) * bytesPerSample, bytesPerSample);
+            }
+
+            if (!alpha.IsEmpty)
+            {
+                CopySample(row, ((x * components) + colorComponents) * bytesPerSample, alpha, x * bytesPerSample, bytesPerSample);
+            }
+        }
+    }
+
+    private static void CopySample(ReadOnlySpan<byte> source, int sourceOffset, Span<byte> destination, int destinationOffset, int bytesPerSample)
     {
         if (bytesPerSample == 1)
         {
@@ -452,7 +561,7 @@ public sealed partial class PdfImage
 
         // The samples of Imaging are in the byte order of the machine, PDF samples are big-endian (8.9.5.2)
         var value = BitConverter.IsLittleEndian ? BinaryPrimitives.ReadUInt16LittleEndian(source[sourceOffset..]) : BinaryPrimitives.ReadUInt16BigEndian(source[sourceOffset..]);
-        BinaryPrimitives.WriteUInt16BigEndian(destination.AsSpan(destinationOffset), value);
+        BinaryPrimitives.WriteUInt16BigEndian(destination[destinationOffset..], value);
     }
 
     private static bool HasAdobeSegment(ReadOnlySpan<byte> data)

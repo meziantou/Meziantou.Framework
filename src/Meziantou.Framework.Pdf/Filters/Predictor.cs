@@ -109,6 +109,20 @@ internal static class Predictor
         }
     }
 
+    /// <summary>Applies a PNG filter (0 to 4) to a row of the data: the bytes that follow the type of the filter in the encoded row.</summary>
+    public static void FilterPngRow(byte filter, ReadOnlySpan<byte> data, int row, int rowLength, int bytesPerPixel, Span<byte> target)
+    {
+        var start = row * rowLength;
+        var current = data.Slice(start, rowLength);
+        if (filter == 0)
+        {
+            current.CopyTo(target);
+            return;
+        }
+
+        Filter(filter, current, row > 0 ? data.Slice(start - rowLength, rowLength) : [], target, bytesPerPixel);
+    }
+
     /// <summary>Writes a row with its PNG filter, the one of the smallest cost, to the target: the filter type, then the filtered bytes.</summary>
     private static void EncodePngRow(ReadOnlySpan<byte> data, int row, int rowLength, int bytesPerPixel, Span<byte> target, byte[] candidate)
     {

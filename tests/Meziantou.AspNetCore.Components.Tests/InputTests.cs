@@ -266,11 +266,23 @@ public sealed class InputTests
             AdditionalAttributes = step is null ? null : new Dictionary<string, object>(StringComparer.Ordinal) { ["step"] = step },
         };
 
-        public static DateTimeInput<TValue> Create(TimeZoneInfo timeZone, TValue? value) => new() { LocalTimeZone = timeZone, Value = value };
+        public static DateTimeInput<TValue> Create(TimeZoneInfo timeZone, TValue? value, TimeSpan? offset = null) => new() { LocalTimeZone = timeZone, Value = value, Offset = offset };
 
         public string Format(TValue? value) => FormatValueAsString(value);
 
         public bool TryParse(string? value, out TValue? result, out string? errorMessage) => TryParseValueFromString(value, out result, out errorMessage);
+
+        public void SetParameters() => OnParametersSet();
+    }
+
+    // The rule of New York: the clock goes forward from 02:00 to 03:00 on the second Sunday of March, and goes back from
+    // 02:00 to 01:00 on the first Sunday of November
+    private static TimeZoneInfo CreateDaylightSavingTimeZone()
+    {
+        var start = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 3, week: 2, DayOfWeek.Sunday);
+        var end = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 11, week: 1, DayOfWeek.Sunday);
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), start, end);
+        return TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(-5), "Test", "Test", "Test", [rule]);
     }
 
     [Theory]
@@ -342,17 +354,89 @@ public sealed class InputTests
     [InlineData(null, "", "2024-11-03T01:30", "2024-11-03T01:30-05:00")]
     public void InputDateTimeKeepsTheOffsetOfTheRepeatedHour(string? value, string displayed, string text, string expected)
     {
-        // The rule of New York: the clock goes back from 02:00 to 01:00 on the first Sunday of November
-        var start = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 3, week: 2, DayOfWeek.Sunday);
-        var end = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), month: 11, week: 1, DayOfWeek.Sunday);
-        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), start, end);
-        var timeZone = TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(-5), "Test", "Test", "Test", [rule]);
-
         DateTimeOffset? currentValue = value is null ? null : DateTimeOffset.Parse(value, CultureInfo.InvariantCulture);
-        using var input = DateTimeInput<DateTimeOffset?>.Create(timeZone, currentValue);
+        using var input = DateTimeInput<DateTimeOffset?>.Create(CreateDaylightSavingTimeZone(), currentValue);
         Assert.Equal(displayed, input.Format(currentValue));
         Assert.True(input.TryParse(text, out var result, out _));
         Assert.Equal(expected, result!.Value.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("2024-03-10T01:59", "2024-03-10T01:59-05:00")]
+    [InlineData("2024-03-10T02:00", null)]
+    [InlineData("2024-03-10T02:30", null)]
+    [InlineData("2024-03-10T02:59:59.9999999", null)]
+    [InlineData("2024-03-10T03:00", "2024-03-10T03:00-04:00")]
+    public void InputDateTimeRejectsTheSkippedHour(string text, string? expected)
+    {
+        var timeZone = CreateDaylightSavingTimeZone();
+        using var input = DateTimeInput<DateTimeOffset>.Create(timeZone, value: default);
+        Assert.Equal(expected is not null, input.TryParse(text, out var result, out var errorMessage));
+        if (expected is null)
+        {
+            Assert.Contains("must be a date and time", errorMessage);
+        }
+        else
+        {
+            Assert.Equal(expected, result.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture));
+            Assert.Equal(text, input.Format(result));
+        }
+
+        // A DateTime has no offset, so every date and time is valid
+        using var dateTimeInput = DateTimeInput<DateTime>.Create(timeZone, value: default);
+        Assert.True(dateTimeInput.TryParse(text, out var dateTime, out _));
+        Assert.Equal(DateTime.Parse(text, CultureInfo.InvariantCulture), dateTime);
+    }
+
+    [Fact]
+    public void InputDateTimeAcceptsTheSkippedHourWithAnOffset()
+    {
+        using var input = DateTimeInput<DateTimeOffset>.Create(CreateDaylightSavingTimeZone(), value: default, TimeSpan.FromHours(2));
+        Assert.True(input.TryParse("2024-03-10T02:30", out var result, out _));
+        Assert.Equal("2024-03-10T02:30+02:00", result.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData(15 * 60 * 60)]
+    [InlineData(-15 * 60 * 60)]
+    [InlineData((14 * 60 * 60) + 60)]
+    [InlineData((-14 * 60 * 60) - 60)]
+    [InlineData(30)]
+    [InlineData(-30)]
+    [InlineData(0.5)]
+    public void InputDateTimeRejectsInvalidOffsets(double offsetInSeconds)
+    {
+        var offset = TimeSpan.FromSeconds(offsetInSeconds);
+        using var input = DateTimeInput<DateTimeOffset>.Create(offset);
+        Assert.Throws<ArgumentOutOfRangeException>("Offset", () => input.SetParameters());
+
+        using var nullableInput = DateTimeInput<DateTimeOffset?>.Create(offset);
+        Assert.Throws<ArgumentOutOfRangeException>("Offset", () => nullableInput.SetParameters());
+
+        // The offset has no effect on a DateTime
+        using var dateTimeInput = DateTimeInput<DateTime>.Create(offset);
+        dateTimeInput.SetParameters();
+        Assert.True(dateTimeInput.TryParse("2025-05-05T05:06", out var dateTime, out _));
+        Assert.Equal(new DateTime(2025, 5, 5, 5, 6, 0), dateTime);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(-14 * 60)]
+    [InlineData(-570)]
+    [InlineData(14 * 60)]
+    public void InputDateTimeAcceptsValidOffsets(int? offsetInMinutes)
+    {
+        TimeSpan? offset = offsetInMinutes is null ? null : TimeSpan.FromMinutes(offsetInMinutes.Value);
+        using var input = DateTimeInput<DateTimeOffset>.Create(offset);
+        input.SetParameters();
+        Assert.True(input.TryParse("2025-05-05T05:06", out var result, out _));
+        Assert.Equal(new DateTime(2025, 5, 5, 5, 6, 0), result.DateTime);
+        if (offset is not null)
+        {
+            Assert.Equal(offset.Value, result.Offset);
+        }
     }
 
     [Theory]

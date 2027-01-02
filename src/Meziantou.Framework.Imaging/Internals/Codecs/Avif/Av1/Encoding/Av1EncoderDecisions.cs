@@ -14,11 +14,19 @@ internal struct Av1EncoderDecisions
 
     /// <summary>
     /// Whether the blocks that the search of a superblock keeps are searched again, with wider limits
-    /// (<see cref="Create(int, bool, out Av1EncoderDecisions)"/>). A search compares a dozen blocks for each one that it
+    /// (<see cref="Create(int, bool, out Av1EncoderDecisions, out Av1EncoderDecisions)"/>). A search compares a dozen blocks for each one that it
     /// keeps: this one only has to choose the partitions, with few candidates, and the time it saves goes to the blocks that
     /// are written (the Effort row of the AVIF encoder in the readme gives the figures).
     /// </summary>
     public bool RefinesBlocks;
+
+    /// <summary>
+    /// How much more than the best one a partition may cost in a first narrow search of the superblock (the survey) to be
+    /// searched, in percent; 0 to search every partition, without a survey. The survey compares a block as a whole, split in
+    /// four and in two rectangles; the partitions into three and four parts follow from the costs of the search itself
+    /// (<see cref="PartitionPruningMargin"/>).
+    /// </summary>
+    public int SurveyMargin;
 
     /// <summary>The largest square block that is coded without being split.</summary>
     public int MaxBlockLevel;
@@ -39,12 +47,12 @@ internal struct Av1EncoderDecisions
     public bool ExtendedPartitions;
 
     /// <summary>
-    /// Whether the search gives up the partitions that cannot be the best one: the partitions into three and four parts are
-    /// tried when the two halves of their direction cost within 10% of the best partition, and the blocks of a partition are
-    /// not searched any more once the ones before them cost more than another partition. Measured on crops of comics: a
-    /// limit of 1% takes 15% less time, for files 1.3% larger at equal quality.
+    /// How much more than the best partition a partition may cost before the search gives it up, in percent; 0 to search
+    /// every partition to its end. The partitions into three and four parts are tried when the two halves of their direction
+    /// cost at most this much more, and the blocks of a partition are not searched any more once the ones before them cost
+    /// more than another partition.
     /// </summary>
-    public bool PartitionPruning;
+    public int PartitionPruningMargin;
 
     /// <summary>The number of luma modes that are encoded, after all of them are ranked by their prediction error.</summary>
     public int LumaModeCandidates;
@@ -82,6 +90,15 @@ internal struct Av1EncoderDecisions
     /// outside the frame is searched with the palette that has the most colors only.
     /// </summary>
     public bool PaletteSizes;
+
+    /// <summary>
+    /// Whether the palettes with fewer colors than the largest one are evaluated with the map of colors that costs less to
+    /// code only, which is nearly always the best of their two maps.
+    /// </summary>
+    public bool SmoothsSmallPalettes;
+
+    /// <summary>Whether the search of the palettes of a block ends at the first number of colors that does not cost less.</summary>
+    public bool StopsPaletteSizes;
 
     /// <summary>
     /// Whether a block of a lossless frame of screen content may be a copy of a part of the frame that is already coded
@@ -122,23 +139,27 @@ internal struct Av1EncoderDecisions
     /// <summary>
     /// The number of luma modes of a block that are encoded with every transform type, for each size of transform
     /// blocks, from the mode that costs the least with a DCT; 0 to split the transform blocks of the best mode with a DCT,
-    /// then to search the types of its best size. The search gives up a size of transform blocks whose cost exceeds the best
-    /// one by half.
+    /// then to search the types of its best size.
     /// </summary>
     public int TransformSearchModes;
+
+    /// <summary>
+    /// How much more than the best mode a mode may cost with a DCT to be one of <see cref="TransformSearchModes"/>, in
+    /// percent; 0 for no limit.
+    /// </summary>
+    public int TransformSearchMargin;
+
+    /// <summary>
+    /// How much more than the best candidate a size of transform blocks may cost before the search of
+    /// <see cref="TransformSearchModes"/> gives it up, in percent.
+    /// </summary>
+    public int TransformSizeMargin;
 
     /// <summary>
     /// Whether an intra block that has coefficients is also searched without any, as a skipped
     /// block, with the modes whose prediction alone is the best.
     /// </summary>
     public bool SkippedIntraBlocks;
-
-    /// <summary>
-    /// Whether the superblocks have 128x128 samples rather than 64x64, which a smooth picture codes with fewer partitions. The
-    /// frames of intra block copy keep the small ones: a block cannot copy the superblocks next to it, so the small ones leave
-    /// more blocks to copy.
-    /// </summary>
-    public bool LargeSuperblocks;
 
     /// <summary>
     /// Whether the units of a lossy frame may be restored by a Wiener filter (loop restoration). The filter recovers what
@@ -217,6 +238,13 @@ internal struct Av1EncoderDecisions
     public bool ThoroughLevelOptimization;
 
     /// <summary>
+    /// Whether the luma modes of a block are compared without the optimization of their levels, which takes longer than the
+    /// rest of a candidate: only the modes of <see cref="TransformSearchModes"/> get it. Not for a block with few colors:
+    /// the modes would not compare with a palette, whose residual gains less from the optimization.
+    /// </summary>
+    public bool ComparesRoundedLevels;
+
+    /// <summary>
     /// Returns the cost of a candidate: its rate (in units of 1/256 bit) for a lossless frame; otherwise its squared error
     /// plus <see cref="Lambda"/> times its rate, in units of 1/256 of a squared sample difference.
     /// </summary>
@@ -226,41 +254,73 @@ internal struct Av1EncoderDecisions
     /// <param name="effort">The effort.</param>
     /// <param name="isLossyStillPicture">
     /// Whether the encoder codes a single lossy frame. The efforts 5 to 8 search its blocks twice
-    /// (<see cref="RefinesBlocks"/>), and the highest effort searches much more, for 11 to 23 times the encoding time of the
-    /// effort 8. The first version of this search was measured against libaom (<c>cpu-used</c> 0) on 12 photographs
-    /// and smooth images at 7 qualities: its files went from 8.5% larger to 3.2% larger at equal SSIMULACRA 2, from 6.3%
-    /// larger to 0.4% smaller at equal RGB PSNR, and from 32% larger to 2% smaller at the lowest quality. The same search made
-    /// lossless images no smaller, and image sequences 2% smaller to 4% larger at the same quality setting.
+    /// (<see cref="RefinesBlocks"/>), and the highest effort searches every partition in full, after a survey that leaves out
+    /// most of them (<see cref="SurveyMargin"/>). The same search made lossless images no smaller, and image sequences 2%
+    /// smaller to 4% larger at the same quality setting.
     /// </param>
     /// <param name="refined">The limits of the second search of the blocks, when <see cref="RefinesBlocks"/> is set.</param>
-    public static Av1EncoderDecisions Create(int effort, bool isLossyStillPicture, out Av1EncoderDecisions refined)
+    /// <param name="survey">The limits of the survey, when <see cref="SurveyMargin"/> is not 0.</param>
+    public static Av1EncoderDecisions Create(int effort, bool isLossyStillPicture, out Av1EncoderDecisions refined, out Av1EncoderDecisions survey)
     {
         var decisions = Create(effort);
         decisions.RectangularPartitionThreshold = 12;
         decisions.BlockCopyProbes = 256;
-        if (effort >= 9 && isLossyStillPicture)
+        refined = decisions;
+        survey = decisions;
+        if (isLossyStillPicture)
         {
-            decisions.LoopRestoration = true;
-            decisions.SelfGuidedRestoration = true;
-            decisions.BlockCdefStrengths = true;
-            decisions.LargeSuperblocks = true;
-            decisions.SkippedIntraBlocks = true;
-            decisions.LumaAngleModes = 2;
-            decisions.ChromaAngleModes = 1;
-            decisions.TransformSearchModes = 13;
-            decisions.ThoroughLevelOptimization = true;
-            decisions.PartitionPruning = true;
-            decisions.PaletteSizes = true;
-            decisions.LossyBlockCopy = true;
-            decisions.MixedBlockCopy = true;
-            decisions.WeighsErrors = true;
+            if (effort >= 9)
+            {
+                SetFullSearch(ref decisions, out survey);
+            }
+            else if (effort >= 5)
+            {
+                SetTwoSearches(effort, ref decisions, ref refined);
+            }
         }
 
-        refined = decisions;
-        if (effort is >= 5 and <= 8 && isLossyStillPicture)
-            SetTwoSearches(effort, ref decisions, ref refined);
-
         return decisions;
+    }
+
+    // The search of the highest effort. Each limit was measured alone against the search without any, on 14 photographs,
+    // screenshots and drawings. Together, on 39 of them, they take 0.3 times its time with files 0.2% larger at equal luma
+    // PSNR and 0.6% at equal MS-SSIM. Wider limits are not worth their time: 13 modes with every transform type rather than 7
+    // take 1.4 times the time for files 0.1% smaller
+    private static void SetFullSearch(ref Av1EncoderDecisions search, out Av1EncoderDecisions survey)
+    {
+        search.LoopRestoration = true;
+        search.SelfGuidedRestoration = true;
+        search.BlockCdefStrengths = true;
+        search.ThoroughLevelOptimization = true;
+        search.PaletteSizes = true;
+        search.LossyBlockCopy = true;
+        search.MixedBlockCopy = true;
+        search.WeighsErrors = true;
+
+        // The survey ranks the partitions: it needs the palettes, which decide how the content of a screen is split, and
+        // neither the optimization of the levels nor the transform types
+        survey = search;
+        survey.ExtendedPartitions = false;
+        survey.ExhaustiveSearch = false;
+        survey.RectangularPartitionThreshold = 0;
+        survey.OptimizeLevels = false;
+        survey.FilterIntra = false;
+        survey.LumaModeCandidates = 2;
+        survey.ChromaModeCandidates = 1;
+        survey.TransformTypeCandidates = 1;
+        survey.TransformSizeDepth = 0;
+        survey.StopsPaletteSizes = true;
+
+        search.SurveyMargin = 40;
+        search.PartitionPruningMargin = 8;
+        search.SkippedIntraBlocks = true;
+        search.LumaAngleModes = 2;
+        search.ChromaAngleModes = 1;
+        search.ComparesRoundedLevels = true;
+        search.TransformSearchModes = 7;
+        search.TransformSearchMargin = 20;
+        search.TransformSizeMargin = 10;
+        search.SmoothsSmallPalettes = true;
     }
 
     // Splits the search of a superblock in two: a narrow one that chooses the partitions, then a wider one of the blocks that
@@ -291,6 +351,8 @@ internal struct Av1EncoderDecisions
         refined.TransformTypeCandidates = effort switch { <= 6 => 7, _ => 16 };
         refined.TransformSizeDepth = 2;
         refined.TransformSearchModes = effort switch { 5 => 2, 6 => 3, 7 => 5, _ => 13 };
+        refined.TransformSizeMargin = 50;
+        refined.StopsPaletteSizes = true;
         refined.ExhaustiveSearch = effort >= 8;
     }
 

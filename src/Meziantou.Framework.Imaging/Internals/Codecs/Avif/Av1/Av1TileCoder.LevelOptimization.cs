@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -39,13 +40,15 @@ internal ref partial struct Av1TileCoder
     // Lowers the levels of a transform block, by one at a time, from the last coefficient to the first one: a level is
     // lowered when the squared error that it adds is worth fewer bits than it saves, with the rates of the coefficient
     // syntax and the contexts of the block. The levels and the coefficients are in the layout of Quant; the levels are
-    // changed in place
-    private void OptimizeLevels(int plane, int startX, int startY, int txSz, int lumaTxType, int planeTxType, scoped ReadOnlySpan<int> coefficients, scoped Span<int> levels, int dcQuantizer, int acQuantizer, int denominator)
+    // changed in place. Returns the end of the block, and the rate of its end and of its coefficients
+    [SkipLocalsInit]
+    private int OptimizeLevels(int plane, int startX, int startY, int txSz, int lumaTxType, int planeTxType, scoped ReadOnlySpan<int> coefficients, scoped Span<int> levels, int dcQuantizer, int acQuantizer, int denominator, out long rate)
     {
         Debug.Assert(_sink is SymbolSink.Cost);
         var count = levels.Length;
+        rate = 0;
         if (!levels.ContainsAnyExcept(0))
-            return;
+            return 0;
 
         var scan = GetScan(txSz, planeTxType);
         var eob = count;
@@ -77,14 +80,14 @@ internal ref partial struct Av1TileCoder
             Av1Constants.TxClassHoriz => LevelDependentsHorizontal,
             _ => LevelDependentsVertical,
         };
-        Span<int> dependentOffsets = stackalloc int[DependentCount];
+        Span<int> dependentOffsets = unsafe(stackalloc int[DependentCount]);
         for (var k = 0; k < DependentCount; k++)
         {
             dependentOffsets[k] = (dependents[2 * k] * stride) + dependents[(2 * k) + 1];
         }
 
         // The positions after the end of block, and the ones of the padding, have no number: they are not coded
-        Span<LevelState> states = stackalloc LevelState[(height + LevelStatePadding) * stride];
+        Span<LevelState> states = unsafe(stackalloc LevelState[(height + LevelStatePadding) * stride]);
         states.Clear();
         var model = new LevelModel
         {
@@ -109,6 +112,7 @@ internal ref partial struct Av1TileCoder
         var dcSign = _cdf.Slice(Av1CdfLayout.DcSign + (((ptype * Av1Constants.DcSignContexts) + dcSignContext) * Av1CdfLayout.DcSignSize), Av1CdfLayout.DcSignSize);
         model.DcSignCost = Av1Cost.GetSymbolCost(dcSign, levels[0] < 0 ? 1 : 0);
 
+        var positions = Av1CoefficientContexts.GetPositions(txSz);
         for (var i = 0; i < eob; i++)
         {
             var pos = scan[i];
@@ -117,27 +121,45 @@ internal ref partial struct Av1TileCoder
             var position = model.GetPosition(pos);
             ref var state = ref states[position];
             state.Number = (short)(i + 1);
-            state.BaseContext = (byte)GetCoeffBaseContextOffset(txSz, txClass, row, col);
-            state.RangeContext = (byte)GetCoeffBrContextOffset(txClass, row, col);
-            if (levels[pos] is not 0)
+            if (txClass is TxClass2D)
             {
-                state.Level = (byte)Math.Min(Math.Abs(levels[pos]), MaxCodedLevel);
+                state.BaseContext = (byte)(positions[pos] & Av1CoefficientContexts.OffsetMask);
+                state.RangeContext = (byte)((row | col) < 2 ? 7 : 14);
+            }
+            else
+            {
+                var index = txClass is Av1Constants.TxClassHoriz ? col : row;
+                state.BaseContext = Av1Tables.CoeffBasePosCtxOffset[Math.Min(index, 2)];
+                state.RangeContext = (byte)(index is 0 ? 7 : 14);
+            }
+
+            var level = levels[pos];
+            if (level is not 0)
+            {
+                state.Level = (byte)Math.Min(GetMagnitude(level), MaxCodedLevel);
                 model.AddToContexts(position, Math.Min((int)state.Level, Av1Constants.NumBaseLevels + 1), state.Level);
             }
         }
 
+        // The DC coefficient has a context of its own for coeff_br
+        states[model.Origin].RangeContext = 0;
         var gain = Av1ForwardTransform.GetSquaredGain(txSz);
-
+        var dequantizer = new LevelDequantizer(dcQuantizer, acQuantizer, denominator, _bitDepth);
         var lambda = GetLevelLambda(plane, startX, startY, txSz);
         var maxSaving = (MaxLevelSavingBits * Av1Cost.Scale * lambda) >> 10;
+
+        // The smallest added error, in the scale of the coefficients, that is worth maxSaving or more
+        var maxAddedError = ((((maxSaving + 255) >> 8) * gain) + 255) >> 8;
 
         // The rate of the end of block and of every coded position, as the levels stand: a candidate only computes the
         // rates that it changes
         var eobRate = GetEobRate(model.TxSz, model.TxSzCtx, model.Ptype, model.TxClass, eob);
-        var rate = eobRate;
+        rate = eobRate;
         for (var i = 0; i < eob; i++)
         {
-            rate += model.GetRate(model.GetPosition(scan[i]), Math.Abs(levels[scan[i]]));
+            var position = model.GetPosition(scan[i]);
+            rate += model.GetRate(position, GetMagnitude(levels[scan[i]]));
+            model.UpdateDrops(position);
         }
 
 #if DEBUG
@@ -157,17 +179,18 @@ internal ref partial struct Av1TileCoder
                 if (level is 0)
                     continue;
 
-                var lowered = level > 0 ? level - 1 : level + 1;
-                var quantizer = pos is 0 ? dcQuantizer : acQuantizer;
-                long before = coefficients[pos] - Av1Quantizer.Dequantize(level, quantizer, denominator, _bitDepth);
-                long after = coefficients[pos] - Av1Quantizer.Dequantize(lowered, quantizer, denominator, _bitDepth);
-                var addedError = ((((after * after) - (before * before)) << 8) / gain) << 8;
-                if (addedError >= maxSaving)
+                // The magnitudes, with the sign of the level: the sign changes neither the errors nor the rates
+                var sign = level >> 31;
+                var magnitude = (level ^ sign) - sign;
+                var coefficient = (coefficients[pos] ^ sign) - sign;
+                long before = coefficient - dequantizer.Dequantize(magnitude, pos, sign);
+                long after = coefficient - dequantizer.Dequantize(magnitude - 1, pos, sign);
+                var addedSquares = (after * after) - (before * before);
+                if (addedSquares >= maxAddedError)
                     continue;
 
                 var position = model.GetPosition(pos);
-                var magnitude = Math.Abs(level);
-                if (lowered is 0 && c == model.Eob - 1)
+                if (magnitude is 1 && c == model.Eob - 1)
                 {
                     // The last coefficient goes: the block ends at the previous coefficient that is not zero
                     var newEob = GetPreviousEob(levels, scan, c);
@@ -179,12 +202,14 @@ internal ref partial struct Av1TileCoder
                     var oldEob = model.Eob;
                     var newEobRate = GetEobRate(model.TxSz, model.TxSzCtx, model.Ptype, model.TxClass, newEob);
                     var rateChange = newEobRate - eobRate + DropLastLevel(ref model, levels, scan, newEob);
-                    if (addedError + ((rateChange * lambda) >> 10) < 0)
+                    if (IsWorthLowering(addedSquares, rateChange, gain, lambda))
                     {
                         levels[pos] = 0;
                         eobRate = newEobRate;
                         rate += rateChange;
                         changed = true;
+                        model.UpdateDropsOfDependents(position);
+                        model.UpdateDrops(model.GetPosition(scan[newEob - 1]));
                     }
                     else
                     {
@@ -198,15 +223,15 @@ internal ref partial struct Av1TileCoder
                     // The position and the positions whose contexts read its level
                     var baseChange = magnitude <= Av1Constants.NumBaseLevels + 1 ? 1 : 0;
                     var rangeChange = magnitude <= MaxCodedLevel ? 1 : 0;
-                    var rateChange = model.GetRate(position, magnitude - 1) - model.GetRate(position, magnitude);
-                    if (rangeChange > 0)
-                        rateChange += model.GetDependentsRateChange(position, baseChange, rangeChange, model.Eob);
-
-                    if (addedError + ((rateChange * lambda) >> 10) < 0)
+                    long rateChange = model.GetRate(position, magnitude - 1) - model.GetRate(position, magnitude) + model.GetDrops(position, baseChange, rangeChange);
+                    Debug.Assert(rateChange == model.GetRate(position, magnitude - 1) - model.GetRate(position, magnitude) + (rangeChange > 0 ? model.GetDependentsRateChange(position, baseChange, rangeChange, model.Eob) : 0));
+                    if (IsWorthLowering(addedSquares, rateChange, gain, lambda))
                     {
-                        levels[pos] = lowered;
+                        levels[pos] = ((magnitude - 1) ^ sign) - sign;
                         model.States[position].Level = (byte)Math.Min(magnitude - 1, MaxCodedLevel);
                         model.AddToContexts(position, -baseChange, -rangeChange);
+                        model.UpdateDrops(position);
+                        model.UpdateDropsOfDependents(position);
                         rate += rateChange;
                         changed = true;
                     }
@@ -218,18 +243,24 @@ internal ref partial struct Av1TileCoder
         }
 
         if (_decisions.ThoroughLevelOptimization)
-            model.Eob = TruncateLevels(model, coefficients, levels, scan, ref rate, eobRate, lambda, gain, dcQuantizer, acQuantizer, denominator);
+            model.Eob = TruncateLevels(model, coefficients, levels, scan, ref rate, eobRate, lambda, gain, dequantizer);
 
 #if DEBUG
         // The model is the coefficient syntax: its rate changes as much as the rate of the syntax
         Debug.Assert(GetCoefficientsRate(plane, startX, startY, txSz, lumaTxType, levels, scan, model.Eob) - initialRate == rate - initialModelRate);
 #endif
+        return model.Eob;
     }
+
+    // Whether an error added to the coefficients, squared, is worth fewer bits than a level saves when it is lowered
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsWorthLowering(long addedSquares, long rateChange, int gain, long lambda)
+        => (addedSquares < 0 || rateChange < 0) && (((addedSquares << 8) / gain) << 8) + ((rateChange * lambda) >> 10) < 0;
 
     // Drops the last coefficients of a block when they cost more than the error they save all together, which the last one
     // alone may not: the coefficients are dropped from the last one, and the block ends where the cost was the lowest. The
     // model is a copy whose positions are not used after that. Returns the end of the block
-    private int TruncateLevels(scoped LevelModel model, scoped ReadOnlySpan<int> coefficients, scoped Span<int> levels, Av1Scan scan, scoped ref long rate, long eobRate, long lambda, int gain, int dcQuantizer, int acQuantizer, int denominator)
+    private int TruncateLevels(scoped LevelModel model, scoped ReadOnlySpan<int> coefficients, scoped Span<int> levels, Av1Scan scan, scoped ref long rate, long eobRate, long lambda, int gain, in LevelDequantizer dequantizer)
     {
         var currentRate = rate;
         var lowestEob = model.Eob;
@@ -244,8 +275,9 @@ internal ref partial struct Av1TileCoder
                 break;
 
             var pos = scan[c];
-            long after = coefficients[pos];
-            var before = after - Av1Quantizer.Dequantize(levels[pos], pos is 0 ? dcQuantizer : acQuantizer, denominator, _bitDepth);
+            var sign = levels[pos] >> 31;
+            long after = (coefficients[pos] ^ sign) - sign;
+            var before = after - dequantizer.Dequantize((levels[pos] ^ sign) - sign, pos, sign);
             var newEobRate = GetEobRate(model.TxSz, model.TxSzCtx, model.Ptype, model.TxClass, newEob);
             var rateChange = newEobRate - eobRate + DropLastLevel(ref model, levels, scan, newEob);
             eobRate = newEobRate;
@@ -343,6 +375,19 @@ internal ref partial struct Av1TileCoder
         return result;
     }
 
+    // Av1Quantizer.Dequantize for the magnitude of a level, with the sign of the level as a mask of bits: the denominator is a
+    // power of two, and the largest magnitude of a negative value is one more than the one of a positive value
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct LevelDequantizer(int dcQuantizer, int acQuantizer, int denominator, int bitDepth)
+    {
+        private readonly int _shift = BitOperations.Log2((uint)denominator);
+        private readonly int _max = (1 << (7 + bitDepth)) - 1;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int Dequantize(int magnitude, int pos, int sign)
+            => Math.Min((int)(((long)magnitude * (pos is 0 ? dcQuantizer : acQuantizer)) & 0xFFFFFF) >> _shift, _max - sign);
+    }
+
     // What the rate of a coded position depends on. The sums of the neighbors follow the levels as they change
     [StructLayout(LayoutKind.Sequential)]
     private struct LevelState
@@ -360,6 +405,11 @@ internal ref partial struct Av1TileCoder
         // The sum of the neighbors that the context of coeff_br reads, and what is added to it
         public byte RangeSum;
         public byte RangeContext;
+
+        // The change of the rate of the position when the sum that the context of coeff_base reads is one less, and when the
+        // one of coeff_br is: 0 for a position that does not read it
+        public short BaseDrop;
+        public short RangeDrop;
     }
 
     // The rates of the coefficient syntax of a transform block: the costs of its distributions, and the state of its
@@ -399,6 +449,64 @@ internal ref partial struct Av1TileCoder
                 state.BaseSum = (byte)(state.BaseSum + baseChange);
                 if (k < RangeDependentCount)
                     state.RangeSum = (byte)(state.RangeSum + rangeChange);
+            }
+        }
+
+        // The change of the rates of the positions whose contexts read the level of a position, when the level is one less:
+        // the sum of GetDependentsRateChange, from what UpdateDrops keeps
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly int GetDrops(int position, int baseChange, int rangeChange)
+        {
+            if (rangeChange is 0)
+                return 0;
+
+            var states = States;
+            var dependents = Dependents;
+            var first = states[position + dependents[0]];
+            var second = states[position + dependents[1]];
+            var third = states[position + dependents[2]];
+            var change = first.RangeDrop + second.RangeDrop + third.RangeDrop;
+            if (baseChange > 0)
+                change += first.BaseDrop + second.BaseDrop + third.BaseDrop + states[position + dependents[3]].BaseDrop + states[position + dependents[4]].BaseDrop;
+
+            return change;
+        }
+
+        // Computes BaseDrop and RangeDrop of a position after a change of its level, of its sums or of the end of block
+        public readonly void UpdateDrops(int position)
+        {
+            ref var state = ref States[position];
+            if ((uint)(state.Number - 1) >= (uint)Eob)
+            {
+                state.BaseDrop = 0;
+                state.RangeDrop = 0;
+                return;
+            }
+
+            int level = state.Level;
+            var baseDrop = 0;
+            if (state.Number != Eob && !(HasDcContext && position == Origin))
+            {
+                var costs = BaseCosts.Slice((state.BaseContext * Av1CoefficientCosts.BaseStride) + Math.Min(level, Av1Constants.NumBaseLevels + 1));
+                baseDrop = costs[GetBaseSumContext(state.BaseSum - 1) * Av1CoefficientCosts.BaseStride] - costs[GetBaseSumContext(state.BaseSum) * Av1CoefficientCosts.BaseStride];
+            }
+
+            var rangeDrop = 0;
+            if (level > Av1Constants.NumBaseLevels)
+            {
+                var costs = RangeCosts.Slice((state.RangeContext * Av1CoefficientCosts.RangeStride) + level);
+                rangeDrop = costs[GetRangeSumContext(state.RangeSum - 1) * Av1CoefficientCosts.RangeStride] - costs[GetRangeSumContext(state.RangeSum) * Av1CoefficientCosts.RangeStride];
+            }
+
+            state.BaseDrop = (short)baseDrop;
+            state.RangeDrop = (short)rangeDrop;
+        }
+
+        public readonly void UpdateDropsOfDependents(int position)
+        {
+            foreach (var dependent in Dependents)
+            {
+                UpdateDrops(position + dependent);
             }
         }
 

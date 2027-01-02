@@ -493,10 +493,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     the inter blocks. A lossy frame copies similar blocks too, found from a table of 4x4 source blocks, and codes the
     residual. A frame that copies blocks has no in-loop filter, so the blocks of its photographs show at low quality:
     below effort 9, a picture has copies only when half of it is screen content (`ScreenContent.Most`), and a finer
-    quantizer, which keeps the quality that the setting had before the copies. Such a frame uses
-    superblocks of 64x64 samples: the delay of the copies is counted in superblocks, so larger ones leave few blocks to
-    copy. That changes the sequence header, which the tiles of a grid must share
-    (`Av1EncoderSettings.FixedSequenceHeader`).
+    quantizer, which keeps the quality that the setting had before the copies.
+  - Every frame has superblocks of 64x64 samples: the delay of the copies is counted in superblocks, so larger ones leave
+    few blocks to copy, and with the survey of the effort 9 they made no photograph smaller. The tiles of a grid must share
+    their sequence header: it cannot depend on the content of a frame.
   - A frame with loop restoration (lossy, efforts 0 to 2, and still pictures at effort 9) or with CDEF strengths per
     block (lossy still pictures at effort 9, `Av1CdefSearch`) writes its tiles last: the units of the loop restoration
     and the indexes of the strengths are coded with the superblocks and chosen after the whole frame is filtered. The
@@ -516,6 +516,18 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     with the limits of `_refinedDecisions`. With the same limits for both, the bytes are the ones of one search. Widen the
     second search first: the first one codes a dozen blocks for each one it keeps. Judge a change at equal quality
     (PSNR and MS-SSIM), on photographs and on pages of text, and check that a quality setting keeps its quality.
+  - The effort 9 searches a superblock twice too, the other way around (`Av1EncoderDecisions.SetFullSearch`): the survey
+    (`SurveySuperblock`) only keeps the costs of a block as a whole, in two rectangles and split in four, and the full
+    search leaves out the partitions that cost `SurveyMargin` percent more than the best one. Measure each limit of the
+    full search alone, on time and on size: many have the same effect, and do not add up.
+  - The full search of the effort 9 compares the luma modes without the optimization of the levels
+    (`ComparesRoundedLevels`), except in a block that may have a palette: there, the palette would win too often, and a
+    screenshot lost 3% at equal RGB PSNR.
+  - A limit that gives up the search of a block also changes what the block reports (`_isPredictedExactly`, which stops the
+    partitions). The efforts 5 to 8 must keep their bytes when only the effort 9 changes: compare the files of whole
+    screenshots, with palettes and copied blocks, since crops of 256x256 samples did not show such a difference.
+  - `Av1PaletteStatistics` holds the values of the block being searched and the groups of its palettes of every size: a call
+    of `FindLumaPalette` or `FindChromaPalette` for 8 colors fills it, and the calls for fewer colors read it.
   - The effort 9 has tools of its own for a lossy still picture (`Av1EncoderDecisions.Create`): compare it with libaom,
     used as an output oracle only, on photographs at several qualities, at equal SSIMULACRA 2 and at equal PSNR. A
     change that makes the files smaller at one quality setting can only be a lower quality.
@@ -533,7 +545,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - The optimization of the levels (`Av1TileCoder.LevelOptimization.cs`, from effort 6, or 5 for a still picture) costs a candidate with its own
     model of the coefficient syntax: the rate of each coded position and of the positions whose contexts read its level.
     In Debug builds an assertion compares the change of the model with the change of the rate of `WriteCoeffs`: a change
-    to the coefficient syntax or to its contexts must be made in both, and the round-trip tests catch a mismatch.
+    to the coefficient syntax or to its contexts must be made in both, and the round-trip tests catch a mismatch. Each
+    position keeps how much its rate changes when its contexts do (`LevelModel.UpdateDrops`): whatever changes its level,
+    its sums or the end of block must update them.
   - The search costs the levels with the tables of `Av1CoefficientCosts`, computed from the distributions when the first
     block of a transform size and a plane type of a superblock is costed. They are invalidated at the start of each
     superblock: the distributions only change when the superblock is written, after its search. A search that adapts

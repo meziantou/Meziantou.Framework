@@ -185,6 +185,12 @@ internal ref partial struct Av1TileCoder
     private Av1EncoderDecisions _refinedDecisions;
     private int _refinedPosition;
 
+    // The limits of the survey of a superblock, which stores the costs of its partitions, and whether the block being searched
+    // has few enough colors for a palette
+    private bool _surveys;
+    private Av1EncoderDecisions _surveyDecisions;
+    private bool _hasPaletteColors;
+
     // The cost from which the search of the transform blocks of a block gives up: the candidate is not the best one
     private long _costLimit = MaxCost;
     private bool _defersSymbols;

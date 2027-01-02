@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -245,26 +247,29 @@ internal ref partial struct Av1TileCoder
     // costed, so the order of the samples does not matter: the rows are read one after the other
     private readonly long GetColorMapRate(scoped ReadOnlySpan<byte> colorMap, int paletteSize, int width, int height, bool isLuma)
     {
-        Span<int> rates = stackalloc int[PaletteColorContexts * Av1Constants.PaletteColors];
+        Span<int> rates = stackalloc int[ColorRates];
         GetColorRates(paletteSize, isLuma, rates);
 
         // Most samples have the color of their three neighbors: the context 4, whose first color is this one
+        var contexts = ColorContexts;
         var sameColorRate = rates[4 * Av1Constants.PaletteColors];
         long rate = 0;
         for (var x = 1; x < width; x++)
         {
-            rate += GetColorRate(colorMap, x, y: 0, width, height, rates);
+            rate += rates[contexts[EdgeColorContexts + (colorMap[x - 1] << 3) + colorMap[x]]];
         }
 
         for (var y = 1; y < height; y++)
         {
-            rate += GetColorRate(colorMap, x: 0, y, width, height, rates);
             var above = colorMap.Slice((y - 1) * ColorMapStride, width);
             var row = colorMap.Slice(y * ColorMapStride, width);
+            rate += rates[contexts[EdgeColorContexts + (above[0] << 3) + row[0]]];
             for (var x = 1; x < row.Length; x++)
             {
                 int color = row[x];
-                rate += ((color ^ row[x - 1]) | (color ^ above[x]) | (color ^ above[x - 1])) is 0 ? sameColorRate : GetColorRate(colorMap, x, y, width, height, rates);
+                int left = row[x - 1];
+                int aboveLeft = above[x - 1];
+                rate += ((color ^ left) | (color ^ above[x]) | (color ^ aboveLeft)) is 0 ? sameColorRate : rates[contexts[(left << 9) + (above[x] << 6) + (aboveLeft << 3) + color]];
             }
         }
 
@@ -304,8 +309,8 @@ internal ref partial struct Av1TileCoder
 
     // The largest number of values of the luma samples of a block that a palette is searched for, when the search evaluates
     // every size of palette; and the one of the other searches, and of the pairs of chroma values
-    private const int MaxPaletteValues = 256;
-    private const int MaxFewPaletteValues = 64;
+    private const int MaxPaletteValues = Av1PaletteStatistics.MaxValues;
+    private const int MaxFewPaletteValues = Av1PaletteStatistics.MaxPairs;
 
     // A palette that the search evaluates is the number of its colors, with this flag when SmoothColorMap chooses the color
     // of each sample
@@ -325,65 +330,44 @@ internal ref partial struct Av1TileCoder
     // then predicts exactly; otherwise maxSize groups of close values, each one predicted by its mean, which has the least
     // error, or by its most frequent value in a lossless frame, whose other samples cost a residual. Returns the number of
     // colors, which are left with the color of each sample in the scratch of the tile; 0 when the samples have one value,
-    // or too many
+    // or too many. The palettes of fewer than 8 colors, and the ones with a smoothed map, are the ones of the block of the
+    // last call for 8 colors, whose statistics are kept
     private readonly int FindLumaPalette(int palette = Av1Constants.PaletteColors)
     {
         var maxSize = palette & PaletteSizeMask;
-        var maxCount = _decisions.PaletteSizes ? MaxPaletteValues : MaxFewPaletteValues;
         GetColorMapSize(isLuma: true, out var blockWidth, out var blockHeight, out var onscreenWidth, out var onscreenHeight);
-        var source = _workspace!.GetSource(0);
-        var samples = source.Samples;
-        var stride = source.Stride;
         var x0 = _miCol * Av1Constants.MiSize;
         var y0 = _miRow * Av1Constants.MiSize;
-        Span<ushort> values = stackalloc ushort[MaxPaletteValues];
-        Span<int> counts = stackalloc int[MaxPaletteValues];
-        var count = 0;
-        for (var y = 0; y < onscreenHeight; y++)
+        var statistics = _workspace!.LumaPalettes;
+        if (palette is Av1Constants.PaletteColors)
         {
-            foreach (var sample in samples.Slice(((y0 + y) * stride) + x0, onscreenWidth))
-            {
-                var index = values[..count].IndexOf(sample);
-                if (index < 0)
-                {
-                    if (count == maxCount)
-                        return 0;
+            var source = _workspace.GetSource(0);
+            var maxCount = _decisions.PaletteSizes ? MaxPaletteValues : MaxFewPaletteValues;
+            if (!statistics.CountValues(source.Samples[((y0 * source.Stride) + x0)..], source.Stride, onscreenWidth, onscreenHeight, maxCount))
+                return 0;
 
-                    index = count++;
-                    values[index] = sample;
-                    counts[index] = 0;
-                }
-
-                counts[index]++;
-            }
+            statistics.GroupValues(_decisions.PaletteSizes ? 2 : Av1Constants.PaletteColors);
         }
 
-        if (count < 2)
-            return 0;
-
-        // The values in increasing order, with the group of each one
-        values = values[..count];
-        counts = counts[..count];
-        values.Sort(counts);
-        Span<byte> groups = stackalloc byte[MaxPaletteValues];
-        var size = GroupPaletteValues(values, counts, groups, maxSize);
+        var values = statistics.Values;
+        var counts = statistics.Counts;
+        var size = Math.Min(maxSize, values.Length);
+        var groups = statistics.GetGroups(size);
         var colors = _scratch.GetPaletteColors(0);
-        for (var group = 0; group < size; group++)
+        if (_lossless)
         {
-            colors[group] = _lossless ? GetMostFrequentValue(values, counts, groups, group) : GetMeanValue(values, counts, groups, group);
+            for (var group = 0; group < size; group++)
+            {
+                colors[group] = (ushort)values[GetMostFrequentValue(counts, groups, group)];
+            }
+        }
+        else
+        {
+            GetMeanValues(values, counts, groups, colors[..size]);
         }
 
         var colorMap = _scratch.GetColorMap(0);
-        for (var y = 0; y < onscreenHeight; y++)
-        {
-            var row = samples.Slice(((y0 + y) * stride) + x0, onscreenWidth);
-            var mapRow = colorMap.Slice(y * ColorMapStride, onscreenWidth);
-            for (var x = 0; x < row.Length; x++)
-            {
-                mapRow[x] = groups[values.BinarySearch(row[x])];
-            }
-        }
-
+        statistics.GetColorMap(groups, colorMap, onscreenWidth, onscreenHeight);
         if (_decisions.PaletteSizes)
             ReusePaletteColors(plane: 0, values, counts, groups, size, x0, y0, onscreenWidth, onscreenHeight);
 
@@ -397,7 +381,7 @@ internal ref partial struct Av1TileCoder
     // Replaces the colors of a palette (its U colors for the chroma samples) with the closest ones of the palettes of the
     // blocks above and on the left, which cost a flag rather than their value, when the bits are worth more than the error.
     // The colors keep their order. The samples are given by their values, with the number of samples and the color of each one
-    private readonly void ReusePaletteColors(int plane, ReadOnlySpan<ushort> values, ReadOnlySpan<int> counts, ReadOnlySpan<byte> colorOfValues, int size, int x0, int y0, int width, int height)
+    private readonly void ReusePaletteColors(int plane, ReadOnlySpan<uint> values, ReadOnlySpan<int> counts, ReadOnlySpan<byte> colorOfValues, int size, int x0, int y0, int width, int height)
     {
         Span<ushort> cache = stackalloc ushort[2 * Av1Constants.PaletteColors];
         cache = cache[..GetPaletteCache(plane, cache)];
@@ -428,8 +412,8 @@ internal ref partial struct Av1TileCoder
                 if (colorOfValues[k] != i)
                     continue;
 
-                long difference = values[k] - closest;
-                long previousDifference = values[k] - color;
+                var difference = (long)values[k] - closest;
+                var previousDifference = (long)values[k] - color;
                 error += counts[k] * ((difference * difference) - (previousDifference * previousDifference));
             }
 
@@ -444,7 +428,7 @@ internal ref partial struct Av1TileCoder
     private readonly void SmoothColorMap(int plane, int size, int x0, int y0, int width, int height)
     {
         var map = _scratch.GetColorMap(plane);
-        Span<int> rates = stackalloc int[PaletteColorContexts * Av1Constants.PaletteColors];
+        Span<int> rates = stackalloc int[ColorRates];
         GetColorRates(size, isLuma: plane is 0, rates);
 
         // The second plane is the first one again for the luma samples, whose error is then not counted
@@ -454,11 +438,20 @@ internal ref partial struct Av1TileCoder
         var firstColors = _scratch.GetPaletteColors(plane);
         var secondColors = _scratch.GetPaletteColors(secondPlane);
         var weight = GetWeight(plane, x0, y0, width, height);
-        for (var pass = 0; pass < MaxSmoothingPasses; pass++)
+
+        // The choice for a sample only depends on the colors of the samples around it: a pass only goes through the rows next
+        // to the ones that changed since they were last visited, as bits
+        var contexts = ColorContexts;
+        var pending = ulong.MaxValue;
+        for (var pass = 0; pass < MaxSmoothingPasses && pending is not 0; pass++)
         {
-            var hasChanged = false;
+            ulong changed = 0;
             for (var y = 0; y < height; y++)
             {
+                if (((pending >> y) & 1) is 0)
+                    continue;
+
+                var hasChanged = false;
                 var firstRow = first.Samples.Slice(((y0 + y) * first.Stride) + x0, width);
                 var secondRow = second.Samples.Slice(((y0 + y) * second.Stride) + x0, width);
                 for (var x = 0; x < width; x++)
@@ -467,14 +460,49 @@ internal ref partial struct Av1TileCoder
                     var color = map[position];
                     var candidates = GetNeighborColors(map, x, y, width, height) | (1 << color);
                     if (candidates == 1 << color)
+                    {
+                        x += CountUniformSamples(map, x + 1, y, width, height);
                         continue;
+                    }
+
+                    // The places of the contexts of the sample, and of the samples on the right, below, and below on the right,
+                    // that its color is a part of: a shift of it
+                    var rightShift = 0;
+                    var belowShift = 0;
+                    var own = NoColorContexts;
+                    var right = NoColorContexts;
+                    var below = NoColorContexts;
+                    var belowRight = NoColorContexts;
+                    if (x > 0 && y > 0)
+                    {
+                        own = (map[position - 1] << 9) | (map[position - ColorMapStride] << 6) | (map[position - ColorMapStride - 1] << 3);
+                    }
+                    else if ((x | y) is not 0)
+                    {
+                        own = EdgeColorContexts + (map[x > 0 ? position - 1 : position - ColorMapStride] << 3);
+                    }
+
+                    if (x + 1 < width)
+                    {
+                        (right, rightShift) = y > 0
+                            ? ((map[position + 1 - ColorMapStride] << 6) | (map[position - ColorMapStride] << 3) | map[position + 1], 9)
+                            : (EdgeColorContexts + map[position + 1], 3);
+                    }
+
+                    if (y + 1 < height)
+                    {
+                        (below, belowShift) = x > 0
+                            ? ((map[position - 1 + ColorMapStride] << 9) | (map[position - 1] << 3) | map[position + ColorMapStride], 6)
+                            : (EdgeColorContexts + map[position + ColorMapStride], 3);
+                        if (x + 1 < width)
+                            belowRight = (map[position + ColorMapStride] << 9) | (map[position + 1] << 6) | map[position + ColorMapStride + 1];
+                    }
 
                     var best = color;
                     var bestCost = long.MaxValue;
                     for (; candidates is not 0; candidates &= candidates - 1)
                     {
-                        var candidate = (byte)BitOperations.TrailingZeroCount(candidates);
-                        map[position] = candidate;
+                        var candidate = BitOperations.TrailingZeroCount(candidates);
                         long difference = firstRow[x] - firstColors[candidate];
                         var error = difference * difference;
                         if (plane > 0)
@@ -484,27 +512,57 @@ internal ref partial struct Av1TileCoder
                         }
 
                         // The weight applies to the error with the precision of the costs
-                        var rate = GetColorRate(map, x, y, width, height, rates)
-                            + GetColorRate(map, x + 1, y, width, height, rates)
-                            + GetColorRate(map, x, y + 1, width, height, rates)
-                            + GetColorRate(map, x + 1, y + 1, width, height, rates);
+                        var rate = rates[contexts[own + candidate]]
+                            + rates[contexts[right + (candidate << rightShift)]]
+                            + rates[contexts[below + (candidate << belowShift)]]
+                            + rates[contexts[belowRight + (candidate << 3)]];
                         var cost = Weigh(weight, error << 8) + _decisions.GetCost(distortion: 0, rate);
                         if (cost < bestCost || (cost == bestCost && candidate == color))
-                            (best, bestCost) = (candidate, cost);
+                            (best, bestCost) = ((byte)candidate, cost);
                     }
 
                     map[position] = best;
                     hasChanged |= best != color;
                 }
+
+                // The next row sees the change in the same pass
+                if (hasChanged)
+                {
+                    changed |= 1UL << y;
+                    pending |= 1UL << y << 1;
+                }
             }
 
-            if (!hasChanged)
-                break;
+            pending = changed | (changed << 1) | (changed >> 1);
         }
     }
 
+    // The number of samples from a sample of a row, by 16, that have the color of all the samples that GetNeighborColors reads
+    internal static int CountUniformSamples(ReadOnlySpan<byte> map, int x, int y, int width, int height)
+    {
+        var start = x;
+        if (y is 0 || y + 1 >= height)
+            return 0;
+
+        for (; x + Vector128<byte>.Count < width; x += Vector128<byte>.Count)
+        {
+            var position = (y * ColorMapStride) + x;
+            var colors = Vector128.Create(map[position..]);
+            var differences = (colors ^ Vector128.Create(map[(position - 1)..]))
+                | (colors ^ Vector128.Create(map[(position + 1)..]))
+                | (colors ^ Vector128.Create(map[(position - ColorMapStride)..]))
+                | (colors ^ Vector128.Create(map[(position - ColorMapStride - 1)..]))
+                | (colors ^ Vector128.Create(map[(position + ColorMapStride)..]))
+                | (colors ^ Vector128.Create(map[(position + ColorMapStride + 1)..]));
+            if (differences != Vector128<byte>.Zero)
+                break;
+        }
+
+        return x - start;
+    }
+
     // The colors of the samples that a sample is in the context of, or that are in its own context, as a set of bits
-    private static int GetNeighborColors(ReadOnlySpan<byte> map, int x, int y, int width, int height)
+    internal static int GetNeighborColors(ReadOnlySpan<byte> map, int x, int y, int width, int height)
     {
         var position = (y * ColorMapStride) + x;
         var colors = 0;
@@ -529,88 +587,93 @@ internal ref partial struct Av1TileCoder
         return colors;
     }
 
-    // The bits of the color of a sample: none outside the block, and none for the first one, which has no context. The
-    // context and the index of the color in the color order are those of GetPaletteColorContext, found from the neighbors
-    // without the whole order: the colors with a score come first, then the others in increasing order
+    // The table of ColorContexts: the samples with neighbors on the left and above, then the ones with a single neighbor, then
+    // the samples without a color to code, whose rate is the one after the rates of the contexts
+    private const int EdgeColorContexts = 8 * 8 * 8 * 8;
+    private const int NoColorContexts = EdgeColorContexts + (8 * 8);
+    private const int ColorRates = (PaletteColorContexts * Av1Constants.PaletteColors) + 1;
+
+    // The context of the color of a sample and the index of the color in the color order, as the position of its rate in the
+    // rates of GetColorRates, by the colors on the left, above, above on the left, and the color itself (3 bits each); after
+    // EdgeColorContexts, by the color of the only neighbor and the color itself
+    private static ReadOnlySpan<byte> ColorContexts => ColorContextTable;
+
+    private static readonly byte[] ColorContextTable = CreateColorContexts();
+
+    private static byte[] CreateColorContexts()
+    {
+        var table = new byte[NoColorContexts + (8 * 8)];
+        for (var i = 0; i < EdgeColorContexts; i++)
+        {
+            table[i] = (byte)GetColorContext(left: i >> 9, above: (i >> 6) & 7, aboveLeft: (i >> 3) & 7, color: i & 7);
+        }
+
+        for (var i = 0; i < 8 * 8; i++)
+        {
+            // The hash 2: the only neighbor is the one on the left or the one above
+            var neighbor = i >> 3;
+            var color = i & 7;
+            table[EdgeColorContexts + i] = (byte)(color == neighbor ? 0 : color + (color < neighbor ? 1 : 0));
+        }
+
+        table.AsSpan(NoColorContexts).Fill(ColorRates - 1);
+        return table;
+    }
+
+    // The bits of the color of a sample: none outside the block, and none for the first one, which has no context
     internal static int GetColorRate(ReadOnlySpan<byte> map, int x, int y, int width, int height, scoped ReadOnlySpan<int> rates)
     {
         if (x >= width || y >= height || (x | y) is 0)
             return 0;
 
         var position = (y * ColorMapStride) + x;
-        int color = map[position];
-        int context;
-        int index;
-        if (x > 0 && y > 0)
+        if (x is 0 || y is 0)
+            return rates[ColorContexts[EdgeColorContexts + (map[x > 0 ? position - 1 : position - ColorMapStride] << 3) + map[position]]];
+
+        return rates[ColorContexts[(map[position - 1] << 9) + (map[position - ColorMapStride] << 6) + (map[position - ColorMapStride - 1] << 3) + map[position]]];
+    }
+
+    // The context and the index of the color in the color order are those of GetPaletteColorContext, found from the neighbors
+    // without the whole order: the colors with a score come first, then the others in increasing order
+    private static int GetColorContext(int left, int above, int aboveLeft, int color)
+    {
+        if (left == above)
         {
-            int left = map[position - 1];
-            int above = map[position - ColorMapStride];
-            int aboveLeft = map[position - ColorMapStride - 1];
-            if (left == above)
-            {
-                if (aboveLeft == left)
-                {
-                    // The hash 5
-                    context = 4;
-                    index = color == left ? 0 : color + (color < left ? 1 : 0);
-                }
-                else
-                {
-                    // The hash 6
-                    context = 3;
-                    index = GetColorIndex(color, left, aboveLeft);
-                }
-            }
-            else if (aboveLeft == above)
-            {
-                // The hash 7
-                context = 2;
-                index = GetColorIndex(color, above, left);
-            }
-            else if (aboveLeft == left)
-            {
-                // The hash 7
-                context = 2;
-                index = GetColorIndex(color, left, above);
-            }
-            else
-            {
-                // The hash 8
-                context = 1;
-                var low = Math.Min(left, above);
-                var high = Math.Max(left, above);
-                if (color == low)
-                {
-                    index = 0;
-                }
-                else if (color == high)
-                {
-                    index = 1;
-                }
-                else if (color == aboveLeft)
-                {
-                    index = 2;
-                }
-                else
-                {
-                    index = color + 3 - (low < color ? 1 : 0) - (high < color ? 1 : 0) - (aboveLeft < color ? 1 : 0);
-                }
-            }
+            // The hash 5, then the hash 6
+            return aboveLeft == left
+                ? (4 * Av1Constants.PaletteColors) + (color == left ? 0 : color + (color < left ? 1 : 0))
+                : (3 * Av1Constants.PaletteColors) + GetColorIndex(color, left, aboveLeft);
+        }
+
+        // The hash 7
+        if (aboveLeft == above)
+            return (2 * Av1Constants.PaletteColors) + GetColorIndex(color, above, left);
+
+        if (aboveLeft == left)
+            return (2 * Av1Constants.PaletteColors) + GetColorIndex(color, left, above);
+
+        // The hash 8
+        var low = Math.Min(left, above);
+        var high = Math.Max(left, above);
+        int index;
+        if (color == low)
+        {
+            index = 0;
+        }
+        else if (color == high)
+        {
+            index = 1;
+        }
+        else if (color == aboveLeft)
+        {
+            index = 2;
         }
         else
         {
-            // The hash 2: the only neighbor is the one on the left or the one above
-            var neighbor = x > 0 ? map[position - 1] : map[position - ColorMapStride];
-            context = 0;
-            index = color == neighbor ? 0 : color + (color < neighbor ? 1 : 0);
+            index = color + 3 - (low < color ? 1 : 0) - (high < color ? 1 : 0) - (aboveLeft < color ? 1 : 0);
         }
 
-#if DEBUG
-        Span<byte> order = stackalloc byte[Av1Constants.PaletteColors];
-        Debug.Assert(context == Av1Tables.PaletteColorContext[GetPaletteColorContext(map, y, x, order)] && index == order.IndexOf((byte)color));
-#endif
-
-        return rates[(context * Av1Constants.PaletteColors) + index];
+        return Av1Constants.PaletteColors + index;
     }
 
     // The index of a color in a color order whose first two colors have a score
@@ -625,93 +688,35 @@ internal ref partial struct Av1TileCoder
         return color + 2 - (first < color ? 1 : 0) - (second < color ? 1 : 0);
     }
 
-    // The most frequent value of a group: the smallest one of several
-    private static ushort GetMostFrequentValue(ReadOnlySpan<ushort> values, ReadOnlySpan<int> counts, ReadOnlySpan<byte> groups, int group)
+    // The position of the most frequent value of a group: the smallest one of several
+    private static int GetMostFrequentValue(ReadOnlySpan<int> counts, ReadOnlySpan<byte> groups, int group)
     {
         var best = -1;
-        for (var i = 0; i < values.Length; i++)
+        for (var i = 0; i < counts.Length; i++)
         {
             if (groups[i] == group && (best < 0 || counts[i] > counts[best]))
                 best = i;
         }
 
-        return values[best];
+        return best;
     }
 
-    // The mean value of a group. The means of the groups increase like their values: a group has consecutive values
-    private static ushort GetMeanValue(ReadOnlySpan<ushort> values, ReadOnlySpan<int> counts, ReadOnlySpan<byte> groups, int group)
+    // The mean value of each group. The means of the groups increase like their values: a group has consecutive values
+    private static void GetMeanValues(ReadOnlySpan<uint> values, ReadOnlySpan<int> counts, ReadOnlySpan<byte> groups, Span<ushort> means)
     {
-        long sum = 0;
-        long weight = 0;
-        for (var i = 0; i < values.Length; i++)
+        var i = 0;
+        for (var group = 0; group < means.Length; group++)
         {
-            if (groups[i] != group)
-                continue;
-
-            sum += (long)values[i] * counts[i];
-            weight += counts[i];
-        }
-
-        return (ushort)((sum + (weight / 2)) / weight);
-    }
-
-    // Divides values in increasing order into at most maxSize groups of consecutive values: every value is a group, then
-    // the two neighbors whose union adds the least squared error are joined, until maxSize groups are left. Returns the
-    // number of groups
-    private static int GroupPaletteValues(ReadOnlySpan<ushort> values, ReadOnlySpan<int> counts, Span<byte> groups, int maxSize)
-    {
-        var size = values.Length;
-        Span<long> sums = stackalloc long[MaxPaletteValues];
-        Span<long> weights = stackalloc long[MaxPaletteValues];
-        Span<int> ends = stackalloc int[MaxPaletteValues];
-        for (var i = 0; i < size; i++)
-        {
-            sums[i] = (long)values[i] * counts[i];
-            weights[i] = counts[i];
-            ends[i] = i + 1;
-        }
-
-        while (size > maxSize)
-        {
-            // The error that joining two groups adds: the product of their weights over their sum, times the square of
-            // the distance of their means. Compared as fractions with a common denominator, in integers
-            var best = 0;
-            Int128 bestNumerator = 0;
-            Int128 bestDenominator = 0;
-            for (var i = 0; i < size - 1; i++)
+            long sum = 0;
+            long weight = 0;
+            for (; i < values.Length && groups[i] == group; i++)
             {
-                var difference = (Int128)((sums[i] * weights[i + 1]) - (sums[i + 1] * weights[i]));
-                var numerator = difference * difference;
-                var denominator = (Int128)weights[i] * weights[i + 1] * (weights[i] + weights[i + 1]);
-                if (i is 0 || numerator * bestDenominator < bestNumerator * denominator)
-                {
-                    best = i;
-                    bestNumerator = numerator;
-                    bestDenominator = denominator;
-                }
+                sum += (long)values[i] * counts[i];
+                weight += counts[i];
             }
 
-            sums[best] += sums[best + 1];
-            weights[best] += weights[best + 1];
-            ends[best] = ends[best + 1];
-            for (var i = best + 1; i < size - 1; i++)
-            {
-                sums[i] = sums[i + 1];
-                weights[i] = weights[i + 1];
-                ends[i] = ends[i + 1];
-            }
-
-            size--;
+            means[group] = (ushort)((sum + (weight / 2)) / weight);
         }
-
-        var start = 0;
-        for (var group = 0; group < size; group++)
-        {
-            groups[start..ends[group]].Fill((byte)group);
-            start = ends[group];
-        }
-
-        return size;
     }
 
     // The palette of the chroma samples of the block: their pairs of values when there are 2 to 8 of them, which the palette
@@ -723,57 +728,31 @@ internal ref partial struct Av1TileCoder
         var maxSize = palette & PaletteSizeMask;
         GetColorMapSize(isLuma: false, out var blockWidth, out var blockHeight, out var onscreenWidth, out var onscreenHeight);
         var workspace = _workspace!;
-        var sourceU = workspace.GetSource(1);
-        var sourceV = workspace.GetSource(2);
-        var stride = sourceU.Stride;
         var x0 = (_miCol >> _subX) * Av1Constants.MiSize;
         var y0 = (_miRow >> _subY) * Av1Constants.MiSize;
-        var maxCount = _decisions.PaletteSizes ? MaxFewPaletteValues : Av1Constants.PaletteColors;
-        Span<uint> values = stackalloc uint[MaxFewPaletteValues];
-        Span<int> counts = stackalloc int[MaxFewPaletteValues];
-        var count = 0;
-        for (var y = 0; y < onscreenHeight; y++)
+        var statistics = workspace.ChromaPalettes;
+        if (palette is Av1Constants.PaletteColors)
         {
-            var rowU = sourceU.Samples.Slice(((y0 + y) * stride) + x0, onscreenWidth);
-            var rowV = sourceV.Samples.Slice(((y0 + y) * stride) + x0, onscreenWidth);
-            for (var x = 0; x < rowU.Length; x++)
-            {
-                var value = ((uint)rowU[x] << 16) | rowV[x];
-                var index = values[..count].IndexOf(value);
-                if (index < 0)
-                {
-                    if (count == maxCount)
-                        return 0;
+            var sourceU = workspace.GetSource(1);
+            var sourceV = workspace.GetSource(2);
+            var offset = (y0 * sourceU.Stride) + x0;
+            var maxCount = _decisions.PaletteSizes ? MaxFewPaletteValues : Av1Constants.PaletteColors;
+            if (!statistics.CountPairs(sourceU.Samples[offset..], sourceV.Samples[offset..], sourceU.Stride, onscreenWidth, onscreenHeight, maxCount))
+                return 0;
 
-                    index = count++;
-                    values[index] = value;
-                    counts[index] = 0;
-                }
-
-                counts[index]++;
-            }
+            statistics.GroupPairs(_decisions.PaletteSizes ? 2 : Av1Constants.PaletteColors);
         }
 
-        if (count < 2)
-            return 0;
-
-        values = values[..count];
-        counts = counts[..count];
-        values.Sort(counts);
+        var values = statistics.Values;
+        var counts = statistics.Counts;
+        var size = Math.Min(maxSize, values.Length);
         Span<byte> groups = stackalloc byte[MaxFewPaletteValues];
-        var size = GroupPalettePairs(values, counts, groups, maxSize);
+        groups = groups[..values.Length];
+        statistics.GetGroups(size).CopyTo(groups);
         Span<uint> colors = stackalloc uint[Av1Constants.PaletteColors];
         for (var group = 0; group < size; group++)
         {
-            // The most frequent pair of the group: the smallest one of several
-            var best = -1;
-            for (var i = 0; i < count; i++)
-            {
-                if (groups[i] == group && (best < 0 || counts[i] > counts[best]))
-                    best = i;
-            }
-
-            colors[group] = values[best];
+            colors[group] = values[GetMostFrequentValue(counts, groups, group)];
         }
 
         // The colors in increasing order, and the rank of the one of each pair
@@ -794,98 +773,22 @@ internal ref partial struct Av1TileCoder
             colorsV[i] = (ushort)colors[i];
         }
 
+        Span<uint> valuesU = stackalloc uint[MaxFewPaletteValues];
+        for (var i = 0; i < values.Length; i++)
+        {
+            valuesU[i] = values[i] >> 16;
+            groups[i] = ranks[groups[i]];
+        }
+
         var colorMap = _scratch.GetColorMap(1);
-        for (var y = 0; y < onscreenHeight; y++)
-        {
-            var rowU = sourceU.Samples.Slice(((y0 + y) * stride) + x0, onscreenWidth);
-            var rowV = sourceV.Samples.Slice(((y0 + y) * stride) + x0, onscreenWidth);
-            var mapRow = colorMap.Slice(y * ColorMapStride, onscreenWidth);
-            for (var x = 0; x < rowU.Length; x++)
-            {
-                mapRow[x] = ranks[groups[values.BinarySearch(((uint)rowU[x] << 16) | rowV[x])]];
-            }
-        }
-
+        statistics.GetColorMap(groups, colorMap, onscreenWidth, onscreenHeight);
         if (_decisions.PaletteSizes)
-        {
-            Span<ushort> valuesU = stackalloc ushort[MaxFewPaletteValues];
-            for (var i = 0; i < count; i++)
-            {
-                valuesU[i] = (ushort)(values[i] >> 16);
-                groups[i] = ranks[groups[i]];
-            }
-
-            ReusePaletteColors(plane: 1, valuesU[..count], counts, groups, size, x0, y0, onscreenWidth, onscreenHeight);
-        }
+            ReusePaletteColors(plane: 1, valuesU[..values.Length], counts, groups, size, x0, y0, onscreenWidth, onscreenHeight);
 
         if ((palette & SmoothedPalette) is not 0)
             SmoothColorMap(plane: 1, size, x0, y0, onscreenWidth, onscreenHeight);
 
         ExtendColorMap(colorMap, blockWidth, blockHeight, onscreenWidth, onscreenHeight);
-        return size;
-    }
-
-    // Divides pairs of values into at most maxSize groups, like GroupPaletteValues: the two groups whose union adds the least
-    // squared error are joined, whichever they are, since the pairs have no order. Returns the number of groups
-    private static int GroupPalettePairs(ReadOnlySpan<uint> values, ReadOnlySpan<int> counts, Span<byte> groups, int maxSize)
-    {
-        // The means have 4 fractional bits: 16 bits for samples of 12 bits, so that the error of a union, whose weight is at
-        // most 64x64 samples, fits in 64 bits
-        const int MeanBits = 4;
-        var size = values.Length;
-        Span<long> sumsU = stackalloc long[MaxFewPaletteValues];
-        Span<long> sumsV = stackalloc long[MaxFewPaletteValues];
-        Span<long> weights = stackalloc long[MaxFewPaletteValues];
-        Span<int> meansU = stackalloc int[MaxFewPaletteValues];
-        Span<int> meansV = stackalloc int[MaxFewPaletteValues];
-        for (var i = 0; i < size; i++)
-        {
-            weights[i] = counts[i];
-            sumsU[i] = (values[i] >> 16) * weights[i];
-            sumsV[i] = (ushort)values[i] * weights[i];
-            meansU[i] = (int)(values[i] >> 16) << MeanBits;
-            meansV[i] = (ushort)values[i] << MeanBits;
-            groups[i] = (byte)i;
-        }
-
-        while (size > maxSize)
-        {
-            var first = 0;
-            var second = 1;
-            var best = long.MaxValue;
-            for (var i = 0; i < size - 1; i++)
-            {
-                for (var j = i + 1; j < size; j++)
-                {
-                    long differenceU = meansU[i] - meansU[j];
-                    long differenceV = meansV[i] - meansV[j];
-                    var error = weights[i] * weights[j] * ((differenceU * differenceU) + (differenceV * differenceV)) / (weights[i] + weights[j]);
-                    if (error < best)
-                        (best, first, second) = (error, i, j);
-                }
-            }
-
-            // The last group takes the place of the second one
-            size--;
-            sumsU[first] += sumsU[second];
-            sumsV[first] += sumsV[second];
-            weights[first] += weights[second];
-            meansU[first] = (int)((sumsU[first] << MeanBits) / weights[first]);
-            meansV[first] = (int)((sumsV[first] << MeanBits) / weights[first]);
-            (sumsU[second], sumsV[second], weights[second], meansU[second], meansV[second]) = (sumsU[size], sumsV[size], weights[size], meansU[size], meansV[size]);
-            for (var i = 0; i < values.Length; i++)
-            {
-                if (groups[i] == second)
-                {
-                    groups[i] = (byte)first;
-                }
-                else if (groups[i] == size)
-                {
-                    groups[i] = (byte)second;
-                }
-            }
-        }
-
         return size;
     }
 

@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
@@ -35,6 +36,11 @@ internal sealed class BinaryImage : IDisposable
         var dark = _dark;
         _dark = [];
         ArrayPool<byte>.Shared.Return(dark);
+        if (_columnBits is { } columnBits)
+        {
+            _columnBits = null;
+            ArrayPool<byte>.Shared.Return(columnBits);
+        }
     }
 
     public int Width { get; }
@@ -469,21 +475,28 @@ internal sealed class BinaryImage : IDisposable
     public int GetRowChanges<T>(int y, Span<T> buffer)
         where T : struct, INumberBase<T>
     {
-        // A vector of pixels is compared with the pixels before them, so the long runs of a printed symbol are skipped, and the
-        // short ones of a photograph take no branch per pixel
+        // A vector of pixels is compared with the pixels before them, so the long runs of a printed symbol are skipped
         var row = GetRow(y);
         buffer[0] = T.Zero;
         var changes = row[0] is not 0 ? 1 : 0;
         var i = 1;
+        var offsets = BitOffsets;
         if (Vector256.IsHardwareAccelerated)
         {
             for (; i <= row.Length - Vector256<byte>.Count; i += Vector256<byte>.Count)
             {
                 var equal = Vector256.Equals(Vector256.Create(row.Slice(i, Vector256<byte>.Count)), Vector256.Create(row.Slice(i - 1, Vector256<byte>.Count)));
-                for (var bits = ~equal.ExtractMostSignificantBits(); bits is not 0; bits &= bits - 1)
-                {
-                    buffer[changes++] = T.CreateTruncating(i + BitOperations.TrailingZeroCount(bits));
-                }
+                var bits = ~equal.ExtractMostSignificantBits();
+                if (bits is 0)
+                    continue;
+
+                if (TryWriteFewChanges(bits, i, buffer, ref changes))
+                    continue;
+
+                changes = WriteChanges(offsets, (byte)bits, i, buffer, changes);
+                changes = WriteChanges(offsets, (byte)(bits >> 8), i + 8, buffer, changes);
+                changes = WriteChanges(offsets, (byte)(bits >> 16), i + 16, buffer, changes);
+                changes = WriteChanges(offsets, (byte)(bits >> 24), i + 24, buffer, changes);
             }
         }
 
@@ -495,10 +508,12 @@ internal sealed class BinaryImage : IDisposable
                 if (different == Vector128<byte>.Zero)
                     continue;
 
-                for (var bits = different.ExtractMostSignificantBits(); bits is not 0; bits &= bits - 1)
-                {
-                    buffer[changes++] = T.CreateTruncating(i + BitOperations.TrailingZeroCount(bits));
-                }
+                var bits = different.ExtractMostSignificantBits();
+                if (TryWriteFewChanges(bits, i, buffer, ref changes))
+                    continue;
+
+                changes = WriteChanges(offsets, (byte)bits, i, buffer, changes);
+                changes = WriteChanges(offsets, (byte)(bits >> 8), i + 8, buffer, changes);
             }
         }
 
@@ -509,6 +524,162 @@ internal sealed class BinaryImage : IDisposable
         }
 
         return changes;
+    }
+
+    // One or two changes: most of the vectors of a printed symbol that have some. The second column is always written, and the
+    // next one replaces it when it is not a change.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryWriteFewChanges<T>(uint bits, int column, Span<T> buffer, ref int changes)
+        where T : struct, INumberBase<T>
+    {
+        var next = bits & (bits - 1);
+        if ((next & (next - 1)) is not 0)
+            return false;
+
+        buffer[changes] = T.CreateTruncating(column + BitOperations.TrailingZeroCount(bits));
+        buffer[changes + 1] = T.CreateTruncating(column + BitOperations.TrailingZeroCount(next));
+        changes += next is 0 ? 1 : 2;
+        return true;
+    }
+
+    // The noise of a photograph changes the color every few pixels: the changes of 8 pixels are written at once, without a
+    // branch for each of them. 8 columns are always written, and the next ones replace those that are not changes: there are at
+    // most as many changes as pixels before, so the columns are inside the buffer.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int WriteChanges<T>(ulong[] offsets, byte bits, int column, Span<T> buffer, int changes)
+        where T : struct, INumberBase<T>
+    {
+        var columns = Vector128.WidenLower(Vector128.CreateScalar(offsets[bits]).AsByte());
+        if (typeof(T) == typeof(ushort))
+        {
+            (columns + Vector128.Create((ushort)column)).As<ushort, T>().CopyTo(buffer[changes..]);
+        }
+        else
+        {
+            // The int columns of a wide image, or of the runs of a row
+            var (lower, upper) = Vector128.Widen(columns);
+            (lower.AsInt32() + Vector128.Create(column)).As<int, T>().CopyTo(buffer[changes..]);
+            (upper.AsInt32() + Vector128.Create(column)).As<int, T>().CopyTo(buffer[(changes + Vector128<int>.Count)..]);
+        }
+
+        return changes + BitOperations.PopCount(bits);
+    }
+
+    // The offsets of the bits set in each value of 8 bits, one per byte, from the lowest one
+    private static readonly ulong[] BitOffsets = CreateBitOffsets();
+
+    private static ulong[] CreateBitOffsets()
+    {
+        var result = new ulong[256];
+        for (var value = 0; value < result.Length; value++)
+        {
+            var count = 0;
+            for (var bit = 0; bit < 8; bit++)
+            {
+                if ((value & (1 << bit)) is not 0)
+                {
+                    result[value] |= (ulong)bit << (8 * count);
+                    count++;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>The largest length of the runs read from <see cref="GetColumnBitsDown"/>, which gives the pixel after them too.</summary>
+    public const int MaximumColumnRuns = 56;
+
+    // The pixels of 8 rows in each byte, the first row in the lowest bit, for the groups of 8 rows from _firstColumnGroup to
+    // _endColumnGroup. They are set when they are read, around the rows that have small patterns to confirm: the other rows are
+    // the most common. The groups around the image, which a column can reach, are light.
+    private const int ColumnGroupSize = 8;
+    private const int ColumnGroupCount = 8;
+    private byte[]? _columnBits;
+    private int _firstColumnGroup;
+    private int _endColumnGroup;
+
+    /// <summary>
+    /// Gets the pixels of a column of the image from a row, the one of the row in the lowest bit: 1 for a dark pixel. It
+    /// gives 57 pixels at least, those outside the image being light.
+    /// </summary>
+    public ulong GetColumnBitsDown(int x, int y)
+    {
+        var group = y / ColumnGroupSize;
+        var pixels = GetColumnGroups(group).Slice(x);
+        var bits = 0UL;
+        for (var i = ColumnGroupCount - 1; i >= 0; i--)
+        {
+            bits = (bits << 8) | pixels[i * Width];
+        }
+
+        return bits >> (y % ColumnGroupSize);
+    }
+
+    /// <summary>Gets the pixels of a column up to a row, the one of the row in the highest bit (see <see cref="GetColumnBitsDown"/>).</summary>
+    public ulong GetColumnBitsUp(int x, int y)
+    {
+        var group = y / ColumnGroupSize;
+        var pixels = GetColumnGroups(group - (ColumnGroupCount - 1)).Slice(x);
+        var bits = 0UL;
+        for (var i = ColumnGroupCount - 1; i >= 0; i--)
+        {
+            bits = (bits << 8) | pixels[i * Width];
+        }
+
+        return bits << (ColumnGroupSize - 1 - (y % ColumnGroupSize));
+    }
+
+    // The rows of ColumnGroupCount groups. The first group can be before the image.
+    private ReadOnlySpan<byte> GetColumnGroups(int first)
+    {
+        if (_columnBits is null || first < _firstColumnGroup || first + ColumnGroupCount > _endColumnGroup)
+        {
+            SetColumnGroups(first);
+        }
+
+        return _columnBits.AsSpan((first + ColumnGroupCount) * Width, ColumnGroupCount * Width);
+    }
+
+    private void SetColumnGroups(int first)
+    {
+        var groupCount = (Height + ColumnGroupSize - 1) / ColumnGroupSize;
+        _columnBits ??= ArrayPool<byte>.Shared.Rent((groupCount + (2 * ColumnGroupCount)) * Width);
+
+        // The locators read the image from the top to the bottom: the groups follow those that are set, or replace them
+        if (first < _firstColumnGroup || first > _endColumnGroup || _firstColumnGroup == _endColumnGroup)
+        {
+            _firstColumnGroup = first;
+            _endColumnGroup = first;
+        }
+
+        for (; _endColumnGroup < first + ColumnGroupCount; _endColumnGroup++)
+        {
+            var bits = _columnBits.AsSpan((_endColumnGroup + ColumnGroupCount) * Width, Width);
+            bits.Clear();
+            for (var bit = 0; bit < ColumnGroupSize; bit++)
+            {
+                var y = (_endColumnGroup * ColumnGroupSize) + bit;
+                if ((uint)y < (uint)Height)
+                {
+                    AddColumnBits(GetRow(y), bit, bits);
+                }
+            }
+        }
+    }
+
+    private static void AddColumnBits(ReadOnlySpan<byte> row, int bit, Span<byte> bits)
+    {
+        var x = 0;
+        for (; x <= bits.Length - Vector128<byte>.Count; x += Vector128<byte>.Count)
+        {
+            (Vector128.Create(bits.Slice(x)) | (Vector128.Create(row.Slice(x)) << bit)).CopyTo(bits.Slice(x));
+        }
+
+        for (; x < bits.Length; x++)
+        {
+            bits[x] |= (byte)(row[x] << bit);
+        }
     }
 
     /// <summary>Gets the runs of a column, from the top, in <paramref name="buffer"/> (see <see cref="GetRowRuns"/>).</summary>

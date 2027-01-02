@@ -25,8 +25,7 @@ internal static class PatternFinder
     private static List<PatternCenter> Find<T>(BinaryImage image, CancellationToken cancellationToken)
         where T : struct, IBinaryInteger<T>
     {
-        var centers = new List<PatternCenter>();
-        var grid = new CenterGrid();
+        var centers = new MergedCenters();
 
         // The edges of the runs of a row, from the left of the image to its right: the first run is light
         var edges = new T[image.Width + 2];
@@ -42,7 +41,7 @@ internal static class PatternFinder
             {
                 foreach (var center in rowCenters)
                 {
-                    Add(centers, grid, center);
+                    centers.Add(center);
                 }
 
                 continue;
@@ -61,12 +60,12 @@ internal static class PatternFinder
                 if (TryConfirm(image, centerX, y + 0.5, end - start) is { } center)
                 {
                     rowCenters.Add(center);
-                    Add(centers, grid, center);
+                    centers.Add(center);
                 }
             }
         }
 
-        return centers;
+        return centers.Centers;
     }
 
     // Each run is as wide as its number of modules, within 0.6 module, or 1.5 modules for the center of the pattern, 3 modules
@@ -213,8 +212,20 @@ internal static class PatternFinder
         var (position, length) = vertical ? (py, image.Height) : (px, image.Width);
         var limit = (int)(expectedTotal * MaximumStretch);
         Span<int> counts = stackalloc int[5];
-        if (!TryCountRuns(pixels, center, -stride, Math.Min(position + 1, limit), position + 1, out var centerBefore, out counts[1], out counts[0])
-            || !TryCountRuns(pixels, center, stride, Math.Min(length - position, limit), length - position, out var centerAfter, out counts[3], out counts[4]))
+        int centerBefore;
+        int centerAfter;
+        if (vertical && limit <= BinaryImage.MaximumColumnRuns)
+        {
+            // The small patterns of the grain of a photograph, most of them on this row only: their runs are counted without a
+            // branch for each pixel, that the processor would not predict
+            if (!TryCountRunsUp(image.GetColumnBitsUp(px, py), limit, out centerBefore, out counts[1], out counts[0])
+                || !TryCountRunsDown(image.GetColumnBitsDown(px, py), limit, out centerAfter, out counts[3], out counts[4]))
+            {
+                return null;
+            }
+        }
+        else if (!TryCountRuns(pixels, center, -stride, Math.Min(position + 1, limit), position + 1, out centerBefore, out counts[1], out counts[0])
+            || !TryCountRuns(pixels, center, stride, Math.Min(length - position, limit), length - position, out centerAfter, out counts[3], out counts[4]))
         {
             return null;
         }
@@ -234,7 +245,7 @@ internal static class PatternFinder
 
     // Counts the pixels of the dark, light and dark runs from a pixel, among a number of pixels. The last run must be followed
     // by a light pixel, or by the edge of the image.
-    private static bool TryCountRuns(ReadOnlySpan<byte> pixels, int start, int step, int limit, int available, out int center, out int light, out int dark)
+    internal static bool TryCountRuns(ReadOnlySpan<byte> pixels, int start, int step, int limit, int available, out int center, out int light, out int dark)
     {
         light = 0;
         dark = 0;
@@ -261,30 +272,77 @@ internal static class PatternFinder
         return light > 0 && dark > 0 && (offset == available || pixels[index] is 0);
     }
 
-    // Merges the detections of the same pattern on consecutive rows
-    private static void Add(List<PatternCenter> centers, CenterGrid grid, PatternCenter center)
+    // The same, for the pixels of a column up to the one of the center, in the highest bit. There are more pixels than the limit,
+    // and those outside the image are light: a run ends at the edge of the image.
+    internal static bool TryCountRunsUp(ulong pixels, int limit, out int center, out int light, out int dark)
     {
-        // The first center that matches, compared one by one as long as there are few of them
-        const int MaximumComparedCenters = 48;
-        var index = centers.Count <= MaximumComparedCenters
-            ? centers.FindIndex(existing => IsSamePattern(existing, center))
-            : grid.FindFirst(center.X, center.Y, index => IsSamePattern(centers[index], center));
-        if (index < 0)
+        center = BitOperations.LeadingZeroCount(~pixels);
+        pixels <<= center;
+        light = BitOperations.LeadingZeroCount(pixels);
+        dark = BitOperations.LeadingZeroCount(~(pixels << light));
+        return pixels is not 0 && center + light + dark <= limit;
+    }
+
+    // The same, for the pixels of a column from the one of the center, in the lowest bit
+    internal static bool TryCountRunsDown(ulong pixels, int limit, out int center, out int light, out int dark)
+    {
+        center = BitOperations.TrailingZeroCount(~pixels);
+        pixels >>= center;
+        light = BitOperations.TrailingZeroCount(pixels);
+        dark = BitOperations.TrailingZeroCount(~(pixels >> light));
+        return pixels is not 0 && center + light + dark <= limit;
+    }
+
+    // Merges the detections of the same pattern on consecutive rows
+    private sealed class MergedCenters
+    {
+        private readonly CenterGrid _grid = new();
+
+        // Created once, not for each detection: a photograph has thousands of them
+        private readonly Func<int, bool> _isCurrentPattern;
+        private PatternCenter? _current;
+
+        public MergedCenters() => _isCurrentPattern = index => IsSamePattern(Centers[index], _current!);
+
+        public List<PatternCenter> Centers { get; } = [];
+
+        public void Add(PatternCenter center)
         {
-            grid.Add(centers.Count, center.X, center.Y, center.ModuleSize * 1.5);
-            centers.Add(center);
-            return;
+            _current = center;
+            var index = FindFirst(center);
+            if (index < 0)
+            {
+                _grid.Add(Centers.Count, center.X, center.Y, center.ModuleSize * 1.5);
+                Centers.Add(center);
+                return;
+            }
+
+            var existing = Centers[index];
+            var count = existing.Count + 1;
+            var merged = new PatternCenter(
+                ((existing.X * existing.Count) + center.X) / count,
+                ((existing.Y * existing.Count) + center.Y) / count,
+                ((existing.ModuleSize * existing.Count) + center.ModuleSize) / count,
+                count);
+            _grid.Move(index, (existing.X, existing.Y, existing.ModuleSize * 1.5), (merged.X, merged.Y, merged.ModuleSize * 1.5));
+            Centers[index] = merged;
         }
 
-        var existing = centers[index];
-        var count = existing.Count + 1;
-        var merged = new PatternCenter(
-            ((existing.X * existing.Count) + center.X) / count,
-            ((existing.Y * existing.Count) + center.Y) / count,
-            ((existing.ModuleSize * existing.Count) + center.ModuleSize) / count,
-            count);
-        grid.Move(index, (existing.X, existing.Y, existing.ModuleSize * 1.5), (merged.X, merged.Y, merged.ModuleSize * 1.5));
-        centers[index] = merged;
+        // The first center that matches, compared one by one as long as there are few of them
+        private int FindFirst(PatternCenter center)
+        {
+            const int MaximumComparedCenters = 48;
+            if (Centers.Count > MaximumComparedCenters)
+                return _grid.FindFirst(center.X, center.Y, _isCurrentPattern);
+
+            for (var i = 0; i < Centers.Count; i++)
+            {
+                if (IsSamePattern(Centers[i], center))
+                    return i;
+            }
+
+            return -1;
+        }
     }
 
     private static bool IsSamePattern(PatternCenter existing, PatternCenter center)

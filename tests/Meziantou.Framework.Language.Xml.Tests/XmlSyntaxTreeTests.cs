@@ -2540,6 +2540,29 @@ public sealed class XmlSyntaxTreeTests
     }
 
     [Fact]
+    public void SyntaxFactory_ProcessingInstructionDataKeepsItsTrailingWhitespace()
+    {
+        var text = SyntaxFactory.XmlProcessingInstruction("p", "a \n").ToFullString();
+
+        Assert.Equal("<?p a \n?>", text);
+        Assert.Equal("a \n", Assert.IsType<XmlProcessingInstructionSyntax>(XmlSyntaxTree.ParseText(text + "<x/>").GetRoot().Nodes[0]).Data);
+        Assert.Null(SyntaxFactory.XmlProcessingInstruction("p", "").Data);
+        Assert.Equal("<?p?>", SyntaxFactory.XmlProcessingInstruction("p", "a").WithData("").ToFullString());
+    }
+
+    [Theory]
+    [InlineData(" a")]
+    [InlineData("\ta")]
+    [InlineData("\na")]
+    [InlineData("\ra")]
+    [InlineData(" ")]
+    public void SyntaxFactory_RejectsProcessingInstructionDataThatStartsWithWhitespace(string data)
+    {
+        Assert.Throws<ArgumentException>(nameof(data), () => SyntaxFactory.XmlProcessingInstruction("p", data));
+        Assert.Throws<ArgumentException>(nameof(data), () => SyntaxFactory.XmlProcessingInstruction("p", "a").WithData(data));
+    }
+
+    [Fact]
     public void SyntaxFactory_RejectsWhatXmlCannotRepresent()
     {
         Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlComment("a--><x/>"));

@@ -184,7 +184,7 @@ Assert.Equal("1 &lt; 2", SyntaxFactory.XmlTextValue("1 < 2").ToFullString());
 ```
 <!-- endref -->
 
-What XML cannot represent throws an `ArgumentException`: a name that is not valid, `--` in a comment, `]]>` in a CDATA section, `?>` in a processing instruction, or a character such as U+0001. The methods that take tokens do not check them.
+What XML cannot represent throws an `ArgumentException`: a name that is not valid, `--` in a comment, `]]>` in a CDATA section, `?>` in a processing instruction, whitespace at the start of the data of a processing instruction, or a character such as U+0001. The methods that take tokens do not check them.
 
 ## Format a document
 

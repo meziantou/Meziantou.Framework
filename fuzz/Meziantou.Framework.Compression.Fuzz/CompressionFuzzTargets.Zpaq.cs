@@ -299,6 +299,177 @@ public static partial class CompressionFuzzTargets
         FuzzAssert.Equal(Convert.ToHexString(data), Convert.ToHexString(actual), "Encrypting twice does not restore the data");
     }
 
+    /// <summary>
+    /// <c>level, kind, data</c>: the block of each compression method. Decoding it gives the data, with the C# version of its
+    /// transform and with the interpreter.
+    /// </summary>
+    [FuzzTarget("zpaq-encode", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetZpaqEncodeSeeds))]
+    internal static void ZpaqEncodeTarget(byte level, byte redundancy, byte kind, ReadOnlySpan<byte> data)
+    {
+        var block = ZpaqBlockEncoder.Encode("name", data.ToArray(), data.Length, level % 6, new ZpaqContentKind(redundancy, (kind & 1) is not 0, (kind & 2) is not 0), writeHash: true);
+        foreach (var useKnownTransforms in new[] { true, false })
+        {
+            using var reader = new ZpaqBlockReader(new MemoryStream(block));
+            FuzzAssert.True(reader.ReadBlockAsync(async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult(), "The block is not found");
+            FuzzAssert.True(reader.ReadSegmentHeaderAsync(async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult() is not null, "The segment is not found");
+            var decoder = new ZpaqBlockDecoder(reader.Header, long.MaxValue, useKnownTransforms);
+            decoder.StartSegment();
+            using var output = new MemoryStream();
+            var buffer = new byte[1000];
+            int read;
+            while ((read = reader.ReadSegmentAsync(decoder, buffer, async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult()) > 0)
+            {
+                output.Write(buffer, 0, read);
+                FuzzAssert.True(output.Length <= data.Length, "The decoded data are longer than the original data");
+            }
+
+            FuzzAssert.Equal(Convert.ToHexString(data), Convert.ToHexString(output.ToArray()), "The decoded data are not the original data");
+            _ = reader.ReadSegmentEndAsync(async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            FuzzAssert.True(reader.ReadSegmentHeaderAsync(async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult() is null, "The block has another segment");
+            FuzzAssert.Equal((long)block.Length, reader.Position, "The block has other data");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetZpaqEncodeSeeds()
+    {
+        var content = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 60).Select(i => string.Create(CultureInfo.InvariantCulture, $"line {i % 7} of the text, "))));
+        byte[] code = [.. Enumerable.Range(0, 300).Select(i => (byte)(i % 11 is 0 ? 0xE8 : i % 11 is 4 ? 0 : i * 3))];
+        for (byte level = 0; level < 6; level++)
+        {
+            foreach (var redundancy in new byte[] { 2, 9, 18, 100, 250 })
+            {
+                yield return (string.Create(CultureInfo.InvariantCulture, $"text-{level}-{redundancy}"), [level, redundancy, 1, .. content]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"code-{level}-{redundancy}"), [level, redundancy, 2, .. code]);
+            }
+
+            yield return (string.Create(CultureInfo.InvariantCulture, $"empty-{level}"), [level, 100, 0]);
+        }
+    }
+
+    /// <summary>
+    /// <c>level, operations</c>: changes of an archive, each one being an operation, the number of an entry and the length of its
+    /// content, which follows. A change of version updates the archive. Each version then has the entries that it had when it was
+    /// written, and an update that is aborted does not change the archive.
+    /// </summary>
+    [FuzzTarget("zpaq-write", MaxLength = 4 * 1024)]
+    [FuzzSeedSource(nameof(GetZpaqWriteSeeds))]
+    internal static void ZpaqWriteTarget(byte level, ReadOnlySpan<byte> data)
+    {
+        var password = (level & 128) is not 0 ? "password" : null;
+        var options = new ZpaqCompressionOptions { Level = (level & 127) % 5, Password = password, VersionDate = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero) };
+        var stream = new MemoryStream();
+        var versions = new List<string>();
+        var entries = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var archive = new ZpaqArchive(stream, ZpaqArchiveMode.Create, leaveOpen: true, readerOptions: null, options);
+        var hasChanges = true;
+        while (data.Length >= 3 && versions.Count < 8)
+        {
+            var (operation, number, length) = (data[0] % 5, data[1] % 8, Math.Min(data[2] * 4, data.Length - 3));
+            data = data[3..];
+            var name = string.Create(CultureInfo.InvariantCulture, $"entry{number}{(number is 7 ? "/" : "")}");
+            switch (operation)
+            {
+                case 0 or 1:
+                    var entry = archive.CreateEntry(name);
+                    entries[name] = "";
+                    hasChanges = true;
+                    if (!entry.IsDirectory)
+                    {
+                        using var content = entry.Open();
+                        content.Write(data[..length]);
+                        entries[name] = Convert.ToHexString(data[..length]);
+                    }
+
+                    data = data[length..];
+                    break;
+
+                case 2 when archive.GetEntry(name) is { } existing:
+                    existing.Delete();
+                    entries.Remove(name);
+                    hasChanges = true;
+                    break;
+
+                case 3 when archive.GetEntry(name) is { } existing:
+                    existing.SetUnixFileMode(UnixFileMode.UserRead);
+                    hasChanges = true;
+                    break;
+
+                case 4:
+                    archive.Dispose();
+                    AddVersion();
+                    if (number is 1)
+                    {
+                        var previous = stream.ToArray();
+                        archive = Update();
+                        archive.CreateEntry("aborted");
+                        archive.Abort();
+                        archive.Dispose();
+                        FuzzAssert.Equal(Convert.ToHexString(previous), Convert.ToHexString(stream.ToArray()), "An update that is aborted changes the archive");
+                    }
+
+                    archive = Update();
+                    hasChanges = false;
+                    break;
+            }
+        }
+
+        archive.Dispose();
+        AddVersion();
+        var bytes = stream.ToArray();
+        for (var i = 0; i < versions.Count; i++)
+        {
+            using var reader = new ZpaqArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = password }, new ZpaqReaderOptions { Version = i + 1 });
+            var actual = new List<string>();
+            foreach (var entry in reader.Entries.OrderBy(entry => entry.FullName, StringComparer.Ordinal))
+            {
+                using var content = entry.Open();
+                using var memory = new MemoryStream();
+                content.CopyTo(memory);
+                actual.Add(entry.FullName + "=" + Convert.ToHexString(memory.ToArray()));
+            }
+
+            FuzzAssert.Equal(versions[i], string.Join('|', actual), "A version does not have its entries");
+
+            // A deletion of an entry that the version added itself is not a change
+            FuzzAssert.True(reader.Versions.Count <= versions.Count, "The archive has other versions");
+        }
+
+        ZpaqArchive Update()
+        {
+            stream.Position = 0;
+            return new ZpaqArchive(stream, ZpaqArchiveMode.Update, leaveOpen: true, readerOptions: null, options);
+        }
+
+        void AddVersion()
+        {
+            stream.Position = 0;
+            using var reader = new ZpaqArchive(stream, new ArchiveReaderOptions { Password = password }, leaveOpen: true);
+            FuzzAssert.True(reader.Versions.Count == versions.Count || reader.Versions.Count == versions.Count + 1, "An update adds several versions");
+            FuzzAssert.True(hasChanges || reader.Versions.Count == versions.Count, "An update without changes adds a version");
+            var description = string.Join('|', entries.Select(entry => entry.Key + "=" + entry.Value));
+            if (reader.Versions.Count > versions.Count)
+            {
+                versions.Add(description);
+            }
+            else
+            {
+                FuzzAssert.Equal(versions[^1], description, "An update that changes the entries does not add a version");
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetZpaqWriteSeeds()
+    {
+        byte[] operations = [0, 1, 2, .. "contents"u8, 0, 2, 2, .. "contents"u8, 0, 7, 0, 4, 1, 0, 1, 1, 1, .. "next"u8, 2, 2, 0, 3, 7, 0, 4, 0, 0, 4, 0, 0, 0, 3, 0, 2, 3, 0];
+        for (byte level = 0; level < 5; level++)
+        {
+            yield return (string.Create(CultureInfo.InvariantCulture, $"level{level}"), [level, .. operations]);
+        }
+
+        yield return ("encrypted", [129, .. operations]);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetZpaqCipherSeeds()
     {
         yield return ("empty", [0, 0, 0, 0, 0]);

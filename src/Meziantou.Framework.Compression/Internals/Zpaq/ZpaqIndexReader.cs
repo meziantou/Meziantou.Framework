@@ -35,6 +35,9 @@ internal sealed class ZpaqIndexReader
     private bool _isCurrentVersionEmpty;
     private long _versionPosition;
 
+    // Whether the current block can be the start of a version: its type is not known yet, or it is a block c
+    private bool _canBeVersionStart;
+
     // The position of the data block that the next block h describes
     private long _dataPosition;
     private ZpaqFileItem? _streamingFile;
@@ -84,6 +87,11 @@ internal sealed class ZpaqIndexReader
             {
                 // An older version can be read even when the next ones are damaged
             }
+            catch (InvalidDataException) when (_canBeVersionStart && reader.IsEndOfStream && _index.Versions.Count > 0)
+            {
+                // Writing the start of the next version was interrupted: the previous versions are complete
+                CompleteVersion(reader.BlockPosition);
+            }
         }
 
         if (_index.EndPosition is 0)
@@ -110,6 +118,7 @@ internal sealed class ZpaqIndexReader
     /// <returns><see langword="false"/> when no other block must be read.</returns>
     private async ValueTask<bool> ReadBlockAsync(ZpaqBlockReader reader, bool async, CancellationToken cancellationToken)
     {
+        _canBeVersionStart = true;
         if (!await reader.ReadBlockAsync(async, cancellationToken).ConfigureAwait(false))
             return false;
 
@@ -120,6 +129,7 @@ internal sealed class ZpaqIndexReader
             if (!header.Comment.AsSpan().EndsWith("jDC\x01"u8))
             {
                 // A streaming archive
+                _canBeVersionStart = false;
                 await reader.SkipSegmentAsync(async, cancellationToken).ConfigureAwait(false);
                 var segmentHash = await reader.ReadSegmentEndAsync(async, cancellationToken).ConfigureAwait(false);
                 if (!_isVersionRead)
@@ -131,6 +141,7 @@ internal sealed class ZpaqIndexReader
             }
 
             var (date, type, number, length) = ParseJournalHeader(header);
+            _canBeVersionStart = type is 'c';
             if (type is 'd' || (_isVersionRead && type is not 'c'))
             {
                 await reader.SkipSegmentAsync(async, cancellationToken).ConfigureAwait(false);
@@ -171,6 +182,7 @@ internal sealed class ZpaqIndexReader
                     if (await reader.ReadSegmentHeaderAsync(async, cancellationToken).ConfigureAwait(false) is not null)
                         throw new InvalidDataException("The start of a version of the ZPAQ archive is not valid.");
 
+                    _canBeVersionStart = false;
                     return StartVersion(reader, blockPosition, date, data);
 
                 case 'h':

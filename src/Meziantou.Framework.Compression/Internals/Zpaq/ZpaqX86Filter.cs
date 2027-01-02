@@ -28,8 +28,24 @@ internal static class ZpaqX86Filter
         }
     }
 
+    /// <summary>Replaces the relative addresses with absolute ones.</summary>
+    public static void Encode(Span<byte> data)
+    {
+        // The instructions are changed in the order opposite to the one of Decode
+        var end = data.Length - InstructionLength + 1;
+        while (end > 0)
+        {
+            var position = data[..end].LastIndexOfAny((byte)0xE8, (byte)0xE9);
+            if (position < 0)
+                break;
+
+            AddToAddress(data.Slice(position, InstructionLength), position);
+            end = position;
+        }
+    }
+
     /// <summary>Adds a value to the 3 low bytes of the address of an instruction, when its high byte is 0 or 255.</summary>
-    public static void AddToAddress(Span<byte> instruction, int value)
+    private static void AddToAddress(Span<byte> instruction, int value)
     {
         if (instruction[4] is not (0 or 255))
             return;

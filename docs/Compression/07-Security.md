@@ -123,6 +123,8 @@ An archive can also ask for many derivations, one for each salt. [ArchiveReaderO
 
 A RAR archive can have a salt per entry. The default limit allows 32,768 different salts with the 2<sup>15</sup> iterations that RAR5 uses, which take a few minutes: lower it for the archives from untrusted sources. A derivation of RAR 4, whose number of iterations is fixed, also counts for 2<sup>15</sup> iterations. The entries that share a salt share a derivation.
 
-The number of iterations of a ZPAQ archive is fixed. Its encryption is not authenticated: a password does not prove that nobody changed the archive. The hashes of the content, SHA-1, detect errors, not changes that are made on purpose.
+The number of iterations of a ZPAQ archive is fixed. Its encryption is not authenticated: a password does not prove that nobody changed the archive. The hashes of the content, SHA-1, detect errors, not changes that are made on purpose. An update that follows an interrupted one encrypts other data at the same position with the same key: someone who has a copy of both files can compare these data.
+
+The deduplication of ZPAQ relies on SHA-1 too, as the format requires. Two different contents can be made with the same hash: when an archive contains files from several untrusted users, one of them could make a file of another one restore with the wrong content.
 
 A wrong password throws an [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException). The 7z format cannot tell a wrong password from corrupted data, so corrupted encrypted content also throws this exception. An archive that exceeds a limit throws an `InvalidDataException`, even with a password.

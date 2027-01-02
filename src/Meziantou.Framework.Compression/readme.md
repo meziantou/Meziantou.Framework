@@ -9,8 +9,8 @@ A .NET library, written in C# only, that reads and writes the archive formats an
   encryption, solid blocks, multi-volume archives) with `SevenZipArchive` and `SevenZipFile`; read and write (.NET 11) the
   Zstandard method of the forks of 7-Zip, which the official 7-Zip cannot extract
 - **RAR**: read RAR5 and RAR 2.0 to 4.x archives (solid, multi-volume, encrypted, self-extracting) with `RarArchive` and `RarFile`
-- **ZPAQ**: read the archives of the zpaq backup tool, and the previous versions of their files (every compression method,
-  encrypted, multi-part, streaming) with `ZpaqArchive` and `ZpaqFile`
+- **ZPAQ**: read, create and update the archives of the zpaq backup tool (deduplication, every compression level, AES-256
+  encryption), and read the previous versions of their files, with `ZpaqArchive` and `ZpaqFile`
 - **zip**: read the archives that `System.IO.Compression.ZipArchive` cannot (BZip2, LZMA, PPMd, XZ, Zstandard, Shrink, Reduce,
   Implode, WinZip AES, ZipCrypto, split archives) with `ZipArchive` and `ZipFile`
 - **zip writing**: create and update zip archives compressed with Stored, Deflate, BZip2, LZMA, PPMd, XZ or Zstandard (.NET 11),

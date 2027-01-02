@@ -50,6 +50,9 @@ internal sealed class ZpaqBlockReader : IDisposable
     /// <summary>Gets the position of the first byte of the current block, its locator tag included.</summary>
     public long BlockPosition { get; private set; }
 
+    /// <summary>Gets a value indicating whether the end of the stream is reached: the next bytes, if any, are buffered.</summary>
+    public bool IsEndOfStream => _input.IsEndOfStream;
+
     /// <summary>Gets the header of the current block.</summary>
     public ZpaqBlockHeader Header => _header ?? throw new InvalidOperationException("There is no current block.");
 

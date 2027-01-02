@@ -5,6 +5,7 @@ public sealed class TorrentInfo
     private const int PieceHashLength = 20;
     private const int PiecesRootLength = 32;
     private const int MinV2PieceLength = 16 * 1024;
+    private const int MaxMetaVersion = 2;
 
     private static readonly BencodeString NameKey = TorrentField.CreateKey("name");
     private static readonly BencodeString PieceLengthKey = TorrentField.CreateKey("piece length");
@@ -44,7 +45,7 @@ public sealed class TorrentInfo
     /// <summary>The 'md5sum' of a single-file torrent's content, when the torrent carries one.</summary>
     public string? Md5Sum { get; set; }
 
-    /// <summary>The 'meta version' key (BEP 52): 2 for a BitTorrent v2 or hybrid torrent.</summary>
+    /// <summary>The 'meta version' key (BEP 52): 2 for a BitTorrent v2 or hybrid torrent. Versions above 2 are not supported: reading or writing them throws a <see cref="FormatException"/>.</summary>
     public int? MetaVersion { get; set; }
 
     /// <summary>The files of the BitTorrent v2 'file tree' key (BEP 52), in the order of the tree.</summary>
@@ -57,8 +58,13 @@ public sealed class TorrentInfo
     {
         ArgumentNullException.ThrowIfNull(dictionary);
 
+        // BEP 52: the version is checked before the other keys, because a newer version can change their format
+        var metaVersion = ReadMetaVersion(dictionary);
+        ValidateMetaVersion(metaVersion);
+
         var info = new TorrentInfo
         {
+            MetaVersion = metaVersion,
             Name = GetRequiredString(dictionary, NameKey, "name", encoding),
             PieceLength = GetRequiredInteger(dictionary, PieceLengthKey, "piece length"),
         };
@@ -146,17 +152,6 @@ public sealed class TorrentInfo
             }
 
             info.Files = files;
-        }
-
-        if (dictionary.TryGetValue(MetaVersionKey, out var metaVersionValue))
-        {
-            if (metaVersionValue is not BencodeInteger metaVersionInteger)
-                throw new FormatException("The 'meta version' field must be an integer.");
-
-            if (!metaVersionInteger.TryGetInt64(out var metaVersion) || metaVersion is < int.MinValue or > int.MaxValue)
-                throw new FormatException("The 'meta version' field is out of range.");
-
-            info.MetaVersion = (int)metaVersion;
         }
 
         if (dictionary.TryGetValue(FileTreeKey, out var fileTreeValue))
@@ -442,6 +437,8 @@ public sealed class TorrentInfo
 
     private void Validate()
     {
+        ValidateMetaVersion(MetaVersion);
+
         if (string.IsNullOrEmpty(Name))
             throw new FormatException("Torrent info must contain a non-empty name.");
 
@@ -465,6 +462,12 @@ public sealed class TorrentInfo
         {
             ValidateV2(FileTree);
         }
+    }
+
+    private static void ValidateMetaVersion(int? metaVersion)
+    {
+        if (metaVersion > MaxMetaVersion)
+            throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"The 'meta version' {metaVersion} is not supported. The latest supported version is {MaxMetaVersion}."));
     }
 
     private void ValidateV1()
@@ -584,6 +587,20 @@ public sealed class TorrentInfo
         // On Windows, Path.Combine drops the folder before a segment such as "C:file". A colon elsewhere is valid on other systems
         if (segment.Length >= 2 && char.IsAsciiLetter(segment[0]) && segment[1] is ':')
             throw new FormatException($"The '{fieldName}' field cannot contain a segment that starts with a drive letter.");
+    }
+
+    private static int? ReadMetaVersion(BencodeDictionary dictionary)
+    {
+        if (!dictionary.TryGetValue(MetaVersionKey, out var value))
+            return null;
+
+        if (value is not BencodeInteger integer)
+            throw new FormatException("The 'meta version' field must be an integer.");
+
+        if (!integer.TryGetInt64(out var metaVersion) || metaVersion is < int.MinValue or > int.MaxValue)
+            throw new FormatException("The 'meta version' field is out of range.");
+
+        return (int)metaVersion;
     }
 
     private static long GetRequiredInteger(BencodeDictionary dictionary, BencodeString key, string fieldName)

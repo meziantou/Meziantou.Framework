@@ -148,6 +148,10 @@ public static partial class WebPlatformFuzzTargets
         var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><body><noscript>" + input + "</noscript>");
         foreach (var element in document.QuerySelectorAll("noscript"))
         {
+            // The content of a noscript element of SVG or MathML is always read as elements
+            if (element is not HtmlElement)
+                continue;
+
             var expected = CountEndTags(element.ToHtml(HtmlFormatter.Default));
             foreach (var formatter in NoScriptFormatters)
             {

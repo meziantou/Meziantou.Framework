@@ -1,4 +1,5 @@
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Fuzz;
@@ -98,12 +99,16 @@ public static partial class WebPlatformFuzzTargets
             // The client rects of an inline box split around block-level boxes include the blocks split out of it, which the
             // snapshot does not cover (and a drawable block is placed by its own canvas transform): its geometry is not checked
             var style = document.DefaultView!.GetComputedStyle(element);
-            var isSplitInline = document.GetLayoutEngine().BoxTree?.GetPrincipalBox(element) is Css.Layout.ContainerBox { Continuation: not null };
+            var box = document.GetLayoutEngine().BoxTree?.GetPrincipalBox(element) as ContainerBox;
+            var isSplitInline = box?.Continuation is not null;
 
             // The layout is not clamped as in the browsers (about 3.3e7 px): far from the origin of the element (e.g. the lines of
             // an inline box with a line height of 1e20 px), the doubles cannot represent the size of a client rect, which rounds to
             // an empty rect that its bounding rect ignores. The geometry is checked while it is precise to 0.01 px.
-            var isPrecise = scaleX * size.Width < 1e12 && scaleY * size.Height < 1e12;
+            // The client rects are relative to the canvas: the element can be far from the origin of the layout, where its snapshot and
+            // its lines are measured (e.g. below a line with a line height of 1e16 px).
+            var isPrecise = box is not null && CanvasDrawables.GetBounds(box) is var bounds &&
+                Math.Abs(bounds.Left) < 1e12 && Math.Abs(bounds.Right) < 1e12 && Math.Abs(bounds.Top) < 1e12 && Math.Abs(bounds.Bottom) < 1e12;
             if (!IsTransformed(style) && checksGeometry && !isSplitInline && isPrecise)
             {
                 var rect = element.GetBoundingClientRect();

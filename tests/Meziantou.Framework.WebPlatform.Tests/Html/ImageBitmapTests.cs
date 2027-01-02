@@ -263,6 +263,13 @@ public sealed class ImageBitmapTests : IDisposable
         byte[] rawProfile = [.. ImageMetadata.PngSignature, .. header, .. Chunk("zTXt", text), .. Chunk("IDAT", [])];
         Assert.Equal(ExifOrientation.LeftBottom, ImageMetadata.GetExifOrientation(rawProfile));
 
+        // A raw profile that cannot be decompressed is ignored: it is corrupted, or it is compressed with a preset dictionary
+        foreach (var compressed in new byte[][] { [0xFF, 0xFF, 0, 0], [0x78, 0xBB, 0, 0, 0, 1, 3, 0, 0, 0, 0, 1] })
+        {
+            byte[] invalidProfile = [.. ImageMetadata.PngSignature, .. header, .. Chunk("zTXt", [.. "Raw profile type exif"u8, 0, 0, .. compressed]), .. Chunk("zTXt", text), .. Chunk("IDAT", [])];
+            Assert.Equal(ExifOrientation.LeftBottom, ImageMetadata.GetExifOrientation(invalidProfile));
+        }
+
         // A PNG whose first chunk is not its header is corrupted
         Assert.False(ImageHeaders.TryGetImageInfo([.. ImageMetadata.PngSignature, .. Chunk("IDAT", []), .. header], "image/png", out _));
     }

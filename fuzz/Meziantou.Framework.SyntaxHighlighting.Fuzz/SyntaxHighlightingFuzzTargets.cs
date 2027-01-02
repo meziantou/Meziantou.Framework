@@ -72,6 +72,16 @@ public static partial class SyntaxHighlightingFuzzTargets
 
     private static readonly string[] AsciiDocTokens = ["*", "**", "_", "__", "`", "``", "'", "''", "\\", "\n", "\n\n", " ", "a", "+", ":_", "\u200D"];
 
+    // Functions, and long lines that repeat the start of one
+    private static readonly string[] CoffeeScriptTexts =
+    [
+        "f = (a, b = (1)) -> a\ng (x) => (y) -> x, -> y\n@on 'e', (e)\n  => @h(e)\nh((a) -> (a), (b))\no = {a: (x) -> x, b: -> 1}\n",
+        "x = (a, (b)\n(c) ) \r\n\t-> d\n",
+        .. ((string[])["=>(", "->(", "=>](", "->](", "(=>", "(->", "](=>", "](->", "=>((", "=>(a) ", ",(a)x.->", "f(a), "]).Select(text => string.Concat(Enumerable.Repeat(text, 200))),
+    ];
+
+    private static readonly string[] CoffeeScriptTokens = ["(", ")", "[", "]", "->", "=>", "=", ":", ",", " ", "\n", "\r\n", "\u00A0", "a", ")->", ") =>", "=>(", "->]("];
+
     private static readonly string[] MainLanguages = ["csharp", "javascript", "typescript", "html", "xml", "bash", "shell", "sql", "json", "yaml", "markdown", "python", "css", "cpp", "php", "ruby", "rust", "go", "java", "powershell"];
 
     // What follows a list of words in the grammars: nothing, the end of a word, a character that does not continue it, ...
@@ -180,6 +190,41 @@ public static partial class SyntaxHighlightingFuzzTargets
         {
             yield return FuzzSeed.FromText("asciidoc-" + i, [0], texts[i]);
             yield return FuzzSeed.FromText("asciidoc-back-" + i, [(byte)(7 + (2 * i))], texts[i]);
+        }
+    }
+
+    /// <summary>
+    /// The parameter lists that the highlighter finds for the CoffeeScript functions are the ones of the pattern that reads the
+    /// line from each parenthesis. The input is a byte that selects the order of the searches, then the text.
+    /// </summary>
+    [FuzzTarget("highlight-coffeescript-parameters", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetCoffeeScriptParametersSeeds))]
+    [FuzzDictionary(nameof(CoffeeScriptTokens))]
+    internal static void FindCoffeeScriptParameters(byte flags, string text)
+    {
+        var index = new CoffeeScriptParametersIndex(text);
+        var step = (flags >> 1) + 1;
+        for (var i = 0; i < text.Length; i++)
+        {
+            // The searches are most often in the order of the text, but a search can also go back
+            var position = (flags & 1) == 0 ? i : (int)((long)i * step % text.Length);
+            if (text[position] is '(')
+            {
+                FuzzAssert.Equal(CoffeeScriptParameters().IsMatch(text, position), index.IsParameterList(position), $"The parameter list at {position} is wrong for {FuzzAssert.Format(text)}");
+            }
+        }
+    }
+
+    [GeneratedRegex(@"\G\(.*\)\s*\B[-=]>", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
+    private static partial Regex CoffeeScriptParameters();
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCoffeeScriptParametersSeeds()
+    {
+        for (var i = 0; i < CoffeeScriptTexts.Length; i++)
+        {
+            var text = CoffeeScriptTexts[i][..Math.Min(CoffeeScriptTexts[i].Length, 300)];
+            yield return FuzzSeed.FromText("coffeescript-" + i, [0], text);
+            yield return FuzzSeed.FromText("coffeescript-back-" + i, [(byte)(7 + (2 * i))], text);
         }
     }
 
@@ -423,6 +468,12 @@ public static partial class SyntaxHighlightingFuzzTargets
 
             // High bit: compare with a finite match timeout
             yield return CreateSeed(language + "-timeout", index, (byte)(0x80 | (index % 6)), Snippets[index % Snippets.Length]);
+        }
+
+        var coffeeScript = Array.IndexOf(Languages, "coffeescript");
+        for (var i = 0; i < CoffeeScriptTexts.Length; i++)
+        {
+            yield return CreateSeed("coffeescript-functions-" + i, coffeeScript, flags: 0, CoffeeScriptTexts[i]);
         }
     }
 

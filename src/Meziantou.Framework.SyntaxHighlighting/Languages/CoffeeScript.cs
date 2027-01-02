@@ -120,18 +120,19 @@ internal static class CoffeeScript
                     Begin = @"[:\(,=]\s*",
                     Contains =
                     [
-                        // RunStart: the parameter list is only tried from the first `(` of the line that follows the
-                        // search start. When `\(.*\)` fails from it, there is no `)` followed by an arrow on the rest of
-                        // the line, so it fails from the later ones too, after scanning to the end of the line from each of
-                        // them, which is quadratic on a line of many parentheses.
+                        // `(\(.*\)\s*)?\B[-=]>` in highlight.js. The parameter list and the arrow are two modes, so that an
+                        // arrow does not make the tokenizer look for a parameter list again, and a guard looks for the end
+                        // of the list: `\(.*\)` reads the rest of the line from each `(`, which is quadratic on a long line.
                         new Mode
                         {
                             Scope = "function",
-                            Begin = "(" + CommonModes.RunStart(@"^\n", "(") + @"\(.*\)\s*)?\B[-=]>",
+                            Begin = @"\(",
+                            BeginGuard = "coffeeScriptParameters",
                             End = "[-=]>",
                             ReturnBegin = true,
                             Contains = [parameters],
                         },
+                        new Mode { Scope = "function", Match = @"\B[-=]>" },
                     ],
                 },
                 new Mode

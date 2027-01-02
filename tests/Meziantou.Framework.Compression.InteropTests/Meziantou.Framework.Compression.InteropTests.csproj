@@ -2,7 +2,7 @@
   <!--
     External-tool interoperability tests: the archives and the streams that Meziantou.Framework.Compression writes are tested
     and extracted by 7-Zip (7zz), and the ones 7-Zip writes are read by the library; the RAR test data of the unit tests are
-    extracted by unrar and by the library. The tools are downloaded from the meziantou/prebuilt release pinned by the
+    extracted by unrar and by the library; zpaq and the library extract and update the ZPAQ archives of each other. The tools are downloaded from the meziantou/prebuilt release pinned by the
     Meziantou.Prebuilt package: a download failure or a version mismatch fails the tests.
   -->
   <PropertyGroup>
@@ -16,7 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Meziantou.Prebuilt" Version="3.23.0" />
+    <PackageReference Include="Meziantou.Prebuilt" Version="3.25.0" />
   </ItemGroup>
 
   <ItemGroup>

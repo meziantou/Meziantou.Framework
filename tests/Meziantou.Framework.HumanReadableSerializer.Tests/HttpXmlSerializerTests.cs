@@ -161,6 +161,43 @@ public sealed class HttpXmlSerializerTests : SerializerTestsBase
         AssertSerialization(new XComment("a"), IndentedAndNonOrderedOptions, "<!--a-->");
     }
 
+    // A converter writes these characters as line breaks, and an XML parser does not read them as line feeds
+    [Theory]
+    [InlineData("<a>x&#x85;y&#x2028;z&#x2029;</a>", "<a>x&#x85;y&#x2028;z&#x2029;</a>")]
+    [InlineData("<a>x\u0085y\u2028z\u2029</a>", "<a>x&#x85;y&#x2028;z&#x2029;</a>")]
+    [InlineData("<a b='>\u0085&lt;!--\u2028' c='\u2029'/>", """<a b="&gt;&#x85;&lt;!--&#x2028;" c="&#x2029;" />""")]
+    [InlineData("<a xmlns='u\u2028'>\u2028</a>", """<a xmlns="u&#x2028;">&#x2028;</a>""")]
+    [InlineData("<a>\u2028<!--\u2028>--><![CDATA[\u2028>]]>\u2028<?p \u2028>?>\u2028</a>", "<a>&#x2028;<!--\n>--><![CDATA[\n>]]>&#x2028;<?p \n>?>&#x2028;</a>")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e '>\"\u2028'><!--'>\u2028--><?p '>\u2028?>]><a>\u2028</a>", "<!DOCTYPE a [<!ENTITY e '>\"\n'><!--'>\n--><?p '>\n?>]><a>&#x2028;</a>")]
+    [InlineData("<!DOCTYPE a SYSTEM '>\u2028'><a>\u2028</a>", "<!DOCTYPE a SYSTEM \">\n\"[]><a>&#x2028;</a>")]
+    public void UnicodeLineBreaks_AreWrittenAsCharacterReferences(string xml, string expected)
+    {
+        Assert.Equal(expected, Format(NonIndentedAndOrderedOptions).TrimEnd('\n'));
+        Assert.Equal(expected, Format(IndentedAndOrderedOptions).Replace("]>\n<a", "]><a", StringComparison.Ordinal).TrimEnd('\n'));
+
+        string Format(HumanReadableSerializerOptions options)
+        {
+            using var writer = new HumanReadableTextWriter(options);
+            writer.WriteFormattedValue("application/xml", xml);
+            return writer.ToString();
+        }
+    }
+
+    [Fact]
+    public void UnicodeLineBreaks_Indented()
+    {
+        var value = new { Xml = XElement.Parse("<a><b c='1\u20282'>x\u0085y</b><!--c--><b>x\ny</b></a>") };
+        AssertSerialization(value, IndentedAndNonOrderedOptions, """
+            Xml:
+              <a>
+                <b c="1&#x2028;2">x&#x85;y</b>
+                <!--c-->
+                <b>x
+              y</b>
+              </a>
+            """);
+    }
+
     private sealed class UpperCaseFormatter : ValueFormatter
     {
         public override void Format(HumanReadableTextWriter writer, string? value, HumanReadableSerializerOptions options) => writer.WriteValue(value!.ToUpperInvariant());

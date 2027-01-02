@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable;
@@ -77,6 +78,54 @@ public sealed class HumanReadableTextWriter : IDisposable
         _pendingItemLabel = null;
         _pendingItemIndex = -1;
         _context = WriterContext.None;
+    }
+
+    // Saves the state of the writer, to remove what a converter wrote before it threw an exception
+    internal Checkpoint CreateCheckpoint() => new()
+    {
+        TextLength = _text.Length,
+        ScopeCount = _scopes.Count,
+        Indentation = _indentation,
+        Depth = _depth,
+        ValueDepth = _valueDepth,
+        PendingArrayItemSeparator = _pendingArrayItemSeparator,
+        PathCount = _pathCount,
+        NextItemIndex = _pathCount > 0 ? _path[_pathCount - 1].NextItemIndex : 0,
+        PendingValue = _pendingValue,
+        PendingPropertyName = _pendingPropertyName,
+        PendingItemLabel = _pendingItemLabel,
+        PendingItemIndex = _pendingItemIndex,
+        Context = _context,
+    };
+
+    // The objects, arrays and items that were open when the checkpoint was created must still be open
+    internal void RestoreCheckpoint(in Checkpoint checkpoint)
+    {
+        _text.Truncate(checkpoint.TextLength);
+        while (_scopes.Count > checkpoint.ScopeCount)
+        {
+            _scopes.Pop();
+        }
+
+        _indentation = checkpoint.Indentation;
+        _depth = checkpoint.Depth;
+        _valueDepth = checkpoint.ValueDepth;
+        _pendingArrayItemSeparator = checkpoint.PendingArrayItemSeparator;
+        while (_pathCount > checkpoint.PathCount)
+        {
+            PopPath();
+        }
+
+        if (_pathCount > 0)
+        {
+            _path[_pathCount - 1].NextItemIndex = checkpoint.NextItemIndex;
+        }
+
+        _pendingValue = checkpoint.PendingValue;
+        _pendingPropertyName = checkpoint.PendingPropertyName;
+        _pendingItemLabel = checkpoint.PendingItemLabel;
+        _pendingItemIndex = checkpoint.PendingItemIndex;
+        _context = checkpoint.Context;
     }
 
     // The separator after a property name or an array item marker is only written when content follows on the same line,
@@ -513,12 +562,19 @@ public sealed class HumanReadableTextWriter : IDisposable
                 }
                 else
                 {
-                    sb.Append("[\"").Append(propertyName.Replace("\"", "\\\"", StringComparison.Ordinal)).Append("\"]");
+                    AppendQuotedSegment(sb, propertyName);
                 }
             }
             else if (!string.IsNullOrEmpty(itemLabel))
             {
-                sb.Append('[').Append(itemLabel).Append(']');
+                if (itemLabel.AsSpan().ContainsAny(EscapedPathCharacters))
+                {
+                    AppendQuotedSegment(sb, itemLabel);
+                }
+                else
+                {
+                    sb.Append('[').Append(itemLabel).Append(']');
+                }
             }
             else if (itemIndex >= 0)
             {
@@ -532,6 +588,28 @@ public sealed class HumanReadableTextWriter : IDisposable
                     sb.Append(CultureInfo.InvariantCulture, $"[{itemIndex}]");
                 }
             }
+        }
+
+        // The path is always on one line, and two different names never give the same text
+        static void AppendQuotedSegment(StringBuilder sb, string name)
+        {
+            sb.Append("[\"");
+            foreach (var c in name)
+            {
+                _ = c switch
+                {
+                    '"' => sb.Append("\\\""),
+                    '\\' => sb.Append(@"\\"),
+                    '\r' => sb.Append(@"\r"),
+                    '\n' => sb.Append(@"\n"),
+                    '\t' => sb.Append(@"\t"),
+                    '\f' => sb.Append(@"\f"),
+                    _ when EscapedPathCharacters.Contains(c) => sb.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}"),
+                    _ => sb.Append(c),
+                };
+            }
+
+            sb.Append("\"]");
         }
     }
 
@@ -548,6 +626,9 @@ public sealed class HumanReadableTextWriter : IDisposable
     }
 
     private static readonly SearchValues<char> PropertyNameCharacters = SearchValues.Create("_0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+
+    // The double quote, the backslash, the control characters (U+0085 is one of them) and the other line breaks
+    private static readonly SearchValues<char> EscapedPathCharacters = SearchValues.Create([.. Enumerable.Range(0, 0xA0).Select(c => (char)c).Where(char.IsControl), '"', '\\', '\u2028', '\u2029']);
 
     private void PushPath()
     {
@@ -791,6 +872,25 @@ public sealed class HumanReadableTextWriter : IDisposable
         }
     }
 
+    /// <summary>The state of a writer: every field that changes when something is written.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly struct Checkpoint
+    {
+        public required int TextLength { get; init; }
+        public required int ScopeCount { get; init; }
+        public required int Indentation { get; init; }
+        public required int Depth { get; init; }
+        public required int ValueDepth { get; init; }
+        public required string? PendingArrayItemSeparator { get; init; }
+        public required int PathCount { get; init; }
+        public required int NextItemIndex { get; init; }
+        public required object? PendingValue { get; init; }
+        public required string? PendingPropertyName { get; init; }
+        public required string? PendingItemLabel { get; init; }
+        public required int PendingItemIndex { get; init; }
+        public required WriterContext Context { get; init; }
+    }
+
     private struct PathFrame
     {
         public PathFrame(object? value, string? propertyName, string? itemLabel, int itemIndex)
@@ -809,7 +909,7 @@ public sealed class HumanReadableTextWriter : IDisposable
         public int NextItemIndex { get; set; }
     }
 
-    private enum WriterContext
+    internal enum WriterContext
     {
         None,
         PropertyName,

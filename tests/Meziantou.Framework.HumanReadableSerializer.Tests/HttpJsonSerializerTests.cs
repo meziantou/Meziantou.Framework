@@ -355,6 +355,121 @@ public sealed class HttpJsonSerializerTests : SerializerTestsBase
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void SerializeAsClassicObject_ConverterThrows_RemovesThePartialOutput(int step)
+    {
+        var options = new HumanReadableSerializerOptions().AddJsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+        options.Converters.Add(new ThrowingDecimalConverter(step));
+
+        AssertSerialization(JsonNode.Parse("42"), options, "42");
+        AssertSerialization(JsonNode.Parse("""{"first":true,"num":3}"""), options, """
+            first: true
+            num: 3
+            """);
+
+        // The values that follow have the right indentation
+        var value = new { Json = JsonNode.Parse("""{"a":{"b":[true,1,{"c":2,"d":"x"},3],"e":4},"f":"y"}"""), Other = "z" };
+        AssertSerialization(value, options, """
+            Json:
+              a:
+                b:
+                  - true
+                  - 1
+                  - c: 2
+                    d: x
+                  - 3
+                e: 4
+              f: y
+            Other: z
+            """);
+    }
+
+    [Fact]
+    public void SerializeAsClassicObject_NodeConverterThrows_RemovesThePartialOutput()
+    {
+        // The nested nodes are written by the converter, so the exception reaches the formatter of the object that contains the array
+        var options = new HumanReadableSerializerOptions().AddJsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+        options.Converters.Add(new ThrowingJsonArrayConverter());
+        var value = new { Items = new[] { JsonNode.Parse("""{"a":1,"b":{"c":[1]}}"""), JsonNode.Parse("""{"d":1}""") }, Other = "z" };
+        AssertSerialization(value, options, """
+            Items:
+              - a: 1
+                b:
+                  {
+                    "c": [
+                      1
+                    ]
+                  }
+              - d: 1
+            Other: z
+            """);
+    }
+
+    [Fact]
+    public void SerializeAsClassicObject_ConverterThrows_KeepsThePathOfTheCycles()
+    {
+        var options = new HumanReadableSerializerOptions { CycleHandling = HumanReadableCycleHandling.WriteMarker }.AddJsonFormatter(new JsonFormatterOptions { FormatAsStandardObject = true });
+        options.Converters.Add(new ThrowingDecimalConverter(step: 4));
+        var list = new List<object>();
+        var items = new List<object> { JsonNode.Parse("[1]")!, list };
+        list.Add(items);
+        AssertSerialization(items, options, "- - 1\n- - <cycle: $>");
+
+        list.Clear();
+        list.Add(list);
+        AssertSerialization(items, options, "- - 1\n- - <cycle: $[1]>");
+    }
+
+    private sealed class ThrowingDecimalConverter(int step) : HumanReadableConverter<decimal>
+    {
+        protected override void WriteValue(HumanReadableTextWriter writer, decimal value, HumanReadableSerializerOptions options)
+        {
+            if (step > 0)
+            {
+                if (step is 1)
+                {
+                    writer.WriteValue("partial");
+                }
+                else
+                {
+                    writer.StartObject();
+                    writer.WritePropertyName("partial");
+                    if (step > 2)
+                    {
+                        writer.WriteValue("a\nb");
+                        writer.WritePropertyName("items");
+                        writer.StartArray();
+                        writer.StartArrayItem();
+                        if (step > 3)
+                        {
+                            HumanReadableSerializer.Serialize(writer, new { A = 1, B = "x" }, options);
+                            writer.EndArrayItem();
+                            writer.StartArrayItem("label ");
+                        }
+                    }
+                }
+            }
+
+            throw new FormatException("Cannot write the value");
+        }
+    }
+
+    private sealed class ThrowingJsonArrayConverter : HumanReadableConverter<JsonArray>
+    {
+        protected override void WriteValue(HumanReadableTextWriter writer, JsonArray? value, HumanReadableSerializerOptions options)
+        {
+            writer.StartArray();
+            writer.StartArrayItem();
+            writer.WriteValue("partial");
+            throw new FormatException("Cannot write the value");
+        }
+    }
+
     [Fact]
     public void SerializeAsClassicObject_AllocationsDoNotDependOnDepth()
     {

@@ -47,6 +47,7 @@ public sealed class JsonFormatter : ValueFormatter
             return;
         }
 
+        var checkpoint = writer.CreateCheckpoint();
         try
         {
             var node = JsonSerializer.Deserialize<JsonNode>(value);
@@ -74,6 +75,8 @@ public sealed class JsonFormatter : ValueFormatter
             // The value could not be parsed or reformatted: fall back to the raw text.
             // HumanReadableSerializerException is this library's own signal (for example
             // MaxDepth) and must not be turned into a silent formatting fallback.
+            // A converter can throw after it wrote a part of the value.
+            writer.RestoreCheckpoint(checkpoint);
             writer.WriteValue(value);
         }
     }
@@ -130,6 +133,7 @@ public sealed class JsonFormatter : ValueFormatter
             return;
         }
 
+        var checkpoint = writer.CreateCheckpoint();
         try
         {
             WriteValueAsObject(writer, value, options, writeChildrenDirectly);
@@ -137,6 +141,7 @@ public sealed class JsonFormatter : ValueFormatter
         catch (Exception ex) when (ex is not HumanReadableSerializerException)
         {
             // Same fallback as Format, limited to this node
+            writer.RestoreCheckpoint(checkpoint);
             writer.WriteValue(value!.ToJsonString(JsonElementConverter.IndentedOptions));
         }
     }

@@ -101,9 +101,19 @@ internal sealed class ColorGlyphWriter
             }
         }
 
-        if ((_font.DrawsColorGlyphs || face.IsBitmapOnly) && TryCreateBitmap(glyph, out var image, out var rectangle))
+        if ((_font.DrawsColorGlyphs || face.IsBitmapOnly) && TryCreateBitmap(glyph, out var image, out var rectangle, out var isMirrored))
         {
             box = rectangle;
+            if (isMirrored)
+            {
+                // The image is mirrored in its rectangle
+                return builder => builder
+                    .SaveGraphicsState()
+                    .Transform(new PdfMatrix(-1, 0, 0, 1, rectangle.Left + rectangle.Right, 0))
+                    .DrawImage(image, rectangle.Left, rectangle.Bottom, rectangle.Width, rectangle.Height)
+                    .RestoreGraphicsState();
+            }
+
             return builder => builder.DrawImage(image, rectangle.Left, rectangle.Bottom, rectangle.Width, rectangle.Height);
         }
 
@@ -166,16 +176,18 @@ internal sealed class ColorGlyphWriter
     }
 
     /// <summary>Finds the image of a glyph in the largest strike of the font, and its rectangle in font units.</summary>
-    private bool TryCreateBitmap(int glyph, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PdfImage? image, out PdfRectangle rectangle)
+    private bool TryCreateBitmap(int glyph, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PdfImage? image, out PdfRectangle rectangle, out bool isMirrored)
     {
         var face = _font.Face;
         image = null;
         rectangle = default;
+        isMirrored = false;
         try
         {
             if (!face.TryGetBitmapGlyph(glyph, double.MaxValue, out var bitmap) || bitmap.PixelsPerEmX <= 0 || bitmap.PixelsPerEmY <= 0)
                 return false;
 
+            isMirrored = bitmap.IsMirrored;
             int sourceWidth;
             int sourceHeight;
             if (bitmap.Format is BitmapGlyphFormat.Mask or BitmapGlyphFormat.Bgra)

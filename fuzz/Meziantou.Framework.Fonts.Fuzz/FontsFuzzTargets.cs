@@ -140,7 +140,7 @@ public static class FontsFuzzTargets
     private static readonly byte[][] BitmapTokens =
     FuzzDictionary.Binary([
         "EBLC", "EBDT", "CBLC", "CBDT", "bloc", "bdat", "bhed", "head", "sbix", "glyf", "loca", "CFF ",
-        "png ", "jpg ", "tiff", "dupe", "\x89PNG\r\n\x1A\n", "IHDR", "\0\x02\0\0", "\0\x03\0\0",
+        "png ", "jpg ", "tiff", "dupe", "flip", "\x89PNG\r\n\x1A\n", "IHDR", "\0\x02\0\0", "\0\x03\0\0",
     ]);
 
     // The magic number of a gzip member, and the markup of the documents of the SVG table
@@ -358,6 +358,7 @@ public static class FontsFuzzTargets
         if (bitmap.Format is not (BitmapGlyphFormat.Mask or BitmapGlyphFormat.Bgra))
             return;
 
+        FuzzAssert.False(bitmap.IsMirrored, "A bitmap that is not encoded is the mirror image of another");
         FuzzAssert.True(bitmap.Width is >= 0 and <= 255 && bitmap.Height is >= 0 and <= 255, $"The bitmap is {bitmap.Width} by {bitmap.Height} pixels");
         FuzzAssert.True(bitmap.BitDepth is 1 or 2 or 4 or 8 or 32 && (bitmap.BitDepth == 32) == (bitmap.Format == BitmapGlyphFormat.Bgra), $"The bitmap of the format {bitmap.Format} has {bitmap.BitDepth} bits per pixel");
         var budget = new GlyphBudget(Limits);
@@ -404,6 +405,19 @@ public static class FontsFuzzTargets
             (withMasks[FontTags.Eblc], withMasks[FontTags.Ebdt]) = FontBitmapWriter.WriteMonochromeBitmaps([strike]);
             yield return ($"masks-{bitDepth}-{imageFormat}", [1, 10, .. FontSubsetter.WriteSfnt(FontTags.TrueType, withMasks)]);
         }
+
+        // Images of an sbix table: a glyph that is the mirror image of another, itself mirrored, and a glyph that only one strike has.
+        var small = new FontBitmapStrike { PixelsPerEm = 16 };
+        small.Glyphs.Add(new FontBitmapGlyph(2, 1, 0, 1, 1, [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 0, 1, 0, 0, 0, 1]));
+        small.Glyphs.Add(new FontBitmapGlyph(3, 0, 0, 0, 0, []) { MirrorOf = 2 });
+        small.Glyphs.Add(new FontBitmapGlyph(5, 0, 0, 0, 0, []) { MirrorOf = 3 });
+        var large = new FontBitmapStrike { PixelsPerEm = 32 };
+        large.Glyphs.Add(small.Glyphs[0] with { GlyphId = 4 });
+        var withMirroredImages = new SortedDictionary<uint, byte[]>(tables)
+        {
+            [FontTags.Sbix] = FontBitmapWriter.WriteSbix([small, large], FontBinary.UInt16(tables[FontTags.Maxp], 4)),
+        };
+        yield return ("sbix-mirrored", [0, 10, .. FontSubsetter.WriteSfnt(FontTags.TrueType, withMirroredImages)]);
 
         // Index subtables that list their glyphs (formats 4 and 5), which a lookup searches one by one, in three strikes
         // of the same size, and a glyph made of glyphs of the lists.

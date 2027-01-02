@@ -28,6 +28,11 @@ internal static class FontBitmapWriter
                         glyphs.Tag("dupe");
                         glyphs.UInt16(other);
                     }
+                    else if (image.MirrorOf is { } mirrored)
+                    {
+                        glyphs.Tag("flip");
+                        glyphs.UInt16(mirrored);
+                    }
                     else
                     {
                         glyphs.Tag(image.Type);

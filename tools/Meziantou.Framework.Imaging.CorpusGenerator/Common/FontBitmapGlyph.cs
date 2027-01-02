@@ -15,6 +15,9 @@ internal sealed record FontBitmapGlyph(int GlyphId, int Left, int Bottom, int Wi
     /// <summary>Gets the glyph whose image this glyph uses instead of its own, in the <c>sbix</c> table.</summary>
     public int? DuplicateOf { get; init; }
 
+    /// <summary>Gets the glyph whose image, mirrored, this glyph uses instead of its own, in the <c>sbix</c> table: the type <c>flip</c> of the color emoji font of macOS.</summary>
+    public int? MirrorOf { get; init; }
+
     /// <summary>Gets the image format of the glyph in the <c>CBDT</c> or <c>EBDT</c> table, when it is not the one of its strike.</summary>
     public int? ImageFormat { get; init; }
 

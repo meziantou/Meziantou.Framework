@@ -31,7 +31,7 @@ internal static class BitmapGlyphDecoder
             return null;
 
         var isEncoded = bitmap.Format is not (BitmapGlyphFormat.Mask or BitmapGlyphFormat.Bgra);
-        var key = new DecodedImageKey(face, bitmap.Offset, bitmap.Length, bitmap.Format, bitmap.PixelsPerEmX, bitmap.PixelsPerEmY, size);
+        var key = new DecodedImageKey(face, bitmap.Offset, bitmap.Length, bitmap.Format, bitmap.PixelsPerEmX, bitmap.PixelsPerEmY, size, bitmap.IsMirrored);
         if (images is null || !isEncoded || !images.TryGetValue(key, out var decoded))
         {
             decoded = DecodeAtSize(face, bitmap, size, ref budget);
@@ -141,6 +141,11 @@ internal static class BitmapGlyphDecoder
                 throw new InvalidImageContentException("The font is invalid: the image of a glyph is larger than its header says.", info.Format);
             }
 
+            if (bitmap.IsMirrored)
+            {
+                image.Flip(FlipMode.Horizontal);
+            }
+
             return image;
         }
         catch (UnknownImageFormatException exception)
@@ -164,7 +169,7 @@ internal static class BitmapGlyphDecoder
     };
 
     /// <summary>The position of an encoded image in the data of a font, and the size it is drawn at.</summary>
-    internal readonly record struct DecodedImageKey(FontFace Face, int Offset, int Length, BitmapGlyphFormat Format, int PixelsPerEmX, int PixelsPerEmY, double Size);
+    internal readonly record struct DecodedImageKey(FontFace Face, int Offset, int Length, BitmapGlyphFormat Format, int PixelsPerEmX, int PixelsPerEmY, double Size, bool IsMirrored);
 
     /// <summary>An image of a bitmap glyph at the size it is drawn at, and its size in the strike.</summary>
     internal sealed record DecodedImage(ColorImage Image, int SourceWidth, int SourceHeight);

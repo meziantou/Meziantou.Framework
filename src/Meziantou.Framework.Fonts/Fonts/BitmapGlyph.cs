@@ -23,6 +23,12 @@ public readonly record struct BitmapGlyph(int Offset, int Length, int PixelsPerE
     /// <summary>Gets the number of bits per pixel of the strike: 1, 2, 4 or 8 for a mask, 32 for colors.</summary>
     public int BitDepth { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether the glyph is the mirror image of the encoded image: its left and its right are
+    /// swapped, in the same box. The color emoji font of macOS has such glyphs (the type <c>flip</c> of its <c>sbix</c> table).
+    /// </summary>
+    public bool IsMirrored { get; init; }
+
     /// <summary>Gets the glyph whose image this is.</summary>
     internal int GlyphId { get; init; }
 

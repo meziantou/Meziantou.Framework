@@ -340,6 +340,31 @@ public sealed class InstalledFontCollectionTests : IDisposable
     }
 
     [Fact]
+    public void SystemFonts_FontLargerThanAWebFont()
+    {
+        // The color emoji font of macOS has 183 MiB: a font of the machine can be larger than a web font
+        const int Alef = 0x0627;
+        using var directory = new TemporaryDirectory();
+        var path = directory.Write("regular.ttf", ReadResource("ShapingTest.ttf"));
+        SetLength(FontFile.MaxDecodedLength + 1L);
+        var fonts = InstalledFontCollection.FromSystemFonts(SystemFontCollection.Create([directory.Path]));
+        Assert.Equal("ShapingTest", fonts.FindSystemFallbackFamily(Alef));
+        Assert.NotNull(Assert.Single(fonts.Fonts).Font);
+
+        // It has a limit too: the file is not read
+        SetLength((256L * 1024 * 1024) + 1);
+        fonts = InstalledFontCollection.FromSystemFonts(SystemFontCollection.Create([directory.Path]));
+        Assert.Null(fonts.FindSystemFallbackFamily(Alef));
+        Assert.Null(Assert.Single(fonts.Fonts).Font);
+
+        void SetLength(long length)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Write);
+            stream.SetLength(length);
+        }
+    }
+
+    [Fact]
     public void SystemFonts_FileThatIsNotAValidFontIsReadOnce()
     {
         // The index does not read the horizontal header: the scan accepts a font whose header is invalid, and the reader rejects it

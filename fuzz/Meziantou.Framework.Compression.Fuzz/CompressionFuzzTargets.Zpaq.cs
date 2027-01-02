@@ -235,10 +235,11 @@ public static partial class CompressionFuzzTargets
                     continue;
 
                 long length = 0;
+                var isCompleted = false;
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 try
                 {
                     using var stream = async ? entry.OpenAsync().GetAwaiter().GetResult() : entry.Open();
-                    using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                     int read;
                     while ((read = async ? stream.ReadAsync(buffer).AsTask().GetAwaiter().GetResult() : stream.Read(buffer, 0, buffer.Length)) > 0 && total <= ZpaqMaxOutput)
                     {
@@ -247,15 +248,24 @@ public static partial class CompressionFuzzTargets
                         total += read;
                     }
 
-                    result.Append(Convert.ToHexString(hash.GetHashAndReset())).Append('\n');
-                    if (read is 0 && versionCount > 0 && entry.Length >= 0 && entry.Item.Segments is null)
-                    {
-                        FuzzAssert.Equal(entry.Length, length, "The content does not have the length of the entry");
-                    }
+                    isCompleted = read is 0;
                 }
                 catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
                 {
-                    result.Append(ex.GetType()).Append('\n');
+                }
+
+                if (!isCompleted)
+                {
+                    // The length of the reads changes how many bytes are returned before the limit, or before an error
+                    result.Append("incomplete\n");
+                    total = ZpaqMaxOutput + 1;
+                    continue;
+                }
+
+                result.Append(Convert.ToHexString(hash.GetHashAndReset())).Append('\n');
+                if (versionCount > 0 && entry.Length >= 0 && entry.Item.Segments is null)
+                {
+                    FuzzAssert.Equal(entry.Length, length, "The content does not have the length of the entry");
                 }
             }
         }

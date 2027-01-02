@@ -384,6 +384,151 @@ public static partial class ImagingFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The input is the settings (the effort, whether the file is progressive, the quality), the pixel format, the size of the
+    /// image on 4 bytes, the colors of the page and of a panel, then shapes (a size, a color, the coverage of their pixels) and
+    /// the places where they are drawn: the lossy encoder stores the shapes that are on plain backgrounds once, as patches.
+    /// Checks that the file does not depend on the workers, that it is read with the default limits, that the rows are the ones
+    /// of the whole frame, that the alpha channel is exact and that no shape is missing or misplaced.
+    /// </summary>
+    [FuzzTarget("imaging-jxl-lossy-patches")]
+    [FuzzSeedSource(nameof(GetJpegXlLossyPatchesSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void JpegXlLossyPatchesTarget(ReadOnlySpan<byte> data)
+    {
+        var settings = FuzzReader.ReadByte(ref data);
+        var format = JpegXlLayerFormats[FuzzReader.ReadByte(ref data) % JpegXlLayerFormats.Length];
+        var width = 1 + (((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data)) % 700);
+        var height = 1 + (((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data)) % 700);
+        var pixels = CreateShapes(width, height, data);
+        var quality = (settings >> 5) switch { 0 => 10, 1 => 30, 2 => 50, 3 => 60, 4 => 75, 5 => 90, 6 => 97, _ => 100 };
+
+        var file = Encode(1);
+        FuzzAssert.True(file.AsSpan().SequenceEqual(Encode(4)), "The file of several workers is the one of one worker");
+        using var source = Create(1);
+        using var decoded = Image.Load(file);
+        FuzzAssert.Equal((source.Size, 1), (decoded.Size, decoded.Frames.Count), "The size and the frames of the image");
+        using (var layers = JpegXlLayeredImage.Load(file))
+        {
+            FuzzAssert.True(GetFrameBytes(layers.Layers[0].Image, 0).AsSpan().SequenceEqual(GetFrameBytes(decoded, 0)), "The rows are the ones of the whole frame");
+        }
+
+        var expected = GetPixels(source);
+        var actual = GetPixels(decoded);
+        var sums = new double[((width + 7) / 8) * ((height + 7) / 8)];
+        for (var i = 0; i < expected.Length; i++)
+        {
+            FuzzAssert.True(expected[i].A == actual[i].A, "The alpha channel is exact");
+            sums[(i / width / 8 * ((width + 7) / 8)) + (i % width / 8)] += GetLuma(expected[i]) - GetLuma(actual[i]);
+        }
+
+        // The mean of a block of 8x8 pixels: what a missing shape changes
+        if (quality >= 50)
+        {
+            foreach (var sum in sums)
+            {
+                FuzzAssert.True(Math.Abs(sum) <= 64 * 32, $"The mean luma of a block of 8x8 pixels differs by {sum / 64:F1} of 255");
+            }
+        }
+
+        static Rgba64[] GetPixels(Image image)
+        {
+            using var converted = image.CloneAs<Rgba64>(new PixelConversionOptions { DiscardIncompatibleColorProfile = true });
+            var result = new Rgba64[image.Width * image.Height];
+            converted.Frames[0].CopyPixelDataTo(result);
+            return result;
+        }
+
+        static double GetLuma(Rgba64 pixel) => ((pixel.R * 0.3) + (pixel.G * 0.6) + (pixel.B * 0.1)) / 257;
+
+        Image Create(int workers)
+        {
+            using var image = Image.ImportPixelData<Rgba32>(pixels, width, height, configuration: new ImageConfiguration { MaxDegreeOfParallelism = workers });
+            var flatten = new PixelConversionOptions { BackgroundColor = new Rgba64(65535, 65535, 65535, 65535) };
+            return format switch
+            {
+                PixelFormat.Rgb24 => image.CloneAs<Rgb24>(flatten),
+                PixelFormat.Gray8 => image.CloneAs<Gray8>(flatten),
+                PixelFormat.Gray16 => image.CloneAs<Gray16>(flatten),
+                PixelFormat.Rgba64 => image.CloneAs<Rgba64>(),
+                PixelFormat.Bgra32 => image.CloneAs<Bgra32>(),
+                _ => image.Clone(),
+            };
+        }
+
+        byte[] Encode(int workers)
+        {
+            using var image = Create(workers);
+            using var stream = new MemoryStream();
+            image.Save(stream, new JpegXlEncoder
+            {
+                Compression = JpegXlCompression.Lossy,
+                Effort = (settings & 0x0F) % 10,
+                Progressive = (settings & 0x10) != 0,
+                Quality = quality,
+            });
+            return stream.ToArray();
+        }
+    }
+
+    // A page and a panel of plain colors, and shapes drawn again and again: a count of shapes, then for each its size, its
+    // color and its coverage (repeated), then the places, in two bytes, a third one being the shape and the step to the next copies
+    private static Rgba32[] CreateShapes(int width, int height, ReadOnlySpan<byte> data)
+    {
+        var pixels = new Rgba32[width * height];
+        var page = ReadColor(ref data);
+        var panel = ReadColor(ref data);
+        var panelWidth = FuzzReader.ReadByte(ref data) * width / 255;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = i % width < panelWidth ? panel : page;
+        }
+
+        var shapes = new (int Width, int Height, Rgba32 Color, byte[] Coverage)[1 + (FuzzReader.ReadByte(ref data) % 8)];
+        for (var i = 0; i < shapes.Length; i++)
+        {
+            var shapeWidth = 1 + (FuzzReader.ReadByte(ref data) % 40);
+            var shapeHeight = 1 + (FuzzReader.ReadByte(ref data) % 40);
+            var color = ReadColor(ref data);
+            var length = Math.Min(FuzzReader.ReadByte(ref data) % 64, data.Length);
+            var coverage = data[..length].ToArray();
+            data = data[length..];
+            shapes[i] = (shapeWidth, shapeHeight, color, coverage.Length == 0 ? [255] : coverage);
+        }
+
+        for (var places = 0; places < 256 && !data.IsEmpty; places++)
+        {
+            var left = FuzzReader.ReadByte(ref data) * width / 256;
+            var top = FuzzReader.ReadByte(ref data) * height / 256;
+            var repeat = FuzzReader.ReadByte(ref data);
+            var shape = shapes[(repeat & 7) % shapes.Length];
+            for (var copy = 0; copy <= repeat >> 4; copy++)
+            {
+                for (var y = 0; y < shape.Height && top + y < height; y++)
+                {
+                    for (var x = 0; x < shape.Width && left + x < width; x++)
+                    {
+                        var coverage = shape.Coverage[((y * shape.Width) + x) % shape.Coverage.Length];
+                        ref var pixel = ref pixels[((top + y) * width) + left + x];
+                        pixel = new Rgba32(Mix(pixel.R, shape.Color.R, coverage), Mix(pixel.G, shape.Color.G, coverage), Mix(pixel.B, shape.Color.B, coverage), Mix(pixel.A, shape.Color.A, coverage));
+                    }
+                }
+
+                left += shape.Width + 1 + ((repeat >> 3) & 1);
+            }
+        }
+
+        return pixels;
+
+        static byte Mix(byte from, byte to, byte coverage) => (byte)(((from * (255 - coverage)) + (to * coverage) + 127) / 255);
+
+        static Rgba32 ReadColor(ref ReadOnlySpan<byte> data)
+        {
+            var (red, green, blue, alpha) = (FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data));
+            return new Rgba32(red, green, blue, alpha < 128 ? (byte)255 : alpha);
+        }
+    }
+
     private static Image CreateLayerImage(PixelFormat format, int width, int height, ReadOnlySpan<byte> pixels, ImageConfiguration? configuration = null) => format switch
     {
         PixelFormat.Rgba32 => Create<Rgba32>(pixels, width, height, configuration),
@@ -407,6 +552,40 @@ public static partial class ImagingFuzzTargets
         var bytes = new byte[image.Width * image.Height * PixelFormats.GetBytesPerPixel(image.PixelFormat)];
         image.Frames[frame].CopyPixelBytesTo(bytes);
         return bytes;
+    }
+
+    /// <summary>Lossy files whose shapes are patches: one group, then several ones whose rows are stored while they are decoded.</summary>
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlPatchesSeeds()
+    {
+        foreach (var (name, width, height) in new[] { ("patches", 150, 120), ("patches-rows", 300, 1000) })
+        {
+            using var image = CreateShapesSeedImage(width, height);
+            yield return EncodeSeed(name, image, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Effort = 1 });
+        }
+    }
+
+    private static Image<Rgb24> CreateShapesSeedImage(int width, int height)
+    {
+        var (_, data) = GetJpegXlLossyPatchesSeeds().First();
+        using var image = Image.ImportPixelData<Rgba32>(CreateShapes(width, height, data.AsSpan(6)), width, height);
+        return image.CloneAs<Rgb24>();
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlLossyPatchesSeeds()
+    {
+        // Black letters on a white page, with a gray panel; white letters on a dark page; translucent ones; several groups
+        byte[] page = [255, 255, 255, 0, 240, 240, 245, 0, 60];
+        byte[] dark = [30, 30, 30, 0, 50, 60, 80, 0, 120];
+        byte[] letters = [2, 5, 8, 20, 20, 20, 0, 11, 255, 255, 0, 0, 255, 130, 0, 0, 255, 90, 255, 7, 9, 200, 30, 40, 0, 7, 255, 0, 0, 255, 40, 255, 0, 30, 16, 60, 120, 220, 0, 0];
+        byte[] places = [5, 10, 0xF0, 5, 30, 0xF1, 90, 30, 0xF0, 100, 60, 0xF1, 20, 90, 0xF8, 120, 100, 0x12, 10, 150, 0xF9, 130, 150, 0x52, 5, 200, 0xF0, 100, 220, 0xF1];
+        yield return ("page", [0x45, 1, 0, 199, 0, 149, .. page, .. letters, .. places]);
+        yield return ("dark-fast", [0x81, 0, 0, 180, 0, 160, .. dark, .. letters, .. places]);
+        yield return ("gray", [0xA5, 2, 0, 255, 0, 120, .. page, .. letters, .. places]);
+        yield return ("gray16-progressive", [0x53, 3, 0, 200, 0, 140, .. page, .. letters, .. places]);
+        yield return ("translucent", [0x65, 4, 0, 199, 0, 149, 255, 255, 255, 200, 20, 30, 40, 150, 99, .. letters, .. places]);
+        yield return ("groups", [0xC7, 5, 1, 90, 1, 44, .. page, .. letters, .. places]);
+        yield return ("solid-overlaps", [0x49, 1, 0, 190, 0, 190, .. page, 1, 39, 39, 250, 200, 0, 0, 0, 25, 25, 0, 90, 200, 0, 0, 10, 10, 0x31, 20, 20, 0x30, 120, 60, 0x21, 200, 200, 0xF1]);
+        yield return ("dots", [0x22, 0, 0, 200, 0, 200, .. page, 0, 30, 30, 0, 0, 0, 0, 2, 255, 0, .. places]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetJpegXlLayersSeeds()

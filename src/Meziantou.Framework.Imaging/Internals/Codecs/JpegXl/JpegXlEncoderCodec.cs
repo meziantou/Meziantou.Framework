@@ -376,9 +376,11 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
             _emitting = frame;
 
             using var writer = new LsbBitWriter(Options.Scope);
-            JpegXlHeaderWriter.WriteFrameHeader(writer, _frameSettings, _isLossy, _hasAlpha, _isAnimated ? frame.Duration : null, isLast, frame.Layout, Options.CanvasSize);
+            JpegXlHeaderWriter.WriteFrameHeader(writer, _frameSettings, _isLossy, _hasAlpha, _isAnimated ? frame.Duration : null, isLast, frame.Layout, Options.CanvasSize, frame.Atlas is null ? 0 : JpegXlFrameHeader.FlagPatches);
             JpegXlHeaderWriter.WriteToc(writer, CollectionsMarshal.AsSpan(frame.SectionSizes));
-            var header = writer.WrittenSpan.ToArray();
+
+            // The atlas of the patches is a hidden frame, in front of the frame
+            byte[] header = frame.Atlas is null ? writer.WrittenSpan.ToArray() : [.. frame.Atlas, .. writer.WrittenSpan];
             if (_useContainer)
             {
                 AddCodestreamPart(header, header.Length + frame.Sections.Sum(sections => (long)sections.Length), isLast);
@@ -839,7 +841,6 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
         {
             var header = ReadFrameHeader(duration, layout);
             Image? copy = null;
-            LsbBitWriter? owned = null;
             try
             {
                 var storage = frame.GetStorage();
@@ -857,20 +858,85 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                     storage = copy.Frames[0].GetStorage();
                 }
 
+                using var lease = storage.AcquireLease();
+                try
+                {
+                    using var patches = JpegXlPatchEncoder.TryCreate(lease.Storage, _sourceFormat, () => new JpegXlForwardColor(_imageHeader!, _bitsPerSample, Options.Scope), JpegXlVarDctEncoder.GetDistance(_encoder.Quality), Options.Scope, CancellationToken);
+                    if (patches is not null)
+                        return CompressWithPatches(lease.Storage, header, patches, duration, layout);
+                }
+                catch (ImageResourceLimitException)
+                {
+                    // The patches need memory that the frame alone does not
+                }
+
+                return CompressVarDctFrame(lease.Storage, header, patches: null, duration, layout);
+            }
+            finally
+            {
+                copy?.Dispose();
+            }
+        }
+
+        /// <summary>Compresses a frame whose shapes are patches, and the hidden frame that holds them: neither depends on the other.</summary>
+        private EncodedFrame CompressWithPatches(PixelStorage pixels, JpegXlFrameHeader header, JpegXlPatchEncoder patches, uint duration, JpegXlFrameLayout layout)
+        {
+            EncodedFrame? frame = null;
+            byte[]? atlas = null;
+            try
+            {
+                var workers = JpegXlGroupWorkers.GetWorkerCount(Options.Configuration.EffectiveMaxDegreeOfParallelism, groupCount: 2, (long)pixels.Width * pixels.Height);
+                JpegXlGroupWorkers.Run(workers, 2, part =>
+                {
+                    if (part == 0)
+                    {
+                        frame = CompressVarDctFrame(pixels, header, patches, duration, layout);
+                    }
+                    else
+                    {
+                        atlas = CompressAtlas(patches);
+                    }
+                });
+
+                frame!.Atlas = atlas;
+                return frame;
+            }
+            catch
+            {
+                frame?.Dispose();
+                throw;
+            }
+        }
+
+        private EncodedFrame CompressVarDctFrame(PixelStorage pixels, JpegXlFrameHeader header, JpegXlPatchEncoder? patches, uint duration, JpegXlFrameLayout layout)
+        {
+            LsbBitWriter? owned = null;
+            try
+            {
                 var writer = owned = new LsbBitWriter(Options.Scope);
                 var sizes = new List<int>();
-                using var lease = storage.AcquireLease();
-                using var encoder = new JpegXlVarDctEncoder(_imageHeader!, header, _sourceFormat, _encoder.Quality, _encoder.Effort, Options.Configuration.EffectiveMaxDegreeOfParallelism, Options.Scope, CancellationToken);
-                using var alpha = _hasAlpha ? new JpegXlAlphaEncoder(lease.Storage, _bitsPerSample, _encoder.Effort, header.PassCount, Options.Configuration.EffectiveMaxDegreeOfParallelism, Options.Scope, CancellationToken) : null;
-                encoder.Encode(lease, writer, sizes, alpha);
+                using var encoder = new JpegXlVarDctEncoder(_imageHeader!, header, _sourceFormat, _encoder.Quality, _encoder.Effort, Options.Configuration.EffectiveMaxDegreeOfParallelism, Options.Scope, CancellationToken) { Patches = patches };
+                using var alpha = _hasAlpha ? new JpegXlAlphaEncoder(pixels, _bitsPerSample, _encoder.Effort, header.PassCount, Options.Configuration.EffectiveMaxDegreeOfParallelism, Options.Scope, CancellationToken) : null;
+                encoder.Encode(pixels, writer, sizes, alpha);
                 owned = null;
                 return new EncodedFrame(writer, sizes, duration, layout);
             }
             finally
             {
                 owned?.Dispose();
-                copy?.Dispose();
             }
+        }
+
+        /// <summary>Compresses the hidden frame that holds the patches of a frame: its header and its sections.</summary>
+        private byte[] CompressAtlas(JpegXlPatchEncoder patches)
+        {
+            using var sections = new LsbBitWriter(Options.Scope);
+            var sizes = new List<int>();
+            patches.EncodeAtlas(sections, sizes, _hasAlpha, _encoder.Effort, Options.Configuration.EffectiveMaxDegreeOfParallelism, EndSection);
+            using var header = new LsbBitWriter(Options.Scope);
+            JpegXlHeaderWriter.WriteReferenceFrameHeader(header, _hasAlpha, patches.AtlasSize, JpegXlPatchEncoder.Slot);
+            JpegXlHeaderWriter.WriteToc(header, CollectionsMarshal.AsSpan(sizes));
+            return [.. header.WrittenSpan, .. sections.WrittenSpan];
         }
 
         private static void EndSection(LsbBitWriter writer, List<int> sizes, ref int total)
@@ -1050,6 +1116,9 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
             public uint Duration { get; }
 
             public JpegXlFrameLayout Layout { get; }
+
+            /// <summary>Gets or sets the hidden frame that holds the patches of the frame, or <see langword="null"/>.</summary>
+            public byte[]? Atlas { get; set; }
 
             public void Dispose()
             {

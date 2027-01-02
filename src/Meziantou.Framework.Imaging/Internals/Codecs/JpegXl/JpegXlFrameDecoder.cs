@@ -92,7 +92,7 @@ internal sealed class JpegXlFrameDecoder
     /// </summary>
     public static bool CanWriteRows(JpegXlImageHeader image, JpegXlFrameHeader frame)
         => JpegXlRowDecoder.IsSupported(frame) && image.ExtraChannels.Length == 0 && frame.Upsampling == 1 && frame.ChromaSubsampling == default
-            && (frame.Flags & (JpegXlFrameHeader.FlagNoise | JpegXlFrameHeader.FlagPatches | JpegXlFrameHeader.FlagSplines)) == 0;
+            && (frame.Flags & (JpegXlFrameHeader.FlagNoise | JpegXlFrameHeader.FlagSplines)) == 0;
 
     /// <summary>
     /// Decodes a frame of several sections from its first sections: <c>LfGlobal</c>, the LF groups, <c>HfGlobal</c> and the
@@ -351,6 +351,9 @@ internal sealed class JpegXlFrameDecoder
                     lfImage.SetPlane(c, varDct.DetachLf(c), varDct.BlocksWide, varDct.BlocksHigh, horizontalShift: 0, verticalShift: 0);
                 }
 
+                lfImage.Patches = patches;
+                patches = null;
+
                 ownedResult = null;
                 return lfImage;
             }
@@ -391,7 +394,7 @@ internal sealed class JpegXlFrameDecoder
             }
             else if (_rowOutput is not null)
             {
-                _rowOutput.Write(() => JpegXlRowDecoder.Decode(frame, varDct!, _maxDegreeOfParallelism, (reader, worker, group) => DecodeGroupPasses(reader, worker, modular, tree, group, passCount), _rowOutput, _scope, _cancellationToken));
+                _rowOutput.Write(patches, () => JpegXlRowDecoder.Decode(frame, varDct!, _maxDegreeOfParallelism, (reader, worker, group) => DecodeGroupPasses(reader, worker, modular, tree, group, passCount), _rowOutput, _scope, _cancellationToken));
             }
             else if (workers == 1)
             {

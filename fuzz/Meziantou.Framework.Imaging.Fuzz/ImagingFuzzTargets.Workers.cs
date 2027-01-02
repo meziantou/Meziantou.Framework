@@ -30,6 +30,11 @@ public static partial class ImagingFuzzTargets
             yield return EncodeSeed("exr-piz-tiles", halves, new OpenExrEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported, Compression = OpenExrCompression.Piz, Tiling = new OpenExrTiling { TileWidth = 64, TileHeight = 48 } });
         }
 
+        using (var shapes = CreateShapesSeedImage(300, 1000))
+        {
+            yield return EncodeSeed("jxl-patches", shapes, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Effort = 1 });
+        }
+
         // Two LF groups of JPEG XL (2,048 pixels)
         using (var wide = CreateWorkersSeedImage(2100, 32))
         {

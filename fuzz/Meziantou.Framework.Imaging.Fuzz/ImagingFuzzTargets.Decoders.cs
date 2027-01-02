@@ -178,6 +178,7 @@ public static partial class ImagingFuzzTargets
     [FuzzSeedSource(nameof(GetJpegXlFileSeeds))]
     [FuzzSeedSource(nameof(GetJpegXlConformanceSeeds))]
     [FuzzSeedSource(nameof(GetJpegXlNoiseSeeds))]
+    [FuzzSeedSource(nameof(GetJpegXlPatchesSeeds))]
     [FuzzDictionary(nameof(JpegXlDecoderTokens))]
     internal static void JpegXlDecoder(ReadOnlySpan<byte> data) => DecoderChecks.Check(data, [ImageFormat.JpegXl]);
 

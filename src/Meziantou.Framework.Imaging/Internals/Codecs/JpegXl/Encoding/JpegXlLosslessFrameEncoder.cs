@@ -90,14 +90,15 @@ internal sealed class JpegXlLosslessFrameEncoder : IDisposable
     /// <param name="scope">The scope of the working memory.</param>
     /// <param name="cancellationToken">The token checked between groups.</param>
     /// <param name="pass">The pass whose groups hold the samples.</param>
-    public JpegXlLosslessFrameEncoder(int width, int height, int colorChannelCount, bool hasAlpha, int bitDepth, int effort, int maxDegreeOfParallelism, Action<JpegXlModularImage, int, int, int, int> load, AllocationScope scope, CancellationToken cancellationToken, int pass = 0)
+    /// <param name="settings">What is searched, or <see langword="null"/> for the settings of the effort.</param>
+    public JpegXlLosslessFrameEncoder(int width, int height, int colorChannelCount, bool hasAlpha, int bitDepth, int effort, int maxDegreeOfParallelism, Action<JpegXlModularImage, int, int, int, int> load, AllocationScope scope, CancellationToken cancellationToken, int pass = 0, Settings? settings = null)
     {
         _width = width;
         _height = height;
         _colorChannelCount = colorChannelCount;
         _channelCount = colorChannelCount + (hasAlpha ? 1 : 0);
         _bitDepth = bitDepth;
-        _settings = colorChannelCount == 0 ? Settings.GetAlpha(effort, (long)width * height, bitDepth) : Settings.Get(effort);
+        _settings = settings ?? (colorChannelCount == 0 ? Settings.GetAlpha(effort, (long)width * height, bitDepth) : Settings.Get(effort));
         _maxDegreeOfParallelism = maxDegreeOfParallelism;
         _load = load;
         _scope = scope;
@@ -110,6 +111,9 @@ internal sealed class JpegXlLosslessFrameEncoder : IDisposable
             _values = new Av1PooledArray<ulong>?[GroupCount + 1];
         }
     }
+
+    /// <summary>Gets a value indicating whether the samples are signed: the 16-bit differences of an XYB frame, whose first channel is Y.</summary>
+    public bool HasSignedSamples { get; init; }
 
     private int GroupCount => _columns * _rows;
 
@@ -507,7 +511,8 @@ internal sealed class JpegXlLosslessFrameEncoder : IDisposable
     /// <summary>
     /// Chooses the transform of the frame. A palette of the colors (alpha included) when there are few of them; between 64
     /// colors and the largest palette of the effort, the palette unless a small tree learned on each estimates it much larger
-    /// (<see cref="PaletteTrialMargin"/>). The color transform of three color channels is the one whose residuals with the
+    /// (<see cref="PaletteTrialMargin"/>); the differences of the patches are made of few values, which are not smooth, and
+    /// always have a palette when they can. The color transform of three color channels is the one whose residuals with the
     /// gradient predictor are the smallest over the groups.
     /// </summary>
     private void ChooseTransform()
@@ -523,7 +528,7 @@ internal sealed class JpegXlLosslessFrameEncoder : IDisposable
         {
             var palette = _palette;
             var indexes = _paletteIndexes;
-            if (hasPalette && palette!.Length / _channelCount <= AlwaysPaletteColors)
+            if (hasPalette && (palette!.Length / _channelCount <= AlwaysPaletteColors || HasSignedSamples))
                 return;
 
             _palette = null;
@@ -629,7 +634,8 @@ internal sealed class JpegXlLosslessFrameEncoder : IDisposable
             _paletteIndexes[sorted[i]] = i;
             for (var c = 0; c < _channelCount; c++)
             {
-                _palette[(c * count) + i] = (int)((sorted[i] >> (16 * c)) & 0xFFFF);
+                var sample = (sorted[i] >> (16 * c)) & 0xFFFF;
+                _palette[(c * count) + i] = HasSignedSamples ? (short)sample : (int)sample;
             }
         }
 
@@ -713,16 +719,16 @@ internal sealed class JpegXlLosslessFrameEncoder : IDisposable
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         public ulong Get(int index)
         {
-            ulong color = (uint)_channel0[index];
+            ulong color = (ushort)_channel0[index];
             if (_channelCount > 1)
             {
-                color |= (ulong)(uint)_channel1[index] << 16;
+                color |= (ulong)(ushort)_channel1[index] << 16;
                 if (_channelCount > 2)
                 {
-                    color |= (ulong)(uint)_channel2[index] << 32;
+                    color |= (ulong)(ushort)_channel2[index] << 32;
                     if (_channelCount > 3)
                     {
-                        color |= (ulong)(uint)_channel3[index] << 48;
+                        color |= (ulong)(ushort)_channel3[index] << 48;
                     }
                 }
             }
@@ -733,6 +739,10 @@ internal sealed class JpegXlLosslessFrameEncoder : IDisposable
 
     private long GetLuma(ulong color)
     {
+        // The first channel of an XYB frame is Y
+        if (HasSignedSamples)
+            return (short)color;
+
         if (_colorChannelCount <= 1)
             return (long)(color & 0xFFFF);
 
@@ -1281,6 +1291,18 @@ internal sealed class JpegXlLosslessFrameEncoder : IDisposable
 
             int Learn(int divisor, int max) => (int)Math.Clamp(sampleCount / divisor, MinLearnedSamples, max);
         }
+
+        /// <summary>
+        /// The settings of the atlas of the patches of a VarDCT frame: the indexes of a small palette, which the values of
+        /// the neighbors predict, without order between them that other predictors would use.
+        /// </summary>
+        /// <param name="effort">The effort.</param>
+        public static Settings GetPatches(int effort) => effort switch
+        {
+            <= 5 => new(32 * 1024, [6, 7, 8, 10, 11, 12, 13, 14], [0, 1, 2], 128, 32, 40, 64, true, 0, 4096),
+            6 => new(64 * 1024, [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], [GradientPredictor, 0, 1, 2, 4], 128, 32, 40, 128, true, 0, 4096),
+            _ => Get(effort - 2),
+        };
 
         public static Settings Get(int effort) => effort switch
         {

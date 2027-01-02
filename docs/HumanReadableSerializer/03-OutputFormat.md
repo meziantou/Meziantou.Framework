@@ -260,7 +260,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- A path is made of property names (`.Manager`, or `["my key"]` when the name is not an identifier, such as a dictionary key with a space) and item indexes (`[0]`). The entries of a dictionary written as a list of entries (see [Dictionaries and sets](#dictionaries-and-sets)) are items with a `Key` and a `Value`: `$[0].Value`.
+- A path is made of property names (`.Manager`, or `["my key"]` when the name is not an identifier, such as a dictionary key with a space) and item indexes (`[0]`). A double quote, a backslash, a line break or a control character of a name is escaped (`["a\"b"]`, `["a\nb"]`, `["a\u2028b"]`), so a path is always on one line. The entries of a dictionary written as a list of entries (see [Dictionaries and sets](#dictionaries-and-sets)) are items with a `Key` and a `Value`: `$[0].Value`.
 - Strings and values written on one line are never part of a cycle. Structs are not tracked, but the objects they reference are: `$.Pair.Owner refers to $`.
 - A converter takes part in the detection when it writes the nested values with `HumanReadableSerializer.Serialize` or calls a converter derived from [HumanReadableConverter\<T\>](cref:Meziantou.Framework.HumanReadable.HumanReadableConverter{T}). See [Converters](05-Converters.md#write-an-object-or-a-list).
 

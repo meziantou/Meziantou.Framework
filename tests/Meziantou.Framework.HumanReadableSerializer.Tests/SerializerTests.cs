@@ -2509,6 +2509,64 @@ public sealed partial class SerializerTests : SerializerTestsBase
             """);
     }
 
+    [Theory]
+    [InlineData("a\"b", """["a\"b"]""")]
+    [InlineData("a\\b", """["a\\b"]""")]
+    [InlineData("a\\\"b", """["a\\\"b"]""")]
+    [InlineData("a\tb", """["a\tb"]""")]
+    [InlineData("a\0b", """["a\u0000b"]""")]
+    [InlineData("a\u001Fb", """["a\u001Fb"]""")]
+    [InlineData("é b", """["é b"]""")]
+    public void Cycle_KeyWithSpecialCharacters_IsEscapedInThePath(string key, string expectedSegment)
+    {
+        var node = new CycleNode { Name = "a" };
+        node.Next = node;
+        var value = new Dictionary<string, object>(StringComparer.Ordinal) { [key] = node };
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(value));
+        Assert.Equal($"Cycle detected: ${expectedSegment}.Next refers to ${expectedSegment} (CycleNode).", exception.Message);
+
+        var options = new HumanReadableSerializerOptions { CycleHandling = HumanReadableCycleHandling.WriteMarker };
+        AssertSerialization(value, options, $"{key}:\n  Name: a\n  Next: <cycle: ${expectedSegment}>");
+    }
+
+    [Fact]
+    public void Cycle_MemberNameWithLineBreaks_IsWrittenOnOneLine()
+    {
+        var child = new CycleNode { Name = "a" };
+        child.Next = child;
+        var value = new CycleRenamedMember { Child = child };
+
+        const string ExpectedPath = """$["a\r\n\f\u0085\u2028\u2029b"]""";
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(value));
+        Assert.Equal($"Cycle detected: {ExpectedPath}.Next refers to {ExpectedPath} (CycleNode).", exception.Message);
+
+        var options = new HumanReadableSerializerOptions { CycleHandling = HumanReadableCycleHandling.WriteMarker };
+        Assert.EndsWith($"\n  Name: a\n  Next: <cycle: {ExpectedPath}>", HumanReadableSerializer.Serialize(value, options));
+    }
+
+    [Fact]
+    public void Cycle_ItemLabelWithLineBreak_IsWrittenOnOneLine()
+    {
+        var options = new HumanReadableSerializerOptions { CycleHandling = HumanReadableCycleHandling.WriteMarker };
+        var node = new CycleNode { Name = "a" };
+        node.Next = node;
+
+        Assert.EndsWith("Next: <cycle: $[my label]>", Serialize("my label"));
+        Assert.EndsWith("""Next: <cycle: $["my\nlabel"]>""", Serialize("my\nlabel"));
+
+        string Serialize(string label)
+        {
+            using var writer = new HumanReadableTextWriter(options);
+            writer.StartArray();
+            writer.StartArrayItem(label);
+            HumanReadableSerializer.Serialize(writer, node, options);
+            writer.EndArrayItem();
+            writer.EndArray();
+            return writer.ToString();
+        }
+    }
+
     [Fact]
     public void SharedInstanceWithoutCycle_IsWrittenEachTime()
     {
@@ -5500,6 +5558,12 @@ public sealed partial class SerializerTests : SerializerTestsBase
     {
         public string? Name { get; set; }
         public CycleNode? Next { get; set; }
+    }
+
+    private sealed class CycleRenamedMember
+    {
+        [HumanReadablePropertyName("a\r\n\f\u0085\u2028\u2029b")]
+        public CycleNode? Child { get; set; }
     }
 
     private sealed class CycleCustomer

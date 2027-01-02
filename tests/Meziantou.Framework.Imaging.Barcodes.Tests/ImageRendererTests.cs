@@ -2883,7 +2883,79 @@ public sealed class ImageRendererTests
             {
                 Assert.Equal(GetRuns(width, x => binary.IsDark(x, y)), binary.GetRowRuns(y, buffer).ToArray());
             }
+
+            // The columns of the images that are not too wide are in 16 bits. The buffer has no more columns than needed.
+            var changes = new int[width + 1];
+            var narrowChanges = new ushort[width + 1];
+            for (var y = 0; y < height; y++)
+            {
+                var expected = Enumerable.Range(0, width).Where(x => binary.IsDark(x, y) != binary.IsDark(x - 1, y)).ToArray();
+                Assert.Equal(expected, changes[..binary.GetRowChanges(y, changes.AsSpan())]);
+                Assert.Equal(expected, Array.ConvertAll(narrowChanges[..binary.GetRowChanges(y, narrowChanges.AsSpan())], x => (int)x));
+            }
         }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void BinaryImage_ColumnBits_MatchThePixelsOfEachColumn()
+    {
+        const int GuaranteedPixels = Internal.BinaryImage.MaximumColumnRuns + 1;
+        var random = new Random(42);
+        foreach (var (width, height) in new[] { (1, 1), (3, 7), (16, 8), (17, 9), (33, 64), (40, 65), (5, 300) })
+        {
+            using var binary = CreateBinaryImage(width, height, (x, y) => x % 3 is 0 ? random.Next(2) is 0 : x % 3 is 1);
+
+            // From the top to the bottom, as the locators do, then in any order
+            foreach (var y in Enumerable.Range(0, height).Concat(Enumerable.Range(0, 100).Select(_ => random.Next(height))))
+            {
+                var x = random.Next(width);
+                var up = binary.GetColumnBitsUp(x, y);
+                var down = binary.GetColumnBitsDown(x, y);
+                for (var i = 0; i < GuaranteedPixels; i++)
+                {
+                    Assert.Equal(binary.IsDark(x, y - i), (up >> (63 - i) & 1) is not 0);
+                    Assert.Equal(binary.IsDark(x, y + i), (down >> i & 1) is not 0);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void PatternFinder_CountsTheRunsOfAColumn()
+    {
+        // The runs read from the bits of a column are the ones read pixel by pixel, up to the edges of the image and to the limit
+        var random = new Random(42);
+        var found = 0;
+        for (var iteration = 0; iteration < 20_000; iteration++)
+        {
+            var maximumRun = random.Next(1, 30);
+            var pixels = new byte[random.Next(1, 100)];
+            for (var (i, dark) = (0, true); i < pixels.Length; dark = !dark)
+            {
+                for (var run = random.Next(1, maximumRun + 1); run > 0 && i < pixels.Length; run--)
+                {
+                    pixels[i++] = dark ? (byte)1 : (byte)0;
+                }
+            }
+
+            var limit = random.Next(1, Internal.BinaryImage.MaximumColumnRuns + 1);
+            var expected = Internal.PatternFinder.TryCountRuns(pixels, 0, 1, Math.Min(pixels.Length, limit), pixels.Length, out var center, out var light, out var lastDark);
+
+            using var down = CreateBinaryImage(1, pixels.Length, (_, y) => pixels[y] is not 0);
+            Assert.Equal(expected, Internal.PatternFinder.TryCountRunsDown(down.GetColumnBitsDown(0, 0), limit, out var centerDown, out var lightDown, out var darkDown));
+            using var up = CreateBinaryImage(1, pixels.Length, (_, y) => pixels[^(y + 1)] is not 0);
+            Assert.Equal(expected, Internal.PatternFinder.TryCountRunsUp(up.GetColumnBitsUp(0, pixels.Length - 1), limit, out var centerUp, out var lightUp, out var darkUp));
+            if (expected)
+            {
+                found++;
+                Assert.Equal((center, light, lastDark), (centerDown, lightDown, darkDown));
+                Assert.Equal((center, light, lastDark), (centerUp, lightUp, darkUp));
+            }
+        }
+
+        Assert.InRange(found, 1000, 19_000);
     }
 
     [Fact]

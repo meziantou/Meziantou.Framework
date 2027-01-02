@@ -42,6 +42,7 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
 
     /// <summary>The namespace nodes being enumerated, when the current node is one of them.</summary>
     private NavigatorNode[]? _namespaces;
+    private XPathNamespaceScope _namespaceScope;
     private int _namespaceIndex;
 
     /// <summary>Creates a navigator positioned on <paramref name="node"/>, or on the closest ancestor that is a node to XPath.</summary>
@@ -68,6 +69,7 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
         _tree = other._tree;
         _current = other._current;
         _namespaces = other._namespaces;
+        _namespaceScope = other._namespaceScope;
         _namespaceIndex = other._namespaceIndex;
     }
 
@@ -142,6 +144,7 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
 
         _current = navigator._current;
         _namespaces = navigator._namespaces;
+        _namespaceScope = navigator._namespaceScope;
         _namespaceIndex = navigator._namespaceIndex;
         return true;
     }
@@ -165,31 +168,56 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
         if (_namespaces is not null || _current.NodeType != XPathNodeType.Element)
             return false;
 
-        var namespaces = _current.GetNamespaces(namespaceScope, _tree.XmlNamespace);
-        if (namespaces.Length == 0)
-            return false;
-
-        _namespaces = namespaces;
-        _namespaceIndex = 0;
-        return true;
+        return MoveToNamespace(_current.GetNamespaces(namespaceScope, _tree.XmlNamespace), namespaceScope, index: 0);
     }
 
     public override bool MoveToNextNamespace(XPathNamespaceScope namespaceScope)
     {
-        if (_namespaces is null || _namespaceIndex + 1 >= _namespaces.Length)
+        if (_namespaces is null)
             return false;
 
-        // The namespace nodes an element declares come first, and the xml one last
-        var isInScope = namespaceScope switch
-        {
-            XPathNamespaceScope.Local => _namespaceIndex + 1 < _current.GetNamespaces(XPathNamespaceScope.Local, _tree.XmlNamespace).Length,
-            XPathNamespaceScope.ExcludeXml => !ReferenceEquals(_namespaces[_namespaceIndex + 1], _tree.XmlNamespace),
-            _ => true,
-        };
-        if (!isInScope)
+        if (namespaceScope == _namespaceScope)
+            return MoveToNamespace(_namespaces, namespaceScope, _namespaceIndex + 1);
+
+        var node = _namespaces[_namespaceIndex];
+        var namespaces = _current.GetNamespaces(namespaceScope, _tree.XmlNamespace);
+        var index = Array.IndexOf(namespaces, node);
+        if (index >= 0)
+            return MoveToNamespace(namespaces, namespaceScope, index + 1);
+
+        // An inherited node is after the local ones, and the xml one after all of them
+        if (_namespaceScope != XPathNamespaceScope.Local || ReferenceEquals(node, _tree.XmlNamespace))
             return false;
 
-        _namespaceIndex++;
+        // Only the local scope has the removed bindings (xmlns=""), after the other declarations: the inherited nodes follow
+        return MoveToNamespace(namespaces, namespaceScope, Array.FindIndex(_namespaces, static declaration => declaration.Value.Length == 0));
+    }
+
+    public override bool MoveToNamespace(string name)
+    {
+        if (_namespaces is not null || _current.NodeType != XPathNodeType.Element)
+            return false;
+
+        // A binding the element removes (xmlns="") is only in the local scope
+        return MoveToNamespace(name, XPathNamespaceScope.All) || MoveToNamespace(name, XPathNamespaceScope.Local);
+    }
+
+    private bool MoveToNamespace(string name, XPathNamespaceScope namespaceScope)
+    {
+        var namespaces = _current.GetNamespaces(namespaceScope, _tree.XmlNamespace);
+        var index = Array.FindIndex(namespaces, node => node.LocalName == name);
+
+        return index >= 0 && MoveToNamespace(namespaces, namespaceScope, index);
+    }
+
+    private bool MoveToNamespace(NavigatorNode[] namespaces, XPathNamespaceScope namespaceScope, int index)
+    {
+        if (index >= namespaces.Length)
+            return false;
+
+        _namespaces = namespaces;
+        _namespaceScope = namespaceScope;
+        _namespaceIndex = index;
         return true;
     }
 
@@ -376,6 +404,9 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
         /// <summary>Gets the namespaces in scope of an element, which it shares with its parent when it declares none.</summary>
         public NamespaceScope? Namespaces { get; init; }
 
+        /// <summary>Gets a value indicating whether an element declares the xml namespace, which is in scope whether it is declared or not.</summary>
+        public bool DeclaresXmlNamespace { get; init; }
+
         public NavigatorNode? FirstAttribute { get; set; }
         public NavigatorNode? FirstChild { get; set; }
         public NavigatorNode? NextSibling { get; set; }
@@ -387,7 +418,11 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
         public NavigatorNode[] GetNamespaces(XPathNamespaceScope scope, NavigatorNode xmlNamespace)
         {
             if (scope == XPathNamespaceScope.Local)
-                return Namespaces is null || ReferenceEquals(Namespaces, Parent?.Namespaces) ? [] : Namespaces.Declarations;
+            {
+                var declarations = Namespaces is null || ReferenceEquals(Namespaces, Parent?.Namespaces) ? [] : Namespaces.Declarations;
+
+                return DeclaresXmlNamespace ? [.. declarations, xmlNamespace] : declarations;
+            }
 
             var includesXml = scope == XPathNamespaceScope.All;
             if (Namespaces is null)
@@ -587,6 +622,7 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
             // A name can use a prefix its own tag declares further on, so the declarations are read first
             List<KeyValuePair<string, string?>>? hiddenBindings = null;
             OrderedDictionary<string, NavigatorNode>? declarations = null;
+            var declaresXmlNamespace = false;
             foreach (var attribute in attributes)
             {
                 if (!TryGetDeclaredPrefix(attribute.Name, out var declaredPrefix))
@@ -596,7 +632,12 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
                 hiddenBindings.Add(new(declaredPrefix, _bindings.GetValueOrDefault(declaredPrefix)));
                 _bindings[declaredPrefix] = attribute.Value;
 
-                // XPath always has the xml namespace, whether it is declared or not
+                // XPath always has the xml namespace, whether it is declared or not: its node is shared by every element
+                if (declaredPrefix is "xml" && attribute.Value is XmlNamespaceUri)
+                {
+                    declaresXmlNamespace = true;
+                }
+
                 if (declaredPrefix is "xml" or "xmlns")
                     continue;
 
@@ -628,6 +669,7 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
                 Syntax = element,
                 Parent = parent.Node,
                 Namespaces = namespaces,
+                DeclaresXmlNamespace = declaresXmlNamespace,
                 Order = _order++,
             };
             AddChild(parent, node);

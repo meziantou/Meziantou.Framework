@@ -67,7 +67,7 @@ public static class EditingFuzzTargets
     private static readonly (int Dialect, string Text)[] Scripts =
     [
         (0, "a & b"), (0, "a &"), (0, "a\nb # c\n"), (0, "cat <<E\nx\nE"), (0, "cat <<E\nx\nE\nb"), (1, "a; b & c"), (2, "a; b"),
-        (3, "a; b\nc"), (4, "a & b\r\nc"), (4, "if exist x (a) & b"), (4, "for %%i in (1 2) do (a)"), (4, ":label\r\na"), (4, "a | rem x\r\nb"),
+        (3, "a; b\nc"), (3, "a --% b  \nc --% d\t"), (4, "a & b\r\nc"), (4, "if exist x (a) & b"), (4, "for %%i in (1 2) do (a)"), (4, ":label\r\na"), (4, "a | rem x\r\nb"),
     ];
 
     private static readonly string[] Tokens =
@@ -145,7 +145,7 @@ public static class EditingFuzzTargets
         CheckChanges(tree, edited);
         if (edited is JsonSyntaxTree)
         {
-            CheckDuplicateNames(edited, editedText);
+            CheckDiagnostics(edited, editedText);
         }
     }
 
@@ -275,16 +275,13 @@ public static class EditingFuzzTargets
         }
     }
 
-    /// <summary>Whether a name is used twice is known without parsing the edited document again.</summary>
-    private static void CheckDuplicateNames(SyntaxTree edited, string text)
+    /// <summary>An edited tree reports the diagnostics of its text, and so does its root.</summary>
+    private static void CheckDiagnostics(SyntaxTree edited, string text)
     {
-        var parsed = JsonSyntaxTree.ParseText(text);
-        if (parsed.GetDiagnostics().Any(IsError) || edited.GetDiagnostics().Any(IsError))
-            return;
+        var expected = Describe(JsonSyntaxTree.ParseText(text).GetDiagnostics());
+        FuzzAssert.Equal(expected, Describe(edited.GetDiagnostics()), $"The edited tree and a parse of {FuzzAssert.Format(text)} do not report the same diagnostics");
+        FuzzAssert.Equal(expected, Describe(edited.GetDiagnostics(edited.GetRoot())), $"The root of the edited tree and a parse of {FuzzAssert.Format(text)} do not report the same diagnostics");
 
-        FuzzAssert.Equal(Describe(parsed), Describe(edited), $"The edited tree and a parse of {FuzzAssert.Format(text)} do not report the same names");
-
-        static bool IsError(Diagnostic diagnostic) => diagnostic.Severity == DiagnosticSeverity.Error;
-        static string Describe(SyntaxTree tree) => string.Join(' ', tree.GetDiagnostics().Select(diagnostic => $"{diagnostic.Id}{diagnostic.Location.SourceSpan}").Order(StringComparer.Ordinal));
+        static string Describe(IEnumerable<Diagnostic> diagnostics) => string.Join(' ', diagnostics.Select(diagnostic => $"{diagnostic.Id}{diagnostic.Location.SourceSpan}"));
     }
 }

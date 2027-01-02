@@ -16,7 +16,7 @@ public static class CssFuzzTargets
     private static readonly string[] Tokens =
     [
         "@media ", "@supports ", "@import ", "@font-face", "@keyframes ", "@layer ", "@container ", "@page", "@namespace ", "@charset \"utf-8\";", "@scope", "@property --x",
-        "unicode-range", "U+0025-00FF", "u+4??", "!important", "url(", "url(\"", "/*", "*/", "<!--", "-->", ":hover", "::before", ":nth-child(", ":nth-last-of-type(", "2n+1", "-n+3", "odd", "even", " of ",
+        "unicode-range", "U+0025-00FF", "u+4??", "!important", "url(", "url(\"", "/*", "*/", "<!--", "-->", ":hover", "::before", ":nth-child(", ":nth-last-of-type(", ":heading(", "1.5", ":local-link(", "::picker(select)", "::picker(", "2n+1", "-n+3", "2147483648", "odd", "even", " of ",
         ":is(", ":where(", ":not(", ":has(", ":lang(", ":host(", "::part(", "[", "]", "=", "~=", "|=", "^=", "$=", "*=", " i]", " s]", "||", "|", ">", "+", "~", "&", "*",
         "{", "}", "(", ")", ";", ":", ",", "\\", "\\31 ", "\"", "'", "#", "#id", ".", ".cls", "-", "--", "--x", "1e3", "-.5", "10px", "50%", "1\\70x",
         "@color-profile ", "@custom-selector ", ":--x", "::marker", "::first-letter", "::slotted(", "style(", "selector(", "not(", "entry ", "scroll ", "initial", "default", "layer(", "\uFEFF", "\u00A0", "\u2014",
@@ -45,6 +45,8 @@ public static class CssFuzzTargets
             CheckToken(token);
         }
 
+        CheckHeadings(root);
+        CheckAnPlusB(root);
         var diagnostics = tree.GetDiagnostics().ToArray();
         CheckDiagnostics(diagnostics, text);
         CheckByteOrderMark(diagnostics, text, options);
@@ -122,6 +124,40 @@ public static class CssFuzzTargets
                     FuzzAssert.Equal("!", covered.ToString(), "An invalid !important is not reported at its '!'");
                     break;
             }
+        }
+    }
+
+    /// <summary>The levels of a <c>:heading()</c> without diagnostics are integers.</summary>
+    private static void CheckHeadings(CssStyleSheetSyntax root)
+    {
+        foreach (var selector in root.DescendantNodes().OfType<CssFunctionalPseudoSelectorSyntax>())
+        {
+            if (selector.IsPseudoElement || !selector.Name.Equals("heading", StringComparison.OrdinalIgnoreCase) || selector.ContainsDiagnostics || selector.Argument is null)
+                continue;
+
+            foreach (var token in selector.Argument.DescendantTokens())
+            {
+                FuzzAssert.True(token.Kind() is SyntaxKind.CommaToken || token.IsInteger(), $"{FuzzAssert.Format(selector.ToString())} has the level {FuzzAssert.Format(token.Text)}");
+            }
+        }
+    }
+
+    /// <summary>The whitespace around the offset of An+B does not change A and B, although it changes the tokens.</summary>
+    private static void CheckAnPlusB(CssStyleSheetSyntax root)
+    {
+        foreach (var anPlusB in root.DescendantNodes().OfType<CssAnPlusBSyntax>())
+        {
+            if (!anPlusB.IsValid)
+                continue;
+
+            var compact = string.Concat(anPlusB.Tokens.Select(token => token.Text));
+            var sign = compact.LastIndexOfAny(['+', '-']);
+            if (sign <= 0 || compact[sign - 1] is not ('n' or 'N') || sign == compact.Length - 1 || compact.AsSpan(sign + 1).ContainsAnyExceptInRange('0', '9'))
+                continue;
+
+            var spaced = $"{compact.AsSpan(0, sign)} {compact[sign]} {compact.AsSpan(sign + 1)}";
+            var other = CssSyntaxTree.ParseText(":nth-child(" + spaced + "){}").GetRoot().DescendantNodes().OfType<CssAnPlusBSyntax>().Single();
+            FuzzAssert.Equal((anPlusB.A, anPlusB.B), (other.A, other.B), $"{FuzzAssert.Format(anPlusB.ToString())} and {FuzzAssert.Format(spaced)} are not the same An+B");
         }
     }
 
@@ -221,6 +257,8 @@ public static class CssFuzzTargets
         yield return FuzzSeed.FromText("unmatched-closers", [0, 0], "a{ color: calc(1px + 2px)); b: ( ] ) ] ! x; --x: { ) } a ! b; y:f(!) !; }");
         yield return FuzzSeed.FromText("style-ranges", [0, 0], "@container style(--x > 10px) and style((1px < --y <= calc(2px) a)) or style(--z = ) { a {} }");
         yield return FuzzSeed.FromText("pseudo-elements", [0, 0], "a:not(::before), a::before b, ::before::marker, :has(:not(:has(b))), :is(::after, c), ::slotted(d::before) {} a:is(::before):hover{} @scope (a::before) {}");
+        yield return FuzzSeed.FromText("pseudo-arguments", [0, 0], ":heading(0, -1), :heading(1.5), :heading(1e0,), :local-link(1), :local-link(-1), ::picker(SELECT), ::picker(foo) {}");
+        yield return FuzzSeed.FromText("an-plus-b-limits", [0, 0], ":nth-child(n-2147483648), :nth-child(2n- 2147483648), :nth-child(-n - 2147483648), :nth-child(+n -2147483649), :nth-child(n+2147483648) {}");
         yield return FuzzSeed.FromText("nested-failures", [0, 0], "@media ((((a b c) x) x) x) {} @supports (f([a (b] c) x) x) {} :is(:is(:is(a !) !) !) {}");
         yield return FuzzSeed.FromText("nested-rules-like-declarations", [0, 0], "a { b:hover {} b:hover {} b:hover {} c:d {} e } f:g {} h:i {}");
         yield return FuzzSeed.FromText("timeline-ranges", [0, 0], "@keyframes k { entry 150% {} entry -10%, scroll 10% {} 150% {} }");

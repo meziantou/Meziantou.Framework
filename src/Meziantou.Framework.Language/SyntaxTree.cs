@@ -42,6 +42,10 @@ public abstract class SyntaxTree
 
     /// <summary>Returns a tree whose root is <paramref name="root"/> and whose text is the text of that root.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="root"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="root"/> is not the type of root of this language. A Markdown tree takes any Markdown node, and reads its
+    /// text as a document.
+    /// </exception>
     public SyntaxTree WithRoot(SyntaxNode root)
     {
         ArgumentNullException.ThrowIfNull(root);

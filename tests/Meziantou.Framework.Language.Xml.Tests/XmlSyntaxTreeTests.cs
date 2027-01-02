@@ -2540,6 +2540,29 @@ public sealed class XmlSyntaxTreeTests
     }
 
     [Fact]
+    public void SyntaxFactory_ProcessingInstructionDataKeepsItsTrailingWhitespace()
+    {
+        var text = SyntaxFactory.XmlProcessingInstruction("p", "a \n").ToFullString();
+
+        Assert.Equal("<?p a \n?>", text);
+        Assert.Equal("a \n", Assert.IsType<XmlProcessingInstructionSyntax>(XmlSyntaxTree.ParseText(text + "<x/>").GetRoot().Nodes[0]).Data);
+        Assert.Null(SyntaxFactory.XmlProcessingInstruction("p", "").Data);
+        Assert.Equal("<?p?>", SyntaxFactory.XmlProcessingInstruction("p", "a").WithData("").ToFullString());
+    }
+
+    [Theory]
+    [InlineData(" a")]
+    [InlineData("\ta")]
+    [InlineData("\na")]
+    [InlineData("\ra")]
+    [InlineData(" ")]
+    public void SyntaxFactory_RejectsProcessingInstructionDataThatStartsWithWhitespace(string data)
+    {
+        Assert.Throws<ArgumentException>(nameof(data), () => SyntaxFactory.XmlProcessingInstruction("p", data));
+        Assert.Throws<ArgumentException>(nameof(data), () => SyntaxFactory.XmlProcessingInstruction("p", "a").WithData(data));
+    }
+
+    [Fact]
     public void SyntaxFactory_RejectsWhatXmlCannotRepresent()
     {
         Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlComment("a--><x/>"));
@@ -2864,6 +2887,15 @@ public sealed class XmlSyntaxTreeTests
     }
 
     [Fact]
+    public void WithRoot_RefusesARootThatIsNotADocument()
+    {
+        SyntaxTree tree = XmlSyntaxTree.ParseText("<a/>");
+
+        Assert.Throws<ArgumentException>("root", () => tree.WithRoot(SyntaxFactory.XmlEmptyElement("b")));
+        Assert.Equal("<b/>", tree.WithRoot(XmlSyntaxTree.ParseText("<b/>").GetRoot()).GetText().Text);
+    }
+
+    [Fact]
     public void IsEquivalentTo_IsFalseForAnotherLanguage()
     {
         var tree = XmlSyntaxTree.ParseText("<a/>");
@@ -3003,6 +3035,126 @@ public sealed class XmlSyntaxTreeTests
         Assert.Equal("xmlns:p", declaration.Name);
         Assert.Equal("u", declaration.CreateNavigator().Value);
         Assert.Equal(XPathNodeType.Namespace, declaration.CreateNavigator().NodeType);
+    }
+
+    public static TheoryData<string> NamespaceDocuments =>
+    [
+        "<a xmlns:p='u'><b xmlns='' xmlns:q='w'/></a>",
+        "<a xmlns='u' xmlns:p='v'><b xmlns='' xmlns:q='w'/></a>",
+        "<a xmlns='u' xmlns:p='v' xmlns:q='w'><b xmlns:p='x' xmlns:r='y'/></a>",
+        "<a xmlns:p='u'><b xmlns:q='w'/></a>",
+        "<a><b/></a>",
+        "<r xmlns:xml='http://www.w3.org/XML/1998/namespace'/>",
+        "<r xmlns:xml='http://www.w3.org/XML/1998/namespace' xmlns:p='u'/>",
+        "<a xmlns:xml='http://www.w3.org/XML/1998/namespace'><b/></a>",
+    ];
+
+    [Theory]
+    [MemberData(nameof(NamespaceDocuments))]
+    [InlineData("<a xmlns:p='u'><b xmlns:xml='http://www.w3.org/XML/1998/namespace'/></a>")]
+    [InlineData("<a xmlns='u'><b xmlns=''/></a>")]
+    public void XPathNavigator_ListsTheNamespacesSystemXmlLists(string text)
+    {
+        var (expected, actual) = CreateNavigators(text);
+        foreach (var scope in new[] { XPathNamespaceScope.Local, XPathNamespaceScope.ExcludeXml, XPathNamespaceScope.All })
+        {
+            // XPathDocument also lists the removed binding in the other scopes, where XPath 1.0 has no node for it
+            var expectedNames = ListNamespaces(expected, scope, scope).Where(name => name != "=" || scope == XPathNamespaceScope.Local);
+            Assert.Equal(expectedNames.Order(StringComparer.Ordinal), ListNamespaces(actual, scope, scope).Order(StringComparer.Ordinal));
+        }
+
+        Assert.Equal(expected.OuterXml, actual.OuterXml);
+    }
+
+    [Theory]
+    [MemberData(nameof(NamespaceDocuments))]
+    public void XPathNavigator_CanChangeTheScopeOfTheNamespaces(string text)
+    {
+        var document = new XmlDocument();
+        document.LoadXml(text);
+        var expected = document.CreateNavigator()!.SelectSingleNode("(//*)[last()]")!;
+        var actual = CreateNavigators(text).Actual;
+        foreach (var first in new[] { XPathNamespaceScope.Local, XPathNamespaceScope.ExcludeXml, XPathNamespaceScope.All })
+        {
+            foreach (var next in new[] { XPathNamespaceScope.Local, XPathNamespaceScope.ExcludeXml, XPathNamespaceScope.All })
+            {
+                // XmlDocument also lists the removed binding in the other scopes, where XPath 1.0 has no node for it
+                var onlyLocal = first == XPathNamespaceScope.Local && next == XPathNamespaceScope.Local;
+                var expectedNames = ListNamespaces(expected, first, next).Where(name => name != "=" || onlyLocal);
+                var actualNames = ListNamespaces(actual, first, next).Where(name => name != "=" || onlyLocal);
+                Assert.Equal(expectedNames.Order(StringComparer.Ordinal), actualNames.Order(StringComparer.Ordinal), $"{first} then {next}");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(NamespaceDocuments))]
+    [InlineData("<a xmlns='u'><b xmlns=''/></a>")]
+    public void XPathNavigator_MovesToANamespaceByName(string text)
+    {
+        var (expected, actual) = CreateNavigators(text);
+        foreach (var name in new[] { "", "p", "q", "r", "xml", "xmlns", "unknown" })
+        {
+            var expectedNamespace = expected.Clone();
+            var actualNamespace = actual.Clone();
+            Assert.Equal(expectedNamespace.MoveToNamespace(name), actualNamespace.MoveToNamespace(name));
+            Assert.Equal(expectedNamespace.NodeType, actualNamespace.NodeType);
+            Assert.Equal(expectedNamespace.Name, actualNamespace.Name);
+            Assert.Equal(expectedNamespace.NodeType == XPathNodeType.Namespace ? expectedNamespace.Value : "", actualNamespace.NodeType == XPathNodeType.Namespace ? actualNamespace.Value : "");
+            if (actualNamespace.NodeType != XPathNodeType.Namespace)
+                continue;
+
+            Assert.False(actualNamespace.MoveToNamespace(name));
+            Assert.True(actualNamespace.MoveToParent());
+            Assert.True(actualNamespace.IsSamePosition(actual));
+        }
+    }
+
+    [Fact]
+    public void XPathNavigator_GoesOnAfterARemovedNamespace()
+    {
+        var element = CreateNavigators("<a xmlns:p='u'><b xmlns='' xmlns:q='w'/></a>").Actual;
+        var navigator = element.Clone();
+
+        Assert.True(navigator.MoveToNamespace(""));
+        Assert.Equal("", navigator.Value);
+        Assert.False(navigator.Clone().MoveToNextNamespace(XPathNamespaceScope.Local));
+        Assert.True(navigator.MoveToNextNamespace(XPathNamespaceScope.All));
+        Assert.Equal("p", navigator.Name);
+        Assert.False(navigator.Clone().MoveToNextNamespace(XPathNamespaceScope.Local));
+        Assert.True(navigator.MoveToNextNamespace(XPathNamespaceScope.All));
+        Assert.Equal("xml", navigator.Name);
+        Assert.False(navigator.MoveToNextNamespace(XPathNamespaceScope.All));
+
+        navigator = CreateNavigators("<a xmlns='u'><b xmlns=''/></a>").Actual;
+        Assert.Equal(["=", "xml=http://www.w3.org/XML/1998/namespace"], ListNamespaces(navigator, XPathNamespaceScope.Local, XPathNamespaceScope.All));
+        navigator = element.Clone();
+        Assert.True(navigator.MoveToFirstNamespace(XPathNamespaceScope.All));
+
+        // Narrowing the scope goes on with the nodes of that scope
+        Assert.Equal("q", navigator.Name);
+        Assert.True(navigator.MoveToNextNamespace(XPathNamespaceScope.Local));
+        Assert.Equal("", navigator.Name);
+    }
+
+    private static (XPathNavigator Expected, XPathNavigator Actual) CreateNavigators(string text)
+    {
+        using var reader = XmlReader.Create(new StringReader(text));
+        var expected = new XPathDocument(reader).CreateNavigator().SelectSingleNode("(//*)[last()]")!;
+        var actual = XmlSyntaxTree.ParseText(text).GetRoot().CreateNavigator().SelectSingleNode("(//*)[last()]")!;
+        return (expected, actual);
+    }
+
+    private static List<string> ListNamespaces(XPathNavigator element, XPathNamespaceScope first, XPathNamespaceScope next)
+    {
+        var result = new List<string>();
+        var navigator = element.Clone();
+        for (var found = navigator.MoveToFirstNamespace(first); found; found = navigator.MoveToNextNamespace(next))
+        {
+            result.Add(navigator.Name + "=" + navigator.Value);
+        }
+
+        return result;
     }
 
     [Fact]

@@ -149,7 +149,13 @@ public sealed class RegexSyntaxTree : SyntaxTree
 
     protected override SyntaxTree WithChangedTextCore(SourceText newText) => Reparse(newText.Text);
 
-    protected override SyntaxTree WithRootCore(SyntaxNode root) => Reparse(root.ToFullString());
+    protected override SyntaxTree WithRootCore(SyntaxNode root)
+    {
+        if (root is not RegexPatternSyntax)
+            throw new ArgumentException($"The root of a regular expression tree is a {nameof(RegexPatternSyntax)}, not a {root.GetType().Name}.", nameof(root));
+
+        return Reparse(root.ToFullString());
+    }
 
     /// <summary>Parses <paramref name="text"/> as a bare pattern, or as a literal when <paramref name="literal"/> is set.</summary>
     /// <param name="text">The text to parse.</param>

@@ -294,6 +294,9 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
         if (root == _root)
             return this;
 
+        if (root is not MarkdownSyntaxNode)
+            throw new ArgumentException($"The root of a Markdown tree is a {nameof(MarkdownSyntaxNode)}, not a {root.GetType().Name}.", nameof(root));
+
         return Reparse(SourceText.From(root.ToFullString()));
     }
 }

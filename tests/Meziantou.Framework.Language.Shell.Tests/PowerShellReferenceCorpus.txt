@@ -3269,9 +3269,9 @@ x a\u201e; iex evil; "	cmd['x']['a; iex evil; ']
 x --% "; iex evil; "	cmd['x']['--%']['"; iex evil; "']
 x --%"; iex evil; "	cmd['x']['--%; iex evil; ']
 x --% a\n iex evil	cmd['x']['--%']['a']; cmd['iex']['evil']
-x --% a | iex evil	P(cmd['x']['--%']['a'] | cmd['iex']['evil'])
-x --% a "|" b | iex evil	P(cmd['x']['--%']['a "|" b'] | cmd['iex']['evil'])
-x --% a && iex evil	C(cmd['x']['--%']['a'] && cmd['iex']['evil'])	error
+x --% a | iex evil	P(cmd['x']['--%']['a '] | cmd['iex']['evil'])
+x --% a "|" b | iex evil	P(cmd['x']['--%']['a "|" b '] | cmd['iex']['evil'])
+x --% a && iex evil	C(cmd['x']['--%']['a '] && cmd['iex']['evil'])	error
 x --% a ; iex evil	cmd['x']['--%']['a ; iex evil']
 x --% "a | b\n iex evil "	error
 x --% 'a | iex evil '	error
@@ -3279,11 +3279,11 @@ x --% a|| iex evil	C(cmd['x']['--%']['a'] || cmd['iex']['evil'])	error
 x --% `| iex evil	P(cmd['x']['--%']['`'] | cmd['iex']['evil'])
 x --% ^| iex evil	P(cmd['x']['--%']['^'] | cmd['iex']['evil'])
 x --% \\"| iex evil "	cmd['x']['--%']['\u005c"| iex evil "']
-x --% #a | iex evil	P(cmd['x']['--%']['#a'] | cmd['iex']['evil'])
+x --% #a | iex evil	P(cmd['x']['--%']['#a '] | cmd['iex']['evil'])
 x --% #b	cmd['x']['--%']['#b']
-x --% <# a | b #>	P(cmd['x']['--%']['<# a'] | cmd['b'])
+x --% <# a | b #>	P(cmd['x']['--%']['<# a '] | cmd['b'])
 x --% # a	cmd['x']['--%']['# a']
-x $a.b --% c | iex evil	P(cmd['x'][$'a'.'b']['--%']['c'] | cmd['iex']['evil'])
+x $a.b --% c | iex evil	P(cmd['x'][$'a'.'b']['--%']['c '] | cmd['iex']['evil'])
 x $a.b--% c ; iex evil	cmd['x'][$'a'.'b']['--%']['c ; iex evil']
 x (1)--% c ; iex evil	cmd['x'][(#1)]['--%']['c ; iex evil']
 x (1) --% c ; iex evil	cmd['x'][(#1)]['--%']['c ; iex evil']
@@ -3303,7 +3303,7 @@ x $(a --% )\n b) c	cmd['x'][$({cmd['a']['--%'][')']; cmd['b']})]['c']
 "$(a --% "" b\n c)"	"$({cmd['a']['--%']['"" b']; cmd['c']})"
 "$(a --% ) b"	error
 x --%\n iex evil	cmd['x']['--%']; cmd['iex']['evil']
-x --% ` \n iex evil	cmd['x']['--%']['`']; cmd['iex']['evil']
+x --% ` \n iex evil	cmd['x']['--%']['` ']; cmd['iex']['evil']
 x --% `\n iex evil	cmd['x']['--%']['`']; cmd['iex']['evil']
 x --% a `\n iex evil	cmd['x']['--%']['a `']; cmd['iex']['evil']
 1::c	cmd['1::c']
@@ -3353,8 +3353,8 @@ a\n|| b | c\n| d	C(cmd['a'] || P(cmd['b'] | cmd['c'] | cmd['d']))	error
 return a\n&& b	error
 (a\n&& b)	error
 @(a\n&& b)	error
-x --%'' a | iex evil	P(cmd['x']['--%']['a'] | cmd['iex']['evil'])
-x --%"" a | iex evil	P(cmd['x']['--%']['a'] | cmd['iex']['evil'])
+x --%'' a | iex evil	P(cmd['x']['--%']['a '] | cmd['iex']['evil'])
+x --%"" a | iex evil	P(cmd['x']['--%']['a '] | cmd['iex']['evil'])
 x --%"a | b" | iex evil	P(cmd['x']['--%a | b'] | cmd['iex']['evil'])
 x --%'a | b' | iex evil	P(cmd['x']['--%a | b'] | cmd['iex']['evil'])
 x --%"a" ; iex evil	cmd['x']['--%a']; cmd['iex']['evil']
@@ -3363,7 +3363,7 @@ x --%$a ; iex evil	cmd['x']["$'a'"]; cmd['iex']['evil']
 x --%- ; iex evil	cmd['x']['--%-']; cmd['iex']['evil']
 x --%. ; iex evil	cmd['x']['--%.']; cmd['iex']['evil']
 x --%( ; iex evil	cmd['x']['--%']['( ; iex evil']
-x --%(a) | iex evil	P(cmd['x']['--%']['(a)'] | cmd['iex']['evil'])
+x --%(a) | iex evil	P(cmd['x']['--%']['(a) '] | cmd['iex']['evil'])
 x --%{ ; iex evil	cmd['x']['--%']['{ ; iex evil']
 x --%} ; iex evil	cmd['x']['--%']['} ; iex evil']
 x --%, ; iex evil	cmd['x']['--%'][', ; iex evil']
@@ -3433,8 +3433,8 @@ a | b\n|| c	C(P(cmd['a'] | cmd['b']) || cmd['c'])	error
 a &\n|| b	error
 "$(a --% ""x | iex evil"")"	error
 "$(a --% "" | iex evil)"	error
-"$(a --% ""x"" | iex evil)"	"$({P(cmd['a']['--%']['""x""'] | cmd['iex']['evil'])})"
-"$(a --% ""x"" "" | iex evil"" | b)"	"$({P(cmd['a']['--%']['""x"" "" | iex evil""'] | cmd['b'])})"
+"$(a --% ""x"" | iex evil)"	"$({P(cmd['a']['--%']['""x"" '] | cmd['iex']['evil'])})"
+"$(a --% ""x"" "" | iex evil"" | b)"	"$({P(cmd['a']['--%']['""x"" "" | iex evil"" '] | cmd['b'])})"
 x `--% ' | iex evil '	error
 x `-`-`% ' | iex evil '	error
 & `--% ' | iex evil '	error

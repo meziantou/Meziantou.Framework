@@ -32,7 +32,10 @@ public sealed class XmlProcessingInstructionSyntax : XmlNodeSyntax
     }
 
     /// <summary>Returns this instruction carrying different data, or none.</summary>
-    /// <exception cref="ArgumentException"><paramref name="data"/> contains <c>?&gt;</c>, which ends an instruction, or a character XML does not allow.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="data"/> starts with whitespace, which XML reads as part of what separates it from the target, or contains
+    /// <c>?&gt;</c>, which ends an instruction, or a character XML does not allow.
+    /// </exception>
     public XmlProcessingInstructionSyntax WithData(string? data)
     {
         if (string.Equals(data, Data, StringComparison.Ordinal))

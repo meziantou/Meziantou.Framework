@@ -224,7 +224,8 @@ internal sealed class PosixLexer
     // ---- trivia and tokens ----
 
     /// <summary>Reads blanks, line continuations, and a trailing comment. Stops at a line break.</summary>
-    public GreenNode? ReadInlineTrivia() => ReadTrivia(includeLineBreaks: false, includeComments: true);
+    /// <param name="startsWord">Whether a word can start at the current position whatever the character in front of it, so that a <c>#</c> starts a comment.</param>
+    public GreenNode? ReadInlineTrivia(bool startsWord = false) => ReadTrivia(includeLineBreaks: false, includeComments: true, startsWord);
 
     /// <summary>Reads blanks, line continuations, comments, and line breaks.</summary>
     public GreenNode? ReadStatementTrivia() => ReadTrivia(includeLineBreaks: true, includeComments: true);
@@ -232,8 +233,9 @@ internal sealed class PosixLexer
     /// <summary>Reads blanks, line continuations, and line breaks. An arithmetic expression holds no comment.</summary>
     public GreenNode? ReadArithmeticTrivia() => ReadTrivia(includeLineBreaks: true, includeComments: false);
 
-    private GreenNode? ReadTrivia(bool includeLineBreaks, bool includeComments)
+    private GreenNode? ReadTrivia(bool includeLineBreaks, bool includeComments, bool startsWord = false)
     {
+        var wordStart = startsWord ? Position : -1;
         List<GreenNode?>? trivia = null;
         while (!IsAtEnd)
         {
@@ -259,7 +261,7 @@ internal sealed class PosixLexer
                 continue;
             }
 
-            if (includeComments && IsAtComment(start))
+            if (includeComments && (IsAtComment(start) || (start == wordStart && current == '#')))
             {
                 Position = FindLineBreak(Position);
                 Add(ref trivia, SyntaxKind.SingleLineCommentTrivia, start);

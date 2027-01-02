@@ -413,7 +413,7 @@ internal sealed partial class PcreRegexParser : PerlStyleRegexParser
 
             case var option when IsStartOfPatternOption(option):
                 var needsNumber = name.StartsWith("LIMIT_", StringComparison.Ordinal);
-                if (needsNumber != hasArgument || (!needsNumber && Scanner.CharAt(verbStart + 1 + name.Length) == ':'))
+                if (needsNumber != hasArgument || Scanner.CharAt(verbStart + 1 + name.Length) == ':')
                 {
                     AddDiagnostic(verbSpan, RegexDiagnosticIds.InvalidBacktrackingVerb, $"(*{name}) is malformed.");
                 }

@@ -1,12 +1,20 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Green = Meziantou.Framework.Language.Json.Syntax.InternalSyntax;
 
 namespace Meziantou.Framework.Language.Json;
 
 /// <summary>A parsed JSON document.</summary>
 /// <remarks>
+/// <para>
 /// Parsing never throws and never gives up: whatever the text says, the tree reproduces it exactly, and anything wrong
-/// with it is reported through <see cref="GetDiagnostics"/>. Comments and trailing commas are accepted and kept.
+/// with it is reported through <see cref="GetDiagnostics()"/>. Comments and trailing commas are accepted and kept.
+/// </para>
+/// <para>
+/// A tree made from a root with <see cref="Create(JsonDocumentSyntax, string?)"/> or <see cref="WithRoot"/> keeps its nodes, but
+/// reports the diagnostics of its text, which it parses again the first time it is asked: an edit can put together nodes that
+/// are not valid JSON, such as a second value.
+/// </para>
 /// </remarks>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs" ref:region="JsonSyntaxTree_ParseText" ref:dedent="true">
@@ -23,7 +31,7 @@ public sealed class JsonSyntaxTree : SyntaxTree
     /// <summary>Whether <see cref="_root"/> is what parsing <see cref="_text"/> gave, rather than a root the tree was made from.</summary>
     private readonly bool _isParsed;
 
-    private ImmutableArray<Diagnostic> _diagnostics;
+    private Diagnostic[]? _diagnostics;
 
     private JsonSyntaxTree(SourceText text, Green.JsonDocumentSyntax green, string? path, bool isParsed, int reusedNodeCount = 0)
     {
@@ -66,6 +74,9 @@ public sealed class JsonSyntaxTree : SyntaxTree
     }
 
     /// <summary>Creates a tree over <paramref name="root"/>, taking its text from the root itself.</summary>
+    /// <remarks>
+    /// The nodes are kept, but the diagnostics are those of the text, which is parsed again the first time they are asked for.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="root"/> is <see langword="null"/>.</exception>
     public static JsonSyntaxTree Create(JsonDocumentSyntax root, string? path = null)
     {
@@ -75,14 +86,63 @@ public sealed class JsonSyntaxTree : SyntaxTree
     }
 
     /// <summary>Gets every diagnostic in the tree, in source order.</summary>
-    public override ImmutableArray<Diagnostic> GetDiagnostics()
+    public override ImmutableArray<Diagnostic> GetDiagnostics() => ImmutableCollectionsMarshal.AsImmutableArray(_diagnostics ??= ComputeDiagnostics());
+
+    /// <summary>Gets the diagnostics at or below <paramref name="node"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
+    public override IEnumerable<Diagnostic> GetDiagnostics(SyntaxNode node)
     {
-        if (_diagnostics.IsDefault)
+        ArgumentNullException.ThrowIfNull(node);
+
+        return _isParsed ? base.GetDiagnostics(node) : Within(GetDiagnostics(), node.FullSpan);
+    }
+
+    /// <summary>Gets the diagnostics on <paramref name="token"/> and the trivia around it.</summary>
+    public override IEnumerable<Diagnostic> GetDiagnostics(SyntaxToken token)
+        => _isParsed ? base.GetDiagnostics(token) : Within(GetDiagnostics(), token.FullSpan);
+
+    /// <summary>Gets the diagnostics on <paramref name="trivia"/>.</summary>
+    public override IEnumerable<Diagnostic> GetDiagnostics(SyntaxTrivia trivia)
+        => _isParsed ? base.GetDiagnostics(trivia) : Within(GetDiagnostics(), trivia.FullSpan);
+
+    private Diagnostic[] ComputeDiagnostics()
+    {
+        // The nodes of a tree made from a root may not be what their text reads as, so the text is what is checked.
+        if (!_isParsed)
+            return [.. ParseText(_text, FilePath).GetDiagnostics()];
+
+        return [.. base.GetDiagnostics()];
+    }
+
+    /// <summary>Gets the diagnostics of <paramref name="diagnostics"/>, which are in source order, that lie within <paramref name="span"/>.</summary>
+    /// <remarks>A binary search finds the first one, so asking every node of a tree for its diagnostics stays linear.</remarks>
+    private static List<Diagnostic> Within(ImmutableArray<Diagnostic> diagnostics, TextSpan span)
+    {
+        var low = 0;
+        var high = diagnostics.Length;
+        while (low < high)
         {
-            _diagnostics = base.GetDiagnostics();
+            var middle = low + ((high - low) / 2);
+            if (diagnostics[middle].Location.SourceSpan.Start < span.Start)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
         }
 
-        return _diagnostics;
+        var result = new List<Diagnostic>();
+        for (var i = low; i < diagnostics.Length && diagnostics[i].Location.SourceSpan.Start <= span.End; i++)
+        {
+            if (span.Contains(diagnostics[i].Location.SourceSpan))
+            {
+                result.Add(diagnostics[i]);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Returns a tree over <paramref name="newText"/>.</summary>
@@ -140,5 +200,6 @@ public sealed class JsonSyntaxTree : SyntaxTree
         return new JsonSyntaxTree(newText, green, FilePath, isParsed: true, blender.ReusedNodeCount);
     }
 
-    protected override SyntaxTree WithRootCore(SyntaxNode root) => Create((JsonDocumentSyntax)root, FilePath);
+    protected override SyntaxTree WithRootCore(SyntaxNode root)
+        => Create(root as JsonDocumentSyntax ?? throw new ArgumentException($"The root of a JSON tree is a {nameof(JsonDocumentSyntax)}, not a {root.GetType().Name}.", nameof(root)), FilePath);
 }

@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.Markdown/Meziantou.Framework.Markdown.csproj" />
+    <!-- Another language on the same syntax tree, for the nodes that are not Markdown -->
+    <ProjectReference Include="../../src/Meziantou.Framework.Language.Ini/Meziantou.Framework.Language.Ini.csproj" />
     <!-- The syntax tree the Markdown nodes are built on -->
     <Using Include="Meziantou.Framework.Language" />
     <Compile Include="../../common/ThreadCpuStopwatch.cs" Link="ThreadCpuStopwatch.cs" />

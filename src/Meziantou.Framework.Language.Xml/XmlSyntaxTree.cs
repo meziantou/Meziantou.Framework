@@ -108,6 +108,9 @@ public sealed class XmlSyntaxTree : SyntaxTree
     {
         ArgumentNullException.ThrowIfNull(root);
 
+        if (root is not XmlDocumentSyntax)
+            throw new ArgumentException($"The root of an XML tree is a {nameof(XmlDocumentSyntax)}, not a {root.GetType().Name}.", nameof(root));
+
         return ParseText(root.ToFullString());
     }
 

@@ -263,8 +263,9 @@ public static class SyntaxFactory
     /// <summary>Creates a processing instruction.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="target"/> is not a name, contains a colon, or is the reserved <c>xml</c>; or <paramref name="data"/> contains
-    /// <c>?&gt;</c>, which ends an instruction, or a character XML does not allow.
+    /// <paramref name="target"/> is not a name, contains a colon, or is the reserved <c>xml</c>; or <paramref name="data"/> starts
+    /// with whitespace, which XML reads as part of what separates it from the target, or contains <c>?&gt;</c>, which ends an
+    /// instruction, or a character XML does not allow.
     /// </exception>
     public static XmlProcessingInstructionSyntax XmlProcessingInstruction(string target, string? data)
     {
@@ -374,6 +375,9 @@ public static class SyntaxFactory
     {
         if (string.IsNullOrEmpty(data))
             return MissingToken(SyntaxKind.ProcessingInstructionDataToken);
+
+        if (data[0] is ' ' or '\t' or '\r' or '\n')
+            throw new ArgumentException("The data of a processing instruction cannot start with whitespace, which separates it from the target.", nameof(data));
 
         if (data.Contains("?>", StringComparison.Ordinal))
             throw new ArgumentException("The data of a processing instruction cannot contain '?>'.", nameof(data));

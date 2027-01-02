@@ -178,6 +178,9 @@ public sealed class ShellSyntaxTree : SyntaxTree
     {
         ArgumentNullException.ThrowIfNull(root);
 
+        if (root is not ShellScriptSyntax)
+            throw new ArgumentException($"The root of a shell tree is a {nameof(ShellScriptSyntax)}, not a {root.GetType().Name}.", nameof(root));
+
         return ParseText(root.ToFullString(), Options);
     }
 

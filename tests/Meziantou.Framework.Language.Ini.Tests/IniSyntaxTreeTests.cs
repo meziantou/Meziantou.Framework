@@ -1302,6 +1302,14 @@ key without separator
     }
 
     [Fact]
+    public void WithRoot_RefusesARootThatIsNotADocument()
+    {
+        SyntaxTree tree = IniSyntaxTree.ParseText("a = 1\n");
+
+        Assert.Throws<ArgumentException>("root", () => tree.WithRoot(SyntaxFactory.IniProperty("x", "1")));
+    }
+
+    [Fact]
     public void WithRoot_KeepsTheOptionsOfTheRoot()
     {
         var options = new IniParseOptions { NameComparer = StringComparer.Ordinal, InlineComments = IniInlineCommentMode.None };
@@ -1986,6 +1994,30 @@ key without separator
         Assert.Throws<ArgumentException>("values", () => root.SetValues([("a", "y=", "1")]));
         Assert.Throws<ArgumentException>("values", () => root.SetValues([("a", "y", "1\n2")]));
         Assert.Throws<ArgumentException>("values", () => root.SetValues([("b\n", "y", "1")]));
+    }
+
+    [Theory]
+    [InlineData("a", "x", "x")]
+    [InlineData("a", "x", "X")]
+    [InlineData("a", "y", "y")]
+    [InlineData("a", "y", "Y")]
+    [InlineData("b", "y", "y")]
+    [InlineData(null, "y", "Y")]
+    public void SetValues_ChecksTheValuesThatALaterOneReplaces(string? section, string key, string sameKey)
+    {
+        (string? Section, string Key, string Value)[] values = [(section, key, "1\n2"), (section, sameKey, "3")];
+        var root = IniSyntaxTree.ParseText("[a]\nx = 1\n").GetRoot();
+        var gitRoot = IniSyntaxTree.ParseText("[a]\nx = 1\n", IniParseOptions.Git).GetRoot();
+
+        Assert.Throws<ArgumentException>(() => root.SetValue(section, key, "1\n2"));
+        Assert.Throws<ArgumentException>(() => root.SetValues(values));
+        Assert.Equal("3", root.SetValues([(section, key, "2"), (section, sameKey, "3")]).GetValue(section, key));
+
+        // The git dialect writes the line break as an escape
+        if (section is not null)
+        {
+            Assert.Equal("3", gitRoot.SetValues(values).GetValue(section, key));
+        }
     }
 
     [Theory]

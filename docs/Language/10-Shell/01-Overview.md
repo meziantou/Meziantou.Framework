@@ -90,7 +90,7 @@ A syntax error is reported, and parsing goes on at the next statement or at the 
 | `SHELL0012`, `SHELL0013` | A missing keyword or character, a missing name |
 | `SHELL0014` | A function body that is not a compound command, outside zsh |
 | `SHELL0015` | An invalid `[[ ]]` expression |
-| `SHELL0016` | sh, bash: a text that is not an arithmetic expression, in `$(( ))` or `(( ))` (a warning: the shell only rejects it when it runs it), or a `for (( ))` header that does not have three expressions |
+| `SHELL0016` | sh, bash: a text that is not an arithmetic expression, or a number that is not valid in its base such as `08`, in `$(( ))` or `(( ))` (a warning: the shell only rejects it when it runs it), or a `for (( ))` header that does not have three expressions |
 | `SHELL0017` | sh, bash, zsh: a carriage return that makes the script run differently on Linux (a warning, see [Line breaks](03-ReadingScripts.md#line-breaks-of-a-posix-script)) |
 | `SHELL0018` | sh, bash, zsh: a here-document whose body starts in a place where the tree cannot hold it, such as between `case x` and `in` |
 | `SHELL0020` to `SHELL0027` | PowerShell: block comments, member names, here-strings, missing expressions, `using` placement, reserved keywords, missing parameter arguments, invalid assignment targets |

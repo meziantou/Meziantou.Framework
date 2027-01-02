@@ -83,7 +83,8 @@ public sealed partial class ShellWordSyntax
     /// </summary>
     /// <remarks>
     /// <see cref="Value"/> is then the text of the pattern, not what the command receives. The result depends on the options
-    /// and the files of the machine that runs the script, so this tells what can be replaced, not what will be. It is always
+    /// and the files of the machine that runs the script, so this tells what can be replaced, not what will be. A tilde after
+    /// a <c>:</c> only counts in an assignment, as in <c>PATH=/bin:~/bin</c>, and in a word that is in no tree. It is always
     /// <see langword="false"/> in PowerShell and cmd, which pass these characters to the command.
     /// </remarks>
     public bool HasUnquotedPattern
@@ -103,11 +104,21 @@ public sealed partial class ShellWordSyntax
                 text.Append(part is ShellLiteralWordPartSyntax literal ? literal.Value : "\0");
             }
 
-            return HasPattern(text.ToString(), Dialect);
+            return HasPattern(text.ToString(), Dialect, IsAssignmentValue);
         }
     }
 
-    private static bool HasPattern(string text, ShellDialect? dialect)
+    /// <summary>Gets whether this word is the value of an assignment, or can be one because it is in no tree yet.</summary>
+    private bool IsAssignmentValue => Parent switch
+    {
+        null or ShellAssignmentSyntax => true,
+
+        // zsh reads the elements of an array as the value, and bash as arguments.
+        PosixArrayAssignmentSyntax => Dialect != ShellDialect.Bash,
+        _ => false,
+    };
+
+    private static bool HasPattern(string text, ShellDialect? dialect, bool isAssignmentValue)
     {
         // The parser only leaves these in a literal when they are part of a group, as in `@(a|b)` or `<1-10>`.
         if (text.AsSpan().IndexOfAny('(', '<') >= 0)
@@ -117,10 +128,12 @@ public sealed partial class ShellWordSyntax
         if (HasBracketExpression(text))
             return true;
 
-        // A tilde is also replaced at the start of the value of an assignment, and after a `:` in it.
+        // A tilde is also replaced at the start of the value of an assignment, and after a `:` in it. An argument such as
+        // `PATH=x:~` counts as an assignment.
         for (var index = 0; index < text.Length; index++)
         {
-            if (text[index] == '~' && (index == 0 || text[index - 1] is '=' or ':'))
+            isAssignmentValue |= text[index] == '=';
+            if (text[index] == '~' && (index == 0 || text[index - 1] == '=' || (text[index - 1] == ':' && isAssignmentValue)))
                 return true;
         }
 
@@ -128,15 +141,48 @@ public sealed partial class ShellWordSyntax
         if (dialect == ShellDialect.Sh)
             return false;
 
-        var characters = text.AsSpan();
-        var open = characters.IndexOf('{');
-        var close = characters.LastIndexOf('}');
-        if (open < 0 || close < open)
-            return false;
+        return HasBraceExpansion(text, allowsOpenRange: dialect != ShellDialect.Bash);
+    }
 
-        var content = characters[open..close];
+    /// <summary>
+    /// Returns whether braces hold a <c>,</c> or a <c>..</c> that is not in nested ones. A <c>}</c> in front of it does not
+    /// close them, so bash reads <c>{a},b}</c> as the two words <c>a}</c> and <c>b</c>.
+    /// </summary>
+    /// <param name="text">The text of the word.</param>
+    /// <param name="allowsOpenRange">Whether a range can have no end, as in <c>{1..}</c>, which zsh replaces and bash does not.</param>
+    private static bool HasBraceExpansion(string text, bool allowsOpenRange)
+    {
+        // Whether each open brace has a separator. The outermost one stays open, as there is nothing else to close.
+        var braces = new Stack<bool>();
+        for (var index = 0; index < text.Length; index++)
+        {
+            if (text[index] == '{')
+            {
+                braces.Push(false);
+                continue;
+            }
 
-        return content.Contains(',') || content.Contains("..", StringComparison.Ordinal);
+            if (!braces.TryPeek(out var hasSeparator))
+                continue;
+
+            if (text[index] == '}')
+            {
+                if (hasSeparator)
+                    return true;
+
+                if (braces.Count > 1)
+                {
+                    braces.Pop();
+                }
+            }
+            else if (!hasSeparator && (text[index] == ',' || (text.AsSpan(index).StartsWith("..", StringComparison.Ordinal) && (allowsOpenRange || index + 2 >= text.Length || text[index + 2] != '}'))))
+            {
+                braces.Pop();
+                braces.Push(true);
+            }
+        }
+
+        return false;
     }
 
     private static bool HasBracketExpression(ReadOnlySpan<char> text)

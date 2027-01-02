@@ -5522,6 +5522,15 @@ public sealed class MarkdownSyntaxTreeTests
     }
 
     [Fact]
+    public void WithRootRefusesANodeOfAnotherLanguage()
+    {
+        var tree = MarkdownSyntaxTree.ParseText("a\n");
+
+        Assert.Throws<ArgumentException>("root", () => tree.WithRoot(Language.Ini.IniSyntaxTree.ParseText("b = 1\n").GetRoot()));
+        Assert.Equal("b", tree.WithRoot(MarkdownSyntaxTree.ParseText("b").GetRoot().Blocks.Single()).GetText().Text);
+    }
+
+    [Fact]
     public void WithRootParsesTheTextAgain()
     {
         var tree = MarkdownSyntaxTree.ParseText("a\n\nb\n");

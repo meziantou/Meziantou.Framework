@@ -406,10 +406,28 @@ public sealed class PosixQuotingTests
     [InlineData("@(a|b)", true)]
     [InlineData("~/bin", true)]
     [InlineData("PATH=~/bin", true)]
-    [InlineData("a:~", true)]
+    [InlineData("PATH=x:~", true)]
+    [InlineData("PATH=x:~/bin:y", true)]
+    [InlineData("a:~", false)]
+    [InlineData("path:~/x", false)]
+    [InlineData("host:~/a=b", false)]
+    [InlineData("a'='b:~", false)]
     [InlineData("plain", false)]
     [InlineData("{}", false)]
     [InlineData("{a}", false)]
+    // A `}` only closes the braces that hold a `,` or a `..`: in `{a},b}`, it is part of the text.
+    [InlineData("{a},b}", true)]
+    [InlineData("{a}{b,c}", true)]
+    [InlineData("x{a,{b}}", true)]
+    [InlineData("{a{b,c}", true)]
+    [InlineData("{{a},b}", true)]
+    [InlineData("{a..zz}", true)]
+    [InlineData("{a...}", true)]
+    [InlineData("a{b},c{d}", false)]
+    [InlineData("{a}..{b}", false)]
+    [InlineData("{a..}", false)]
+    [InlineData("{a{b},c", false)]
+    [InlineData("}a,b{", false)]
     [InlineData("a~", false)]
     [InlineData("'{evil,x}'", false)]
     [InlineData("\"*.txt\"", false)]
@@ -430,12 +448,48 @@ public sealed class PosixQuotingTests
         Assert.Equal(expected, FirstArgument(argumentText).HasUnquotedPattern);
     }
 
+    [Theory]
+    [InlineData("P=x:~ cmd", true)]
+    [InlineData("P=~:x cmd", true)]
+    [InlineData("P=x: cmd", false)]
+    public void HasUnquotedPattern_SeesTheTildesOfTheValueOfAnAssignment(string text, bool expected)
+    {
+        var command = Assert.IsType<ShellCommandSyntax>(ShellSyntaxTree.ParseCommand(text, ShellDialect.Bash));
+
+        Assert.Equal(expected, Assert.Single(command.Assignments).Value!.HasUnquotedPattern);
+    }
+
+    [Fact]
+    public void HasUnquotedPattern_TheTildesOfAnArrayDependOnTheDialect()
+    {
+        // `a=(x:~); echo $a` shows the home directory in zsh, and the tilde in bash.
+        Assert.False(Element(ShellDialect.Bash).HasUnquotedPattern);
+        Assert.True(Element(ShellDialect.Zsh).HasUnquotedPattern);
+
+        static ShellWordSyntax Element(ShellDialect dialect)
+            => Assert.Single(Assert.Single(ShellSyntaxTree.ParseText("a=(x:~)", dialect).GetRoot().DescendantNodes().OfType<PosixArrayAssignmentSyntax>()).Elements);
+    }
+
+    [Fact]
+    public void HasUnquotedPattern_IsConservativeForAWordWithoutARole()
+    {
+        Assert.True(SyntaxFactory.ShellWord(FirstArgument("a:~").Parts).HasUnquotedPattern);
+    }
+
+    [Fact]
+    public void HasUnquotedPattern_ManyBraces()
+    {
+        Assert.False(FirstArgument(new string('{', 100_000) + "a").HasUnquotedPattern);
+        Assert.True(FirstArgument(new string('{', 100_000) + "a,}").HasUnquotedPattern);
+    }
+
     [Fact]
     public void HasUnquotedPattern_DependsOnTheDialect()
     {
         Assert.False(FirstArgument("{a,b}", ShellDialect.Sh).HasUnquotedPattern);
         Assert.True(FirstArgument("*", ShellDialect.Sh).HasUnquotedPattern);
         Assert.True(FirstArgument("{a,b}", ShellDialect.Zsh).HasUnquotedPattern);
+        Assert.True(FirstArgument("{1..}", ShellDialect.Zsh).HasUnquotedPattern);
         Assert.False(FirstArgument("*", ShellDialect.Cmd).HasUnquotedPattern);
         Assert.False(FirstArgument("~/bin", ShellDialect.PowerShellCore).HasUnquotedPattern);
 

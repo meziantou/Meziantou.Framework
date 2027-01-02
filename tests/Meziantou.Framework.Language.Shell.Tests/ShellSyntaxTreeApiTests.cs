@@ -92,6 +92,16 @@ public sealed class ShellSyntaxTreeApiTests
     }
 
     [Fact]
+    public void WithRoot_RefusesARootThatIsNotAScript()
+    {
+        SyntaxTree tree = ShellSyntaxTree.ParseText("echo a", ShellDialect.Bash);
+        var other = ShellSyntaxTree.ParseText("echo b", ShellDialect.Bash).GetRoot();
+
+        Assert.Throws<ArgumentException>("root", () => tree.WithRoot(other.Statements.Statements[0]));
+        Assert.Equal("echo b", tree.WithRoot(other).GetText().Text);
+    }
+
+    [Fact]
     public void IsEquivalentTo_NeverMatchesAnotherLanguage()
     {
         var tree = ShellSyntaxTree.ParseText("echo a", ShellDialect.Bash);

@@ -42,7 +42,7 @@ The PowerShell dialects read the typographic quotes as PowerShell does: `‘`, `
 
 They also accept the en dash, the em dash and the horizontal bar wherever PowerShell accepts `-` (`$a –eq 1`, `Get-Item –Path .`), and the Unicode spaces, such as the no-break space, as whitespace.
 
-The PowerShell dialects also read the stop-parsing token `--%` as PowerShell does: what follows it is a single literal argument, with no variable, redirection or `;` in it, up to the end of the line or to the first `|` or `&&` outside double quotes. So `cmd --% /c echo $x & more | sort` is a pipeline of two commands, and `cmd` receives the argument `/c echo $x & more`.
+The PowerShell dialects also read the stop-parsing token `--%` as PowerShell does: what follows it is a single literal argument, with no variable, redirection or `;` in it, up to the end of the line or to the first `|` or `&&` outside double quotes. So `cmd --% /c echo $x & more | sort` is a pipeline of two commands, and `cmd` receives the argument `/c echo $x & more `, with the space in front of the `|`.
 
 ## What cmd.exe runs
 

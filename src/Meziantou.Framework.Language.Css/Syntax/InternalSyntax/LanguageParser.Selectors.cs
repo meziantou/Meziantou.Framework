@@ -436,8 +436,9 @@ internal sealed partial class LanguageParser
             {
                 "part" => ParseNameList(displayName, IsIdent, separator: SyntaxKind.None, minCount: 1, maxCount: int.MaxValue),
                 "slotted" => ParseCompoundArgument(),
-                "highlight" or "picker" => ParseNameList(displayName, IsIdent, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
-                "scroll-button" => ParseNameList(displayName, kind => kind is SyntaxKind.IdentToken or SyntaxKind.AsteriskToken, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
+                "highlight" => ParseNameList(displayName, IsIdent, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
+                "picker" => ParseNameList(displayName, IsFormControl, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
+                "scroll-button" => ParseNameList(displayName, token => (SyntaxKind)token.RawKind is SyntaxKind.IdentToken or SyntaxKind.AsteriskToken, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
                 "cue" or "cue-region" => ParseSelectorList(SelectorListMode.Complex),
                 "view-transition-group" or "view-transition-group-children" or "view-transition-image-pair" or "view-transition-old" or "view-transition-new" => ParseViewTransitionPartSelector(displayName),
                 _ => ParseUnknownPseudoArgument(functionIndex, isPseudoElement),
@@ -453,11 +454,11 @@ internal sealed partial class LanguageParser
                 "nth-child" or "nth-last-child" => ParseNthArgument(displayName, allowOf: true),
                 "nth-of-type" or "nth-last-of-type" or "nth-col" or "nth-last-col" => ParseNthArgument(displayName, allowOf: false),
                 "host" or "host-context" => ParseCompoundArgument(),
-                "lang" => ParseNameList(displayName, kind => kind is SyntaxKind.IdentToken or SyntaxKind.StringToken, SyntaxKind.CommaToken, minCount: 1, maxCount: int.MaxValue),
+                "lang" => ParseNameList(displayName, token => (SyntaxKind)token.RawKind is SyntaxKind.IdentToken or SyntaxKind.StringToken, SyntaxKind.CommaToken, minCount: 1, maxCount: int.MaxValue),
                 "dir" or "state" => ParseNameList(displayName, IsIdent, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
                 "active-view-transition-type" => ParseNameList(displayName, IsIdent, SyntaxKind.CommaToken, minCount: 1, maxCount: int.MaxValue),
-                "heading" => ParseNameList(displayName, kind => kind == SyntaxKind.NumberToken, SyntaxKind.CommaToken, minCount: 1, maxCount: int.MaxValue),
-                "local-link" => ParseNameList(displayName, kind => kind == SyntaxKind.NumberToken, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
+                "heading" => ParseNameList(displayName, IsInteger, SyntaxKind.CommaToken, minCount: 1, maxCount: int.MaxValue),
+                "local-link" => ParseNameList(displayName, token => IsInteger(token) && token.Text[0] != '-', separator: SyntaxKind.None, minCount: 1, maxCount: 1),
                 _ => ParseUnknownPseudoArgument(functionIndex, isPseudoElement),
             };
         }
@@ -474,7 +475,19 @@ internal sealed partial class LanguageParser
         var kind = isPseudoElement ? SyntaxKind.FunctionalPseudoElementSelector : SyntaxKind.FunctionalPseudoClassSelector;
         return new CssFunctionalPseudoSelectorSyntax(kind, colon, secondColon, function, argument, EatToken());
 
-        static bool IsIdent(SyntaxKind kind) => kind == SyntaxKind.IdentToken;
+        static bool IsIdent(GreenToken token) => (SyntaxKind)token.RawKind == SyntaxKind.IdentToken;
+
+        // CSS Forms names a single form control so far
+        static bool IsFormControl(GreenToken token) => IsIdent(token) && CssIdentifier.EqualsIgnoreAsciiCase(token.ValueText, "select");
+
+        static bool IsInteger(GreenToken token)
+        {
+            if ((SyntaxKind)token.RawKind != SyntaxKind.NumberToken)
+                return false;
+
+            CssIdentifier.ScanNumber(token.Text, out var isInteger);
+            return isInteger;
+        }
     }
 
     private CssCompoundSelectorSyntax? ParseCompoundArgument()
@@ -503,7 +516,7 @@ internal sealed partial class LanguageParser
     /// <param name="separator">What separates them, or <see cref="SyntaxKind.None"/> for whitespace.</param>
     /// <param name="minCount">How many there must be at least.</param>
     /// <param name="maxCount">How many there may be at most.</param>
-    private CssNameListSyntax? ParseNameList(string displayName, Func<SyntaxKind, bool> isName, SyntaxKind separator, int minCount, int maxCount)
+    private CssNameListSyntax? ParseNameList(string displayName, Func<GreenToken, bool> isName, SyntaxKind separator, int minCount, int maxCount)
     {
         var tokens = RentList();
         var count = 0;
@@ -517,7 +530,7 @@ internal sealed partial class LanguageParser
                 tokens.Add(EatToken());
             }
 
-            if (!isName(CurrentKind))
+            if (AtEnd || !isName(Current))
                 return Fail<CssNameListSyntax>(_index, CssDiagnosticDescriptors.InvalidPseudoArgument, displayName, AtEnd ? "expected a name" : "unexpected '" + Current.Text + "'");
 
             if (count > 0 && separator == SyntaxKind.None && !HasWhitespaceBefore(_index))

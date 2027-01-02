@@ -12,7 +12,7 @@ The packages read the syntax of a document. They do not apply what it means:
 - **Regular expressions**: nothing matches text; use `System.Text.RegularExpressions`. Java, Python and Go patterns are not supported, and the [Net](cref:Meziantou.Framework.Language.Regex.RegexDialect.Net) dialect follows the current .NET release. See [Dialects](09-Regex/02-Dialects.md).
 - **Shell scripts**: nothing runs, and nothing is expanded: the value of a word that depends on a variable or a command substitution is `null`.
 - **PowerShell scripts**: the parser reports the errors of syntax, not the errors that need the meaning of the script, such as a type that does not exist, a command that a `data` section does not allow, or a method that does not return a value. The `configuration` keyword of DSC is read as a command.
-- **INI**: there is no escape sequence, no line continuation with `\`, and git subsections are plain section names. See [INI](06-Ini.md#limitations).
+- **INI**: there is no single format, so the options say how to read a document. Escapes need [AllowEscapes](cref:Meziantou.Framework.Language.Ini.IniParseOptions.AllowEscapes) or the git dialect, and only the git dialect reads a `\` at the end of a line as a continuation, and subsections. See [INI](06-Ini.md#limitations).
 
 ## Memory
 

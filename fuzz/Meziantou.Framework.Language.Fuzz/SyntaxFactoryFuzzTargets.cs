@@ -1,17 +1,20 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Xml;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Language.Css;
 using Meziantou.Framework.Language.Ini;
 using Meziantou.Framework.Language.Json;
 using Meziantou.Framework.Language.Shell;
 using Meziantou.Framework.Language.Toml;
+using Meziantou.Framework.Language.Xml;
 using CssFactory = Meziantou.Framework.Language.Css.SyntaxFactory;
 using CssKind = Meziantou.Framework.Language.Css.SyntaxKind;
 using IniFactory = Meziantou.Framework.Language.Ini.SyntaxFactory;
 using JsonFactory = Meziantou.Framework.Language.Json.SyntaxFactory;
 using ShellFactory = Meziantou.Framework.Language.Shell.SyntaxFactory;
 using TomlFactory = Meziantou.Framework.Language.Toml.SyntaxFactory;
+using XmlFactory = Meziantou.Framework.Language.Xml.SyntaxFactory;
 
 namespace Meziantou.Framework.Language.Fuzz;
 
@@ -21,6 +24,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// cannot write. And <see cref="TomlFactory.ParseValue"/>, which reproduces its text and reports diagnostics exactly when
 /// the text is not a value a key/value pair accepts. And the shell words of <see cref="ShellFactory.Word(string, ShellDialect)"/>
 /// and <see cref="ShellFactory.QuotedString"/>, which read back as one argument holding the value.
+/// And the data of <see cref="XmlFactory.XmlProcessingInstruction(string, string?)"/>, which reads back as it was given.
 /// </summary>
 public static class SyntaxFactoryFuzzTargets
 {
@@ -30,7 +34,7 @@ public static class SyntaxFactoryFuzzTargets
         "=", ":", ";", "#", "[", "]", "{", "}", ",", ".", "-", "--", "_", "0", "1", "-1", "a", "key", "C#", "a b", "\\u0041", "\\n", "/*",
         "[1, 2]", "{ a = 1 }", "'''", "\"\"\"", "inf", "nan", "1979-05-27T07:32:00Z", "07:32:00", "true", " # comment",
         "$", "`", "|", "&", "(", ")", "*", "?", "~", "!", "%", "^", "<", ">", "$(", "${", "''", "\"\"",
-        "\u2018", "\u2019", "\u201A", "\u201B", "\u201C", "\u201D", "\u201E",
+        "\u2018", "\u2019", "\u201A", "\u201B", "\u201C", "\u201D", "\u201E", "?>",
     ];
 
     /// <summary>The dialects of the shell modes. Bit 7 of the options byte picks <see cref="ShellFactory.QuotedString"/> instead of <see cref="ShellFactory.Word(string, ShellDialect)"/>.</summary>
@@ -78,6 +82,7 @@ public static class SyntaxFactoryFuzzTargets
         IniSectionName,
         IniValue,
         ShellWord,
+        XmlProcessingInstruction,
     }
 
     /// <summary>
@@ -90,7 +95,7 @@ public static class SyntaxFactoryFuzzTargets
     [FuzzDictionary(nameof(Tokens))]
     internal static void Run(byte modeByte, byte flags, ReadOnlySpan<byte> data)
     {
-        var mode = (Mode)(modeByte % (byte)(Mode.ShellWord + 1));
+        var mode = (Mode)(modeByte % (byte)(Mode.XmlProcessingInstruction + 1));
         var tomlOptions = new TomlParseOptions
         {
             Version = (flags & 1) == 0 ? TomlVersion.V1_1 : TomlVersion.V1_0,
@@ -144,6 +149,9 @@ public static class SyntaxFactoryFuzzTargets
             case Mode.ShellWord:
                 ShellWord(FuzzText.Decode(data), flags);
                 break;
+            case Mode.XmlProcessingInstruction:
+                XmlProcessingInstruction(FuzzText.Decode(data));
+                break;
         }
     }
 
@@ -170,6 +178,48 @@ public static class SyntaxFactoryFuzzTargets
         FuzzAssert.True(command is not null, $"{context} in {FuzzAssert.Format(text)} is not a command");
         FuzzAssert.Equal(1, command.Arguments.Length, $"{context} in {FuzzAssert.Format(text)} is not a single argument");
         FuzzAssert.Equal(value, command.Arguments[0].Value, $"{context} in {FuzzAssert.Format(text)} does not read back as the value");
+    }
+
+    /// <summary>
+    /// The data reads back as it was given, or the factory throws: for <c>?&gt;</c>, which ends the instruction, for the
+    /// whitespace that XML gives to the separator, and for the characters that XML does not allow.
+    /// </summary>
+    private static void XmlProcessingInstruction(string data)
+    {
+        var canBeWritten = !data.Contains("?>", StringComparison.Ordinal) && data is not ([' ' or '\t' or '\r' or '\n', ..]) && IsXmlText(data);
+        XmlProcessingInstructionSyntax instruction;
+        try
+        {
+            instruction = XmlFactory.XmlProcessingInstruction("p", data);
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.False(canBeWritten, $"XmlProcessingInstruction({FuzzAssert.Format(data)}) throws");
+            return;
+        }
+
+        FuzzAssert.True(canBeWritten, $"XmlProcessingInstruction({FuzzAssert.Format(data)}) accepts what XML cannot represent");
+        var text = instruction.ToFullString() + "<a/>";
+        var context = $"XmlProcessingInstruction({FuzzAssert.Format(data)}) in {FuzzAssert.Format(text)}";
+        var tree = XmlSyntaxTree.ParseText(text);
+        AssertNoDiagnostics(tree.GetDiagnostics(), context);
+        FuzzAssert.True(tree.GetRoot().Nodes is [XmlProcessingInstructionSyntax, XmlEmptyElementSyntax], $"{context} is not an instruction and an element");
+        var parsed = (XmlProcessingInstructionSyntax)tree.GetRoot().Nodes[0];
+        FuzzAssert.Equal(data.Length == 0 ? null : data, parsed.Data, $"{context} does not read back as the data");
+        FuzzAssert.Equal(instruction.Data, parsed.Data, $"{context} does not have the data of the instruction");
+
+        static bool IsXmlText(string value)
+        {
+            try
+            {
+                XmlConvert.VerifyXmlChars(value);
+                return true;
+            }
+            catch (XmlException)
+            {
+                return false;
+            }
+        }
     }
 
     private static void TomlString(string value, TomlParseOptions options)
@@ -448,6 +498,12 @@ public static class SyntaxFactoryFuzzTargets
                 yield return FuzzSeed.FromText(FormattableString.Invariant($"ShellWord-{ShellDialects[dialect].Name}-{i}"), [(byte)Mode.ShellWord, (byte)dialect], ShellStrings[i]);
                 yield return FuzzSeed.FromText(FormattableString.Invariant($"ShellQuotedString-{ShellDialects[dialect].Name}-{i}"), [(byte)Mode.ShellWord, (byte)(dialect | 0x80)], ShellStrings[i]);
             }
+        }
+
+        string[] instructions = ["", "a", "a b ", " a", "\ta", "\na", "\r\n", "a?>b", "a?", "?", "href='a.xsl' type=\"text/xsl\"", "\u00A0a", "\u0085", "\uD83D\uDE00", "\uD800", "\uFFFE", "\0"];
+        for (var i = 0; i < instructions.Length; i++)
+        {
+            yield return FuzzSeed.FromText(FormattableString.Invariant($"XmlProcessingInstruction-{i}"), [(byte)Mode.XmlProcessingInstruction, 0], instructions[i]);
         }
 
         long[] integers = [0, 1, -1, long.MaxValue, long.MinValue, 1_000_000];

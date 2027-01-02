@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -158,7 +159,37 @@ internal sealed class JpegXrRowReader : IDisposable
             ReadComponent(2, row, c2);
         }
 
-        for (var x = 0; x < c0.Length; x++)
+        InvertColors(c0, c1, c2);
+    }
+
+    /// <summary>Inverts the color transform in place: the luma and the two chroma samples become the red, green and blue ones.</summary>
+    internal static void InvertColors(Span<int> c0, Span<int> c1, Span<int> c2)
+    {
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            for (; x <= c0.Length - Vector128<int>.Count; x += Vector128<int>.Count)
+            {
+                var first = c0.Slice(x, Vector128<int>.Count);
+                var second = c1.Slice(x, Vector128<int>.Count);
+                var third = c2.Slice(x, Vector128<int>.Count);
+                var t = -Vector128.Create<int>(second);
+                var v = Vector128.Create<int>(third);
+                var green = Vector128.Create<int>(first) - (t >> 1);
+                var red = t + green - ((v + Vector128<int>.One) >> 1);
+                red.CopyTo(first);
+                green.CopyTo(second);
+                (v + red).CopyTo(third);
+            }
+        }
+
+        InvertColorsScalar(c0, c1, c2, x);
+    }
+
+    /// <summary>The scalar reference of <see cref="InvertColors"/>, from the sample <paramref name="start"/> on.</summary>
+    internal static void InvertColorsScalar(Span<int> c0, Span<int> c1, Span<int> c2, int start = 0)
+    {
+        for (var x = start; x < c0.Length; x++)
         {
             var t = -c1[x];
             var v = c2[x];
@@ -268,9 +299,32 @@ internal sealed class JpegXrRowReader : IDisposable
             shift++;
         }
 
+        Scale(values, bias, shift, plane.ShiftBits);
+    }
+
+    /// <summary>Adds the bias to each value, then shifts it to the right and to the left.</summary>
+    internal static void Scale(Span<int> values, int bias, int rightShift, int leftShift)
+    {
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var biases = Vector128.Create(bias);
+            for (; x <= values.Length - Vector128<int>.Count; x += Vector128<int>.Count)
+            {
+                var block = values.Slice(x, Vector128<int>.Count);
+                (((Vector128.Create<int>(block) + biases) >> rightShift) << leftShift).CopyTo(block);
+            }
+        }
+
+        ScaleScalar(values[x..], bias, rightShift, leftShift);
+    }
+
+    /// <summary>The scalar reference of <see cref="Scale(Span{int}, int, int, int)"/>.</summary>
+    internal static void ScaleScalar(Span<int> values, int bias, int rightShift, int leftShift)
+    {
         foreach (ref var value in values)
         {
-            value = ((value + bias) >> shift) << plane.ShiftBits;
+            value = ((value + bias) >> rightShift) << leftShift;
         }
     }
 
@@ -320,23 +374,22 @@ internal sealed class JpegXrRowReader : IDisposable
             Expand(c2, 31, 255);
         }
 
-        var stride = _pixelFormat == PixelFormat.Rgb24 ? 3 : 4;
-        for (var x = 0; x < c0.Length; x++)
+        if (_pixelFormat == PixelFormat.Rgb24)
         {
-            var pixel = destination.Slice(x * stride, stride);
-            pixel[0] = ClampToByte(c0[x]);
-            pixel[1] = ClampToByte(c1[x]);
-            pixel[2] = ClampToByte(c2[x]);
-            if (stride == 4)
+            JpegXlDecoder.WriteRgb24Row(c0, c1, c2, byte.MaxValue, destination);
+            return;
+        }
+
+        JpegXlDecoder.WriteRgba32Row(c0, c1, c2, c3, byte.MaxValue, byte.MaxValue, destination);
+        if (_format.IsPremultiplied)
+        {
+            for (var x = 0; x < c0.Length; x++)
             {
-                pixel[3] = ClampToByte(c3[x]);
-                if (_format.IsPremultiplied)
-                {
-                    int alpha = pixel[3];
-                    pixel[0] = (byte)Unpremultiply(pixel[0], alpha, 255);
-                    pixel[1] = (byte)Unpremultiply(pixel[1], alpha, 255);
-                    pixel[2] = (byte)Unpremultiply(pixel[2], alpha, 255);
-                }
+                var pixel = destination.Slice(x * 4, 4);
+                int alpha = pixel[3];
+                pixel[0] = (byte)Unpremultiply(pixel[0], alpha, 255);
+                pixel[1] = (byte)Unpremultiply(pixel[1], alpha, 255);
+                pixel[2] = (byte)Unpremultiply(pixel[2], alpha, 255);
             }
         }
     }

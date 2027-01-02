@@ -746,12 +746,7 @@ internal sealed class JpegXrMacroblockDecoder
         for (var i = 1; i < order.Length; i++)
         {
             ref var value = ref values[order[i]];
-            value += value switch
-            {
-                > 0 => (int)reader.Read(bits) * quantizer,
-                < 0 => -(int)reader.Read(bits) * quantizer,
-                _ => reader.ReadSigned(bits) * quantizer,
-            };
+            value += reader.ReadRefinement(value, bits) * quantizer;
         }
     }
 

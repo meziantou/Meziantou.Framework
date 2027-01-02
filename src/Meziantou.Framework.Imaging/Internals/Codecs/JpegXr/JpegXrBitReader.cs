@@ -79,6 +79,24 @@ internal sealed class JpegXrBitReader
         return (value & 1) != 0 ? -magnitude : magnitude;
     }
 
+    /// <summary>Reads the low bits of a coefficient: a magnitude with the sign of the coefficient, or with its own sign, after it, when the coefficient is zero and the magnitude is not.</summary>
+    /// <param name="value">The coefficient.</param>
+    /// <param name="count">The number of bits, from 1 to 31.</param>
+    /// <remarks>The signs are random: there is no branch on them, which the processor would mispredict.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int ReadRefinement(int value, int count)
+    {
+        var bits = (int)Peek(count + 1);
+        var magnitude = (int)((uint)bits >> 1);
+
+        // All the bits are set when the value is zero, or when it is not, respectively
+        var isZero = ~((value | -value) >> 31);
+        var hasMagnitude = (magnitude | -magnitude) >> 31;
+        var sign = (value >> 31) | (isZero & -(bits & 1));
+        _position += count + (isZero & hasMagnitude & 1);
+        return (magnitude ^ sign) - sign;
+    }
+
     public void AlignToByte() => _position = (_position + 7) & ~7L;
 
     /// <exception cref="InvalidImageContentException">Bits past the end were read.</exception>

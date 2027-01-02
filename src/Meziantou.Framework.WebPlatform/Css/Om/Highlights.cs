@@ -35,9 +35,8 @@ public enum HighlightType
 [IdlInterface("Highlight", "https://drafts.csswg.org/css-highlight-api-1/#highlight")]
 public sealed class Highlight : IReadOnlyCollection<AbstractRange>
 {
-    // The ranges in insertion order; a deleted range is null until the list is compacted (https://tc39.es/ecma262/#sec-set.prototype.delete)
-    private List<AbstractRange?> _entries = [];
-    private readonly Dictionary<AbstractRange, int> _indexes = new(ReferenceEqualityComparer.Instance);
+    private readonly OrderedLiveList<AbstractRange> _list = new();
+    private readonly Dictionary<AbstractRange, OrderedLiveList<AbstractRange>.Entry> _entries = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Creates a highlight that contains the ranges (https://drafts.csswg.org/css-highlight-api-1/#dom-highlight-highlight).</summary>
     /// <seealso href="https://drafts.csswg.org/css-highlight-api-1/#dom-highlight-highlight"/>
@@ -65,14 +64,14 @@ public sealed class Highlight : IReadOnlyCollection<AbstractRange>
 
     /// <summary>Gets the number of ranges.</summary>
     [NotInIdl("The size member of setlike<AbstractRange>")]
-    public int Count => _indexes.Count;
+    public int Count => _entries.Count;
 
     /// <summary>Returns whether the highlight contains the range.</summary>
     [NotInIdl("The has() member of setlike<AbstractRange>")]
     public bool Has(AbstractRange range)
     {
         ArgumentNullException.ThrowIfNull(range);
-        return _indexes.ContainsKey(range);
+        return _entries.ContainsKey(range);
     }
 
     /// <summary>Adds a range.</summary>
@@ -80,9 +79,9 @@ public sealed class Highlight : IReadOnlyCollection<AbstractRange>
     public void Add(AbstractRange range)
     {
         ArgumentNullException.ThrowIfNull(range);
-        if (_indexes.TryAdd(range, _entries.Count))
+        if (!_entries.ContainsKey(range))
         {
-            _entries.Add(range);
+            _entries.Add(range, _list.Add(range));
         }
     }
 
@@ -91,11 +90,10 @@ public sealed class Highlight : IReadOnlyCollection<AbstractRange>
     public bool Delete(AbstractRange range)
     {
         ArgumentNullException.ThrowIfNull(range);
-        if (!_indexes.Remove(range, out var index))
+        if (!_entries.Remove(range, out var entry))
             return false;
 
-        _entries[index] = null;
-        CompactIfNeeded();
+        _list.Delete(entry);
         return true;
     }
 
@@ -103,48 +101,13 @@ public sealed class Highlight : IReadOnlyCollection<AbstractRange>
     [NotInIdl("The clear() member of setlike<AbstractRange>")]
     public void Clear()
     {
-        _indexes.Clear();
-        for (var i = 0; i < _entries.Count; i++)
-        {
-            _entries[i] = null;
-        }
-
-        CompactIfNeeded();
-    }
-
-    /// <summary>
-    /// Replaces the list when most entries are deleted, so that it does not grow forever. The enumerations in progress keep
-    /// the previous list, where the ranges added later are not visible.
-    /// </summary>
-    private void CompactIfNeeded()
-    {
-        if (_entries.Count < 32 || _indexes.Count * 2 > _entries.Count)
-            return;
-
-        var entries = new List<AbstractRange?>(_indexes.Count);
-        foreach (var entry in _entries)
-        {
-            if (entry is not null)
-            {
-                _indexes[entry] = entries.Count;
-                entries.Add(entry);
-            }
-        }
-
-        _entries = entries;
+        _entries.Clear();
+        _list.Clear();
     }
 
     /// <summary>Enumerates the ranges, including the ranges added during the enumeration.</summary>
     [NotInIdl("The iterator of setlike<AbstractRange>")]
-    public IEnumerator<AbstractRange> GetEnumerator()
-    {
-        var entries = _entries;
-        for (var i = 0; i < entries.Count; i++)
-        {
-            if (entries[i] is { } entry)
-                yield return entry;
-        }
-    }
+    public IEnumerator<AbstractRange> GetEnumerator() => _list.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
@@ -164,9 +127,8 @@ public sealed class Highlight : IReadOnlyCollection<AbstractRange>
 [IdlInterface("HighlightRegistry", "https://drafts.csswg.org/css-highlight-api-1/#highlightregistry")]
 public sealed class HighlightRegistry : IReadOnlyCollection<KeyValuePair<string, Highlight>>
 {
-    // The entries in insertion order; a deleted entry is null until the list is compacted (https://tc39.es/ecma262/#sec-map.prototype.delete)
-    private List<Entry?> _entries = [];
-    private readonly Dictionary<string, int> _indexes = new(StringComparer.Ordinal);
+    private readonly OrderedLiveList<KeyValuePair<string, Highlight>> _list = new();
+    private readonly Dictionary<string, OrderedLiveList<KeyValuePair<string, Highlight>>.Entry> _entries = new(StringComparer.Ordinal);
     private readonly Document _document;
 
     internal HighlightRegistry(Document document)
@@ -176,14 +138,14 @@ public sealed class HighlightRegistry : IReadOnlyCollection<KeyValuePair<string,
 
     /// <summary>Gets the number of registered highlights.</summary>
     [NotInIdl("The size member of maplike<DOMString, Highlight>")]
-    public int Count => _indexes.Count;
+    public int Count => _entries.Count;
 
     /// <summary>Returns the highlight registered under the name, or null.</summary>
     [NotInIdl("The get() member of maplike<DOMString, Highlight>")]
     public Highlight? Get(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return _indexes.TryGetValue(name, out var index) ? _entries[index]!.Highlight : null;
+        return _entries.TryGetValue(name, out var entry) ? entry.Value.Value : null;
     }
 
     /// <summary>Returns whether a highlight is registered under the name.</summary>
@@ -191,7 +153,7 @@ public sealed class HighlightRegistry : IReadOnlyCollection<KeyValuePair<string,
     public bool Has(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return _indexes.ContainsKey(name);
+        return _entries.ContainsKey(name);
     }
 
     /// <summary>Registers the highlight under the name, replacing the highlight already registered under it (which keeps its position).</summary>
@@ -200,14 +162,14 @@ public sealed class HighlightRegistry : IReadOnlyCollection<KeyValuePair<string,
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(highlight);
-        if (_indexes.TryGetValue(name, out var index))
+        var value = KeyValuePair.Create(name, highlight);
+        if (_entries.TryGetValue(name, out var entry))
         {
-            _entries[index]!.Highlight = highlight;
+            entry.Value = value;
         }
         else
         {
-            _indexes.Add(name, _entries.Count);
-            _entries.Add(new Entry(name, highlight));
+            _entries.Add(name, _list.Add(value));
         }
 
         return this;
@@ -218,11 +180,10 @@ public sealed class HighlightRegistry : IReadOnlyCollection<KeyValuePair<string,
     public bool Delete(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (!_indexes.Remove(name, out var index))
+        if (!_entries.Remove(name, out var entry))
             return false;
 
-        _entries[index] = null;
-        CompactIfNeeded();
+        _list.Delete(entry);
         return true;
     }
 
@@ -230,48 +191,13 @@ public sealed class HighlightRegistry : IReadOnlyCollection<KeyValuePair<string,
     [NotInIdl("The clear() member of maplike<DOMString, Highlight>")]
     public void Clear()
     {
-        _indexes.Clear();
-        for (var i = 0; i < _entries.Count; i++)
-        {
-            _entries[i] = null;
-        }
-
-        CompactIfNeeded();
-    }
-
-    /// <summary>
-    /// Replaces the list when most entries are deleted, so that it does not grow forever. The enumerations in progress keep
-    /// the previous list, where the entries added later are not visible.
-    /// </summary>
-    private void CompactIfNeeded()
-    {
-        if (_entries.Count < 32 || _indexes.Count * 2 > _entries.Count)
-            return;
-
-        var entries = new List<Entry?>(_indexes.Count);
-        foreach (var entry in _entries)
-        {
-            if (entry is not null)
-            {
-                _indexes[entry.Name] = entries.Count;
-                entries.Add(entry);
-            }
-        }
-
-        _entries = entries;
+        _entries.Clear();
+        _list.Clear();
     }
 
     /// <summary>Enumerates the names and their highlights, including the entries added during the enumeration.</summary>
     [NotInIdl("The iterator of maplike<DOMString, Highlight>")]
-    public IEnumerator<KeyValuePair<string, Highlight>> GetEnumerator()
-    {
-        var entries = _entries;
-        for (var i = 0; i < entries.Count; i++)
-        {
-            if (entries[i] is { } entry)
-                yield return new KeyValuePair<string, Highlight>(entry.Name, entry.Highlight);
-        }
-    }
+    public IEnumerator<KeyValuePair<string, Highlight>> GetEnumerator() => _list.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
@@ -288,7 +214,7 @@ public sealed class HighlightRegistry : IReadOnlyCollection<KeyValuePair<string,
     {
         // "If any of the following are true, return the empty sequence": x or y is negative or greater than the size of the
         // viewport excluding the scroll bars
-        if (_indexes.Count == 0 || x < 0 || y < 0 || !CssomViewGeometry.IsInViewport(_document, x, y))
+        if (_entries.Count == 0 || x < 0 || y < 0 || !CssomViewGeometry.IsInViewport(_document, x, y))
             return [];
 
         var engine = _document.GetLayoutEngine();
@@ -354,13 +280,6 @@ public sealed class HighlightRegistry : IReadOnlyCollection<KeyValuePair<string,
 
             return false;
         }
-    }
-
-    private sealed class Entry(string name, Highlight highlight)
-    {
-        public string Name { get; } = name;
-
-        public Highlight Highlight { get; set; } = highlight;
     }
 }
 

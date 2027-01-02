@@ -3196,7 +3196,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     last fragmentainer), and the strip is laid out again until these ends are stable (32 times at most; after 16 times, the
     ends only move down: the layouts of balanced columns may alternate, and the next float must not be over the previous one). The
     flow of a multi-column container continues beside its floats after its in-flow content, as the box that contains them does in the
-    pages, so that each column has its own positions of the strip there. As in Blink, a float
+    pages, so that each column has its own positions of the strip there. The floats that are after the end of a
+    fragmentainer, in a margin that the break truncates, all start the next one: their offsets are truncated with the margin. As in Blink, a float
     fragmented apart whose first break violates `orphans`, `widows` or an `avoid` value is pushed. The floats whose lines are
     aligned with the content, or that no break of the content crosses, stay in the flow of their containing block. A float
     with `box-decoration-break: clone`, a multi-column float, and a float that the flow is shifted below (see the next item)

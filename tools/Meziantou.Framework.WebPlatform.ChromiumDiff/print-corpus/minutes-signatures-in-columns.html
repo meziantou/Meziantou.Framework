@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minutes of the residents' meeting</title>
+<style>
+  /* Minutes in two balanced columns: the list of the residents floats beside the topics, with taller lines, and the names of the chair and of the clerk float at each side of the column after the last topic, before an empty paragraph left by the template. The last topic fills the first column of the last page: the break truncates the margin after it, and the two names are beside each other at the top of the second column, the second one is not above the page
+     (https://github.com/meziantou/Meziantou.Framework/pull/9413) */
+  @page { size: 460px 240px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 20px; orphans: 1; widows: 1 }
+  .heading { height: 60px; font-size: 16px }
+  .minutes { columns: 2; column-gap: 20px; width: 420px }
+  .present { float: left; width: 70px; line-height: 23px; padding-top: 4px }
+  .topics { margin: 14px 0 }
+  .chair { float: left; width: 80px; line-height: 17px }
+  .clerk { float: right; width: 80px; line-height: 20px }
+</style>
+</head>
+<body>
+<div class="heading">Residents of Elm Street</div>
+<div class="minutes">
+<div class="present">Alice<br>Bruno<br>Carla<br>David<br>Elena<br>Farid</div>
+<p class="topics">Roof of the bike shed<br>Keys of the laundry<br>Paint for the gates<br>Lift inspection<br>New mailboxes<br>Lights of the cellar<br>Garden hose<br>Parking for guests<br>Noise after ten<br>Window cleaning<br>Heating contract<br>Water meters<br>Fire extinguishers<br>Smoke detectors<br>Recycling bins<br>Front door closer<br>Names on the bells<br>Snow clearing<br>Stairwell plants<br>Pigeons on the roof<br>Summer party<br>Shared tool box<br>Insurance renewal<br>Internet offers<br>Reserve fund<br>Accounts of the year<br>Budget of next year<br>Caretaker holidays<br>Moving of furniture<br>Dogs in the yard<br>Playground sand<br>Hedge trimming<br>Gutter cleaning<br>Drain in the yard<br>Other business</p>
+<div class="chair">Chair: Alice</div>
+<div class="clerk">Clerk: Bruno</div>
+<p class="topics"></p>
+</div>
+</body>
+</html>

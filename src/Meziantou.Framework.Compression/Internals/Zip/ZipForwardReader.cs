@@ -97,7 +97,7 @@ internal sealed class ZipForwardReader : ArchiveReader
             ZipEntryInfo.LocalHeaderSignature => await ReadLocalHeaderAsync(async, cancellationToken).ConfigureAwait(false),
 
             // The central directory, the end of central directory records, a digital signature, or the archive extra data record of an encrypted central directory
-            ZipEntryInfo.CentralHeaderSignature or EndOfCentralDirectorySignature or Zip64EndOfCentralDirectorySignature or 0x05054B50 or 0x08064B50 => null,
+            ZipEntryInfo.CentralHeaderSignature or EndOfCentralDirectorySignature or Zip64EndOfCentralDirectorySignature or 0x05054B50 or ZipEntryInfo.ArchiveExtraDataSignature => null,
             _ => throw new InvalidDataException("The stream is not a zip archive, or the archive is corrupted: a local header is expected."),
         };
     }

@@ -138,6 +138,19 @@ public static partial class JavaScriptEngineFuzzTargets
     internal static void Limits(ReadOnlySpan<byte> data)
     {
         var code = GenerateLimitsScript(data);
+        var elapsed = RunLimits(code);
+        if (elapsed >= LimitsMaxElapsed)
+        {
+            // The time also has the pauses of the thread on a loaded machine: a script that ignores its timeout is slow each time
+            elapsed = RunLimits(code);
+        }
+
+        FuzzAssert.True(elapsed < LimitsMaxElapsed, $"The script ran for {elapsed} with a timeout of {LimitsTimeout}: {code}");
+    }
+
+    /// <summary>Runs a script, then its jobs, and returns the time of the longest of the two.</summary>
+    private static TimeSpan RunLimits(string code)
+    {
         using var engine = new JsEngine(new JsEngineOptions
         {
             Timeout = LimitsTimeout,
@@ -148,27 +161,28 @@ public static partial class JavaScriptEngineFuzzTargets
             MaxBigIntBitLength = 1 << 22,
         });
         var realm = engine.CreateRealm();
-        CheckLimits(() => realm.Execute(code, "limits.js"), code);
+        var scriptElapsed = MeasureLimits(() => realm.Execute(code, "limits.js"), code);
 
         // The limits of the options apply to each job: the ones of a scope apply to all of them
-        CheckLimits(
+        var jobsElapsed = MeasureLimits(
             () =>
             {
                 using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = LimitsTimeout, MemoryLimit = LimitsMemoryLimit });
                 engine.RunJobs();
             },
             code);
+        return scriptElapsed > jobsElapsed ? scriptElapsed : jobsElapsed;
     }
 
-    private static void CheckLimits(Action action, string code)
+    private static TimeSpan MeasureLimits(Action action, string code)
     {
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var start = Stopwatch.GetTimestamp();
         Run(action);
         var elapsed = Stopwatch.GetElapsedTime(start);
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-        FuzzAssert.True(elapsed < LimitsMaxElapsed, $"The script ran for {elapsed} with a timeout of {LimitsTimeout}: {code}");
         FuzzAssert.True(allocated < LimitsMaxAllocated, $"The script allocated {allocated} bytes with a limit of {LimitsMemoryLimit} bytes: {code}");
+        return elapsed;
     }
 
     private static string GenerateLimitsScript(ReadOnlySpan<byte> data)

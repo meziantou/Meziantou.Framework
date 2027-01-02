@@ -577,6 +577,10 @@ public static partial class CompressionFuzzTargets
             }
         }
 
+        // The forward-only reader finds the end of a streamed entry with its descriptor: a stored content that has a valid one is ambiguous
+        if (encryption is ZipEncryption.None && entries.Exists(static entry => ContainsZipDescriptor(entry.WrittenContent)))
+            return;
+
         // The forward-only reader, from a stream that is not seekable
         using var reader = ArchiveReader.Create(new ZipForwardOnlyStream(bytes, 7), readerOptions);
         var index = 0;
@@ -591,11 +595,43 @@ public static partial class CompressionFuzzTargets
 
             using var stream = reader.OpenEntryStream();
             var content = ReadAllZipFuzz(stream);
-            var expectedContent = expected.Kind is 2 ? Encoding.UTF8.GetBytes(expected.LinkTarget) : expected.Content;
-            FuzzAssert.True(content.AsSpan().SequenceEqual(expectedContent), "The forward-only reader returns another content");
+            FuzzAssert.True(content.AsSpan().SequenceEqual(expected.WrittenContent), "The forward-only reader returns another content");
         }
 
         FuzzAssert.Equal(entries.Count, index, "The forward-only reader does not return every entry");
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a content has the data descriptor of the bytes before it (an optional signature, their
+    /// CRC-32, and their length twice, on 4 or 8 bytes), followed by the signature of a record that can follow an entry.
+    /// </summary>
+    private static bool ContainsZipDescriptor(ReadOnlySpan<byte> content)
+    {
+        for (var end = 12; end + 4 <= content.Length; end++)
+        {
+            // A local header, a central header, or the archive extra data record
+            if (BinaryPrimitives.ReadUInt32LittleEndian(content[end..]) is not (0x04034B50 or 0x02014B50 or 0x08064B50))
+                continue;
+
+            foreach (var (hasSignature, sizeLength) in ((bool, int)[])[(false, 4), (true, 4), (false, 8), (true, 8)])
+            {
+                var sizes = end - (2 * sizeLength);
+                var start = sizes - (hasSignature ? 8 : 4);
+                if (start < 0 || (hasSignature && BinaryPrimitives.ReadUInt32LittleEndian(content[start..]) is not 0x08074B50))
+                    continue;
+
+                if (ReadSize(content[sizes..], sizeLength) == (ulong)start
+                    && ReadSize(content[(sizes + sizeLength)..], sizeLength) == (ulong)start
+                    && BinaryPrimitives.ReadUInt32LittleEndian(content[(sizes - 4)..]) == System.IO.Hashing.Crc32.HashToUInt32(content[..start]))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        static ulong ReadSize(ReadOnlySpan<byte> data, int length) => length is 4 ? BinaryPrimitives.ReadUInt32LittleEndian(data) : BinaryPrimitives.ReadUInt64LittleEndian(data);
     }
 
     /// <summary>
@@ -686,6 +722,12 @@ public static partial class CompressionFuzzTargets
                 yield return ($"method{method}-encryption{encryption}-async", [(byte)method, (byte)encryption, (byte)(flags | 32), .. entries]);
             }
         }
+
+        // A stored content that starts with the descriptor of an empty content, followed by each signature
+        foreach (var (name, signature) in new (string, byte[])[] { ("local-header", [3, 4]), ("central-header", [1, 2]), ("end-of-central-directory", [5, 6]), ("descriptor", [7, 8]) })
+        {
+            yield return ("descriptor-in-content-" + name, [0, 0, 0, 0, .. "a"u8, 0, .. new byte[12], .. "PK"u8, .. signature, .. new byte[18]]);
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetZipFailedWriteSeeds()
@@ -728,6 +770,9 @@ public static partial class CompressionFuzzTargets
     {
         /// <summary>Gets the target of a link: its content, decoded as UTF-8 (not empty).</summary>
         public string LinkTarget => Encoding.UTF8.GetString(Content) is { Length: > 0 } target ? Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(target)) : "target";
+
+        /// <summary>Gets the content of the entry in the archive: the one of a link is its target.</summary>
+        public byte[] WrittenContent => Kind is 2 ? Encoding.UTF8.GetBytes(LinkTarget) : Content;
     }
 
     /// <summary>A write-only stream that has only synchronous writes or only asynchronous writes, and that can fail once, after a number of bytes.</summary>

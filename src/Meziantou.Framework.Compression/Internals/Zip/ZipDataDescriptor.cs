@@ -24,7 +24,7 @@ internal readonly record struct ZipDataDescriptor(uint Crc, long CompressedSize,
     /// Matches a data descriptor at the start of <paramref name="data"/>, for a content of <paramref name="compressedSize"/>
     /// bytes. The 4 forms are tried, the 64-bit ones only for a zip64 entry (an entry whose local header has a zip64 extra
     /// field) and first otherwise. With <paramref name="requireNextSignature"/>, a descriptor must be followed by the
-    /// signature of a header (<c>PK</c>), which makes a descriptor that is not one very unlikely.
+    /// signature of a local header or of the central directory, which makes a descriptor that is not one very unlikely.
     /// </summary>
     /// <param name="data">The bytes at the position of the descriptor.</param>
     /// <param name="compressedSize">The number of bytes of the content.</param>
@@ -85,12 +85,16 @@ internal readonly record struct ZipDataDescriptor(uint Crc, long CompressedSize,
         if (stored && usize != csize)
             return false;
 
-        // A header follows the descriptor, not another descriptor: a stored content of 12 zero bytes is the descriptor of an
-        // empty content (CRC-32 and sizes of 0) followed by the signature of its own descriptor
-        if (requireNextSignature && (data[length] != 'P' || data[length + 1] != 'K' || BinaryPrimitives.ReadUInt32LittleEndian(data[length..]) == ZipEntryInfo.DataDescriptorSignature))
+        if (requireNextSignature && !IsNextSignature(BinaryPrimitives.ReadUInt32LittleEndian(data[length..])))
             return false;
 
         descriptor = new ZipDataDescriptor(descriptorCrc, compressedSize, (long)usize);
         return true;
     }
+
+    // An entry is followed by another one or by the central directory, which has at least its header: not by the end of central
+    // directory record, nor by another descriptor. A stored content that starts with 12 zero bytes has the descriptor of an
+    // empty content (CRC-32 and sizes of 0), which is then followed by the rest of the content or by its own descriptor.
+    private static bool IsNextSignature(uint signature)
+        => signature is ZipEntryInfo.LocalHeaderSignature or ZipEntryInfo.CentralHeaderSignature or ZipEntryInfo.ArchiveExtraDataSignature;
 }

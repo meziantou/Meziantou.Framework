@@ -632,6 +632,55 @@ public sealed class InputLayerTests
         }
     }
 
+    [Theory]
+    [InlineData(0.5, ZLibCompressionStrategy.HuffmanOnly)]
+    [InlineData(2, ZLibCompressionStrategy.HuffmanOnly)]
+    [InlineData(2, ZLibCompressionStrategy.Default)]
+    [InlineData(5, ZLibCompressionStrategy.Filtered)]
+    [InlineData(12, ZLibCompressionStrategy.HuffmanOnly)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DeflateInflaterDecodesLongBlocksOfShortCodes(double spread, ZLibCompressionStrategy strategy)
+    {
+        // Small differences around 0, as in the filtered rows of a photo: the table with two literals per entry. Every 4th
+        // byte is 0 (an opaque alpha), and runs of other bytes change the codes of some blocks
+        var random = new Random(77);
+        var data = new byte[150_000];
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i] = (i & 3) == 3 ? (byte)0 : (byte)(sbyte)((random.NextDouble() - random.NextDouble()) * spread * 3);
+        }
+
+        random.NextBytes(data.AsSpan(60_000, 5000));
+        var compressed = DeflateWithZLibStream(data, 6, strategy);
+        var inflater = new DeflateInflater();
+        foreach (var length in (int[])[data.Length, data.Length + 1, data.Length + 293, data.Length + 400, data.Length - 1, data.Length - 300, 20_001])
+        {
+            var buffer = new byte[length + 64];
+            buffer.AsSpan(length).Fill(0xCD);
+            var status = inflater.DecompressZlib(compressed, buffer.AsSpan(0, length), out var consumed, out var written);
+            Assert.Equal(length < data.Length ? InflateStatus.DestinationTooSmall : InflateStatus.Done, status);
+            Assert.Equal(length < data.Length ? 0 : compressed.Length, consumed);
+            Assert.Equal(Math.Min(length, data.Length), written);
+            Assert.True(buffer.AsSpan(0, written).SequenceEqual(data.AsSpan(0, written)), $"The bytes of an output of {length} bytes differ");
+            Assert.True(buffer.AsSpan(length).IndexOfAnyExcept((byte)0xCD) < 0, $"The decoder wrote after an output of {length} bytes");
+        }
+
+        // The table stays in use between the pieces of a block
+        foreach (var pieceSize in (int[])[500, 3000, 20_000])
+        {
+            Assert.Equal(data, InflateRawInPieces(compressed[2..^4], pieceSize, out var status));
+            Assert.Equal(InflateStatus.Done, status);
+        }
+
+        // Truncated anywhere: the bytes before the end of the input are decoded
+        for (var length = compressed.Length - 40; length < compressed.Length; length++)
+        {
+            var output = new byte[data.Length];
+            Assert.Equal(InflateStatus.NeedMoreData, inflater.DecompressZlib(compressed.AsSpan(0, length), output, out _, out var written));
+            Assert.True(output.AsSpan(0, written).SequenceEqual(data.AsSpan(0, written)));
+        }
+    }
+
     private static byte[] DeflateWithZLibStream(byte[] data, int level, ZLibCompressionStrategy strategy)
     {
         using var output = new MemoryStream();

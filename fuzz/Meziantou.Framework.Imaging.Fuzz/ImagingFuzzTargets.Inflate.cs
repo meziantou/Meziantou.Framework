@@ -152,6 +152,68 @@ public static partial class ImagingFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The input is a byte of zlib level and strategy, a byte of piece size, 2 bytes of data length (up to 64 KiB), 2 bytes of
+    /// position and one of value (a byte of the datastream to change) and the data, repeated in a pseudorandom order up to the
+    /// length: long blocks, which the decoder reads with its table of pairs of literals when their codes are short.
+    /// </summary>
+    [FuzzTarget("imaging-inflate-long-blocks")]
+    [FuzzSeedSource(nameof(GetInflateLongBlockSeeds))]
+    [FuzzDictionary(nameof(InflateTokens))]
+    internal static void InflateLongBlocksTarget(byte mode, byte pieceSizeByte, ushort length, ushort changePosition, byte change, ReadOnlySpan<byte> alphabet)
+    {
+        if (alphabet.IsEmpty)
+            return;
+
+        var data = new byte[length];
+        var state = 0x9E3779B9u + mode;
+        for (var i = 0; i < data.Length; i++)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            data[i] = alphabet[(int)(state % (uint)alphabet.Length)];
+        }
+
+        using var compressed = new MemoryStream();
+        using (var zlib = new ZLibStream(compressed, new ZLibCompressionOptions { CompressionLevel = mode % 10, CompressionStrategy = (ZLibCompressionStrategy)(mode / 10 % 5) }, leaveOpen: true))
+        {
+            zlib.Write(data);
+        }
+
+        var input = compressed.ToArray();
+        if (input.Length == 0)
+            return;
+
+        // The output is followed by guard bytes: the decoder never writes after it
+        var inflater = new DeflateInflater();
+        var guarded = new byte[data.Length + InflateGuardLength];
+        guarded.AsSpan(data.Length).Fill(InflateGuardByte);
+        var output = guarded.AsSpan(0, data.Length);
+        var status = inflater.DecompressZlib(input, output, out var consumed, out var written);
+        FuzzAssert.True(status == InflateStatus.Done && consumed == input.Length && written == data.Length, "The zlib datastream of ZLibStream does not decompress");
+        FuzzAssert.True(output.SequenceEqual(data), "The decompressed bytes differ from the data");
+        FuzzAssert.True(guarded.AsSpan(data.Length).IndexOfAnyExcept(InflateGuardByte) < 0, "The decoder writes after the output");
+
+        var inflated = InflateInPieces(input.AsSpan(2, input.Length - 6), (pieceSizeByte + 1) * 64, out status);
+        FuzzAssert.True(status == InflateStatus.Done && inflated.AsSpan().SequenceEqual(data), "The deflate data pushed in pieces does not decompress to the data");
+
+        // A changed byte: nothing is written after the output, and the base class library gives the same bytes when it decompresses
+        if (change == 0)
+            return;
+
+        input[changePosition % input.Length] ^= change;
+        status = inflater.DecompressZlib(input, output, out _, out written);
+        FuzzAssert.True(guarded.AsSpan(data.Length).IndexOfAnyExcept(InflateGuardByte) < 0, "The decoder writes after the output for a changed datastream");
+        if (status == InflateStatus.Done)
+        {
+            using var zlib = new ZLibStream(new MemoryStream(input), CompressionMode.Decompress);
+            using var expected = new MemoryStream();
+            zlib.CopyTo(expected);
+            FuzzAssert.True(expected.ToArray().AsSpan().SequenceEqual(output[..written]), "The bytes of a changed datastream differ from those of ZLibStream");
+        }
+    }
+
 #if !NET11_0_OR_GREATER
     private static bool InflateWithStream(ReadOnlySpan<byte> data, bool raw, byte[] output, out int written)
     {
@@ -246,6 +308,22 @@ public static partial class ImagingFuzzTargets
             yield return (FormattableString.Invariant($"text-{level}"), [(byte)level, 0, .. text]);
             yield return (FormattableString.Invariant($"noise-{level}"), [(byte)level, 200, .. noise]);
             yield return (FormattableString.Invariant($"patterns-{level}"), [(byte)level, 31, .. patterns]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetInflateLongBlockSeeds()
+    {
+        // Small differences around 0 (the filtered rows of a photo), text, one byte and every byte; level 6 with each strategy
+        byte[] differences = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 255, 255, 255, 2, 254, 3, 253];
+        byte[] text = [.. "Meziantou.Framework.Imaging deflate data"u8];
+        byte[] all = [.. Enumerable.Range(0, 256).Select(static value => (byte)value)];
+        foreach (var (name, alphabet) in new (string, byte[])[] { ("differences", differences), ("text", text), ("one", [7]), ("all", all) })
+        {
+            for (var strategy = 0; strategy < 5; strategy++)
+            {
+                yield return (FormattableString.Invariant($"{name}-{strategy}"), [(byte)((strategy * 10) + 6), 20, 0xFF, 0x7F, 0, 0x10, 0, .. alphabet]);
+                yield return (FormattableString.Invariant($"{name}-{strategy}-changed"), [(byte)((strategy * 10) + 6), 3, 0x00, 0x60, 0x34, 0x12, 4, .. alphabet]);
+            }
         }
     }
 

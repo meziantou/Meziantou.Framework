@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using Meziantou.Framework.Hashing;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -26,9 +27,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// The tables are those of libdeflate: a main table of 11 bits (8 for the distances) whose entries hold the decoded value,
 /// the number of bits of the code and of its extra bits, and subtables for the longer codes. The fast loop runs while
-/// the input has 16 bytes and the output 290 bytes: it refills a 64-bit bit buffer without a branch, decodes up to three
+/// the input has 16 bytes and the output 294 bytes: it refills a 64-bit bit buffer without a branch, decodes up to four
 /// literals per refill and copies the matches by 16 or 32 bytes (a pattern of a shorter distance is repeated with a shuffle).
 /// An instance keeps its tables between blocks and is not thread-safe.
+/// </para>
+/// <para>
+/// A long block whose short codes are mostly literals (the filtered rows of a photo) is decoded with a second main table,
+/// whose entries hold two literals when the codes of both fit in its 11 bits. It is built once the block read
+/// <see cref="PairTableDelay"/> bytes: a short block would not pay for it.
 /// </para>
 /// </remarks>
 internal sealed class DeflateInflater
@@ -36,6 +42,8 @@ internal sealed class DeflateInflater
     private const int LiteralLengthTableBits = 11;
     private const int DistanceTableBits = 8;
     private const int PrecodeTableBits = 7;
+    private const uint LiteralLengthTableMask = (1u << LiteralLengthTableBits) - 1;
+    private const uint DistanceTableMask = (1u << DistanceTableBits) - 1;
 
     // The largest tables the codes accepted by zlib need (the "enough" program of zlib: enough 288 11 15, 32 8 15, 19 7 7)
     private const int LiteralLengthTableSize = 2342;
@@ -45,10 +53,20 @@ internal sealed class DeflateInflater
     private const int MaxLiteralLengthCodes = 286;
     private const int MaxDistanceCodes = 30;
 
-    // The fast loop reads 16 bytes of input at most. It writes 3 literals, or 2 literals and a match of 258 bytes that
-    // CopyMatch writes by 32 bytes (288 bytes)
+    // An iteration of the fast loop refills the bit buffer twice, which reads 16 bytes of input at most. It writes four
+    // entries of literals (8 bytes), or three entries of literals (6 bytes) and a match of 258 bytes that CopyMatch writes
+    // by 32 bytes (288 bytes)
     private const int FastInputMargin = 16;
-    private const int FastOutputMargin = 2 + 288;
+    private const int FastOutputMargin = (3 * 2) + 288;
+
+    // The number of bytes of input a block reads before its table of pairs is built, and the number of bytes the input must
+    // still have then: a shorter rest would not pay for it
+    private const int PairTableDelay = 1024;
+    private const int PairTableMinimumInput = 3 * 1024;
+
+    // The table of pairs is built when at least 1/16 of the codes are literals followed by a literal in the same entry, in units
+    // of 2^-22 (the product of two probabilities in units of 2^-11)
+    private const int PairTableMinimumProbability = 1 << 18;
 
     // An entry: bits 0-7, the number of bits to consume (code and extra bits; the main table bits for a subtable
     // pointer); bits 8-11, the length of the code (the number of bits of a subtable for a pointer); bits 16-31, the value
@@ -59,6 +77,9 @@ internal sealed class DeflateInflater
     private const uint EndOfBlockFlag = 1u << 12;
     private const uint InvalidEntry = ExceptionalFlag;
 
+    // In the entries with LiteralFlag of the table of pairs: bits 16-31 hold two literals, the first one in the low byte
+    private const uint PairFlag = 1u << 12;
+
     // The entries of the codes a code without them leaves (an incomplete or empty code): zlib reports them after 1 bit
     private const uint MissingCodeEntry = InvalidEntry | (1 << 8) | 1;
 
@@ -68,6 +89,11 @@ internal sealed class DeflateInflater
     [ThreadStatic]
     private static DeflateInflater? s_cached;
 
+    // The entries of the symbols of each code, without the length of the code
+    private static readonly uint[] PrecodeEntries = CreateSymbolEntries(TableKind.Precode, 19);
+    private static readonly uint[] LiteralLengthEntries = CreateSymbolEntries(TableKind.LiteralLength, 288);
+    private static readonly uint[] DistanceEntries = CreateSymbolEntries(TableKind.Distance, 32);
+
     private static readonly uint[] FixedLiteralLengthTable = CreateFixedTable(isDistance: false);
     private static readonly uint[] FixedDistanceTable = CreateFixedTable(isDistance: true);
 
@@ -75,6 +101,11 @@ internal sealed class DeflateInflater
     private readonly uint[] _distanceTable = new uint[DistanceTableSize];
     private readonly uint[] _precodeTable = new uint[PrecodeTableSize];
     private readonly byte[] _lengths = new byte[MaxLiteralLengthCodes + MaxDistanceCodes];
+
+    // The main table of the literals and lengths with two literals per entry, allocated for the first block that uses it
+    private uint[]? _pairTable;
+    private PairTableState _pairTableState;
+    private int _pairTableDelay;
 
     private Stage _stage;
     private bool _finalBlock;
@@ -89,6 +120,16 @@ internal sealed class DeflateInflater
         Stored,
         Huffman,
         End,
+    }
+
+    /// <summary>Whether the current block uses the table of pairs.</summary>
+    private enum PairTableState
+    {
+        Unused,
+
+        /// <summary>The block has not read enough input yet.</summary>
+        Undecided,
+        Used,
     }
 
     private enum TableKind
@@ -158,6 +199,7 @@ internal sealed class DeflateInflater
         _storedRemaining = 0;
         _bitBuffer = 0;
         _bitCount = 0;
+        _pairTableState = PairTableState.Unused;
     }
 
     /// <summary>Decompresses a whole zlib datastream (RFC 1950) whose deflate data has no preset dictionary.</summary>
@@ -274,6 +316,9 @@ internal sealed class DeflateInflater
     private InflateStatus UseFixedCodes()
     {
         _fixedCodes = true;
+
+        // Two literals take 16 bits at least
+        _pairTableState = PairTableState.Unused;
         _stage = Stage.Huffman;
         return Continue;
     }
@@ -334,7 +379,11 @@ internal sealed class DeflateInflater
         precodeLengths.Clear();
         for (var i = 0; i < precodeCount; i++)
         {
-            state.Refill(input);
+            if (state.Count < 3)
+            {
+                state.Refill(input);
+            }
+
             precodeLengths[PrecodeOrder[i]] = (byte)(state.Buffer & 7);
             state.Consume(3);
         }
@@ -346,44 +395,50 @@ internal sealed class DeflateInflater
         if (!BuildTable(_precodeTable, PrecodeTableBits, precodeLengths, TableKind.Precode))
             return InflateStatus.InvalidData;
 
+        // The bit buffer is in local variables, which stay in registers
         var lengths = _lengths.AsSpan(0, literalLengthCount + distanceCount);
+        var precodes = _precodeTable.AsSpan(0, PrecodeTableSize);
+        var buffer = state.Buffer;
+        var count = state.Count;
         var index = 0;
         while (index < lengths.Length)
         {
-            state.Refill(input);
-            var entry = _precodeTable[(int)(state.Buffer & ((1u << PrecodeTableBits) - 1))];
-            state.Consume((int)(entry & 0xFF));
+            // A code and its extra bits take 14 bits at most
+            if (count < 14)
+            {
+                state.Buffer = buffer;
+                state.Count = count;
+                state.Refill(input);
+                buffer = state.Buffer;
+                count = state.Count;
+            }
+
+            var entry = precodes[(int)buffer & (PrecodeTableSize - 1)];
+            buffer >>= (int)entry;
+            count -= (byte)entry;
             var symbol = (int)(entry >> 16);
             if (symbol < 16)
             {
-                if (state.IsTruncated)
+                if (count < state.Overread * 8)
                     return InflateStatus.NeedMoreData;
 
                 lengths[index++] = (byte)symbol;
                 continue;
             }
 
-            int repeat;
-            byte value = 0;
-            if (symbol == 16)
+            var (baseRepeat, extraBits) = symbol switch
             {
-                repeat = 3 + (int)(state.Buffer & 3);
-                state.Consume(2);
-            }
-            else if (symbol == 17)
-            {
-                repeat = 3 + (int)(state.Buffer & 7);
-                state.Consume(3);
-            }
-            else
-            {
-                repeat = 11 + (int)(state.Buffer & 0x7F);
-                state.Consume(7);
-            }
-
-            if (state.IsTruncated)
+                16 => (3, 2),
+                17 => (3, 3),
+                _ => (11, 7),
+            };
+            var repeat = baseRepeat + ((int)buffer & ((1 << extraBits) - 1));
+            buffer >>= extraBits;
+            count -= extraBits;
+            if (count < state.Overread * 8)
                 return InflateStatus.NeedMoreData;
 
+            byte value = 0;
             if (symbol == 16)
             {
                 if (index == 0)
@@ -399,6 +454,8 @@ internal sealed class DeflateInflater
             index += repeat;
         }
 
+        state.Buffer = buffer;
+        state.Count = count;
         if (lengths[256] == 0)
             return InflateStatus.InvalidData;
 
@@ -409,6 +466,8 @@ internal sealed class DeflateInflater
         }
 
         _fixedCodes = false;
+        _pairTableState = PairTableState.Undecided;
+        _pairTableDelay = PairTableDelay;
         _stage = Stage.Huffman;
         return Continue;
     }
@@ -417,177 +476,46 @@ internal sealed class DeflateInflater
     {
         var literalLengthTable = _fixedCodes ? FixedLiteralLengthTable : _literalLengthTable;
         var distanceTable = _fixedCodes ? FixedDistanceTable : _distanceTable;
-        ref var literalLengths = ref unsafe(MemoryMarshal.GetArrayDataReference(literalLengthTable));
-        ref var distances = ref unsafe(MemoryMarshal.GetArrayDataReference(distanceTable));
-        ref var source = ref unsafe(MemoryMarshal.GetReference(input));
-        ref var target = ref unsafe(MemoryMarshal.GetReference(output));
-        var buffer = state.Buffer;
-        var count = state.Count;
-        var position = state.Position;
-        var written = outputPosition;
-        var status = Continue;
 
-        // The fast loop: the input holds the 16 bytes that two refills read, the output 2 literals and the
-        // 288 bytes CopyMatch writes for a match
-        if (state.Overread == 0)
+        // The fast loop: the input holds the 16 bytes that two refills read, the output the 294 bytes an iteration writes
+        var outputEnd = output.Length - FastOutputMargin;
+        while (state.Overread == 0 && state.Position <= input.Length - FastInputMargin && outputPosition <= outputEnd)
         {
             var inputEnd = input.Length - FastInputMargin;
-            var outputEnd = output.Length - FastOutputMargin;
-            while (position <= inputEnd && written <= outputEnd)
+            if (_pairTableState == PairTableState.Undecided)
             {
-                unsafe
+                if (_pairTableDelay > 0)
                 {
-                    buffer |= Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref source, position)) << count;
+                    inputEnd = Math.Min(inputEnd, state.Position + _pairTableDelay);
                 }
-
-                position += 7 - ((count >> 3) & 7);
-                count |= 56;
-
-                uint entry;
-                unsafe
+                else if (inputEnd - state.Position >= PairTableMinimumInput)
                 {
-                    entry = Unsafe.Add(ref literalLengths, (int)buffer & ((1 << LiteralLengthTableBits) - 1));
+                    _pairTableState = TryBuildPairTable() ? PairTableState.Used : PairTableState.Unused;
                 }
-
-                if ((entry & LiteralFlag) != 0)
-                {
-                    // Three literals take 45 bits at most; after two, 26 bits are left for a length code and its extra bits
-                    buffer >>= (int)entry;
-                    count -= (byte)entry;
-                    unsafe
-                    {
-                        Unsafe.Add(ref target, written++) = (byte)(entry >> 16);
-                        entry = Unsafe.Add(ref literalLengths, (int)buffer & ((1 << LiteralLengthTableBits) - 1));
-                    }
-
-                    if ((entry & LiteralFlag) != 0)
-                    {
-                        buffer >>= (int)entry;
-                        count -= (byte)entry;
-                        unsafe
-                        {
-                            Unsafe.Add(ref target, written++) = (byte)(entry >> 16);
-                            entry = Unsafe.Add(ref literalLengths, (int)buffer & ((1 << LiteralLengthTableBits) - 1));
-                        }
-
-                        if ((entry & LiteralFlag) != 0)
-                        {
-                            buffer >>= (int)entry;
-                            count -= (byte)entry;
-                            unsafe
-                            {
-                                Unsafe.Add(ref target, written++) = (byte)(entry >> 16);
-                            }
-
-                            continue;
-                        }
-                    }
-                }
-
-                if ((entry & ExceptionalFlag) != 0)
-                {
-                    if ((entry & SubtableFlag) != 0)
-                    {
-                        buffer >>= LiteralLengthTableBits;
-                        count -= LiteralLengthTableBits;
-                        unsafe
-                        {
-                            entry = Unsafe.Add(ref literalLengths, (int)(entry >> 16) + ((int)buffer & ((1 << (int)((entry >> 8) & 0xF)) - 1)));
-                        }
-
-                        if ((entry & LiteralFlag) != 0)
-                        {
-                            buffer >>= (int)entry;
-                            count -= (byte)entry;
-                            unsafe
-                            {
-                                Unsafe.Add(ref target, written++) = (byte)(entry >> 16);
-                            }
-
-                            continue;
-                        }
-                    }
-
-                    if ((entry & ExceptionalFlag) != 0)
-                    {
-                        if ((entry & EndOfBlockFlag) != 0)
-                        {
-                            buffer >>= (int)entry;
-                            count -= (byte)entry;
-                            _stage = _finalBlock ? Stage.End : Stage.BlockHeader;
-                        }
-                        else
-                        {
-                            status = InflateStatus.InvalidData;
-                        }
-
-                        goto Exit;
-                    }
-                }
-
-                var saved = buffer;
-                buffer >>= (int)entry;
-                count -= (byte)entry;
-                var length = (int)(entry >> 16) + (int)(((uint)saved & ((1u << (byte)entry) - 1)) >> (int)((entry >> 8) & 0xF));
-
-                // A distance code and its extra bits take 28 bits at most
-                if (count < 28)
-                {
-                    unsafe
-                    {
-                        buffer |= Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref source, position)) << count;
-                    }
-
-                    position += 7 - ((count >> 3) & 7);
-                    count |= 56;
-                }
-
-                unsafe
-                {
-                    entry = Unsafe.Add(ref distances, (int)buffer & ((1 << DistanceTableBits) - 1));
-                }
-
-                if ((entry & ExceptionalFlag) != 0)
-                {
-                    if ((entry & SubtableFlag) != 0)
-                    {
-                        buffer >>= DistanceTableBits;
-                        count -= DistanceTableBits;
-                        unsafe
-                        {
-                            entry = Unsafe.Add(ref distances, (int)(entry >> 16) + ((int)buffer & ((1 << (int)((entry >> 8) & 0xF)) - 1)));
-                        }
-                    }
-
-                    if ((entry & ExceptionalFlag) != 0)
-                    {
-                        status = InflateStatus.InvalidData;
-                        goto Exit;
-                    }
-                }
-
-                saved = buffer;
-                buffer >>= (int)entry;
-                count -= (byte)entry;
-                var distance = (int)(entry >> 16) + (int)(((uint)saved & ((1u << (byte)entry) - 1)) >> (int)((entry >> 8) & 0xF));
-                if (distance > written)
-                {
-                    status = InflateStatus.InvalidData;
-                    goto Exit;
-                }
-
-                unsafe
-                {
-                    CopyMatch(ref Unsafe.Add(ref target, written), distance, length);
-                }
-
-                written += length;
             }
+
+            var start = state.Position;
+            var fastStatus = _pairTableState == PairTableState.Used
+                ? DecodeFast<PairEntries>(input, ref state, output, ref outputPosition, inputEnd, outputEnd, _pairTable!, literalLengthTable, distanceTable)
+                : DecodeFast<SingleEntries>(input, ref state, output, ref outputPosition, inputEnd, outputEnd, literalLengthTable, literalLengthTable, distanceTable);
+            _pairTableDelay -= state.Position - start;
+            if (fastStatus == InflateStatus.Done)
+            {
+                _stage = _finalBlock ? Stage.End : Stage.BlockHeader;
+                return Continue;
+            }
+
+            if (fastStatus != Continue)
+                return fastStatus;
         }
 
         // The slow loop: each code is decoded only when the input holds it (bytes after the end read as zeros), and
         // written only when the output has room
-        var bits = new BitState { Buffer = buffer, Count = count, Position = position, Overread = state.Overread };
+        ref var literalLengths = ref unsafe(MemoryMarshal.GetArrayDataReference(literalLengthTable));
+        ref var distances = ref unsafe(MemoryMarshal.GetArrayDataReference(distanceTable));
+        var bits = state;
+        var written = outputPosition;
+        var status = Continue;
         while (true)
         {
             var checkpoint = bits;
@@ -704,11 +632,258 @@ internal sealed class DeflateInflater
         state = bits;
         outputPosition = written;
         return status;
+    }
 
-    Exit:
+    /// <summary>
+    /// The fast loop: decodes codes until the block ends, or the input is read after <paramref name="inputEnd"/>, or the output
+    /// is written after <paramref name="outputEnd"/>.
+    /// </summary>
+    /// <param name="input">The input.</param>
+    /// <param name="state">The bit buffer and the input position, which is <paramref name="inputEnd"/> at most.</param>
+    /// <param name="output">The output.</param>
+    /// <param name="outputPosition">The position of the next byte to write, which is <paramref name="outputEnd"/> at most; updated.</param>
+    /// <param name="inputEnd">The last position an iteration starts at: <see cref="FastInputMargin"/> bytes before the end of the input at most.</param>
+    /// <param name="outputEnd">The last position an iteration starts at: <see cref="FastOutputMargin"/> bytes before the end of the output at most.</param>
+    /// <param name="mainTable">The main table of the literals and lengths, with the entries of <typeparamref name="TEntries"/>.</param>
+    /// <param name="literalLengthTable">The table of the literals and lengths, which holds the subtables.</param>
+    /// <param name="distanceTable">The table of the distances.</param>
+    /// <typeparam name="TEntries"><see cref="SingleEntries"/> or <see cref="PairEntries"/>.</typeparam>
+    /// <returns><see cref="InflateStatus.Done"/> at the end of the block, <see cref="InflateStatus.InvalidData"/>, or <see cref="Continue"/>.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static InflateStatus DecodeFast<TEntries>(ReadOnlySpan<byte> input, ref BitState state, Span<byte> output, ref int outputPosition, int inputEnd, int outputEnd, uint[] mainTable, uint[] literalLengthTable, uint[] distanceTable)
+        where TEntries : struct
+    {
+        Debug.Assert(inputEnd <= input.Length - FastInputMargin && outputEnd <= output.Length - FastOutputMargin);
+        Debug.Assert(state.Position <= inputEnd && outputPosition <= outputEnd && state.Overread == 0);
+        ref var entries = ref unsafe(MemoryMarshal.GetArrayDataReference(mainTable));
+        ref var literalLengths = ref unsafe(MemoryMarshal.GetArrayDataReference(literalLengthTable));
+        ref var distances = ref unsafe(MemoryMarshal.GetArrayDataReference(distanceTable));
+        ref var source = ref unsafe(MemoryMarshal.GetReference(input));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(output));
+        var buffer = state.Buffer;
+        var count = state.Count;
+        var position = state.Position;
+        var written = outputPosition;
+        var status = Continue;
+        RefillFast(ref source, ref buffer, ref count, ref position);
+        var entry = GetEntry(ref entries, buffer, LiteralLengthTableMask);
+        while (true)
+        {
+            // The buffer holds 56 bits at least. The entry of the next code is read before the buffer is refilled, so the codes
+            // do not wait for the refill. The literals of an entry of the main table take 11 bits at most
+            if ((entry & LiteralFlag) != 0)
+            {
+                buffer >>= (int)entry;
+                count -= (byte)entry;
+                WriteLiterals<TEntries>(ref target, ref written, entry);
+                entry = GetEntry(ref entries, buffer, LiteralLengthTableMask);
+                if ((entry & LiteralFlag) != 0)
+                {
+                    buffer >>= (int)entry;
+                    count -= (byte)entry;
+                    WriteLiterals<TEntries>(ref target, ref written, entry);
+                    entry = GetEntry(ref entries, buffer, LiteralLengthTableMask);
+                    if ((entry & LiteralFlag) != 0)
+                    {
+                        buffer >>= (int)entry;
+                        count -= (byte)entry;
+                        WriteLiterals<TEntries>(ref target, ref written, entry);
+                        entry = GetEntry(ref entries, buffer, LiteralLengthTableMask);
+                        if ((entry & LiteralFlag) != 0)
+                        {
+                            // 12 bits are left at least: they hold the index of the next entry
+                            buffer >>= (int)entry;
+                            count -= (byte)entry;
+                            WriteLiterals<TEntries>(ref target, ref written, entry);
+                            entry = GetEntry(ref entries, buffer, LiteralLengthTableMask);
+                            goto Next;
+                        }
+                    }
+                }
+            }
+
+            // 23 bits are left at least: a length code and its extra bits take 20 bits at most
+            if ((entry & ExceptionalFlag) != 0)
+            {
+                if ((entry & SubtableFlag) != 0)
+                {
+                    buffer >>= LiteralLengthTableBits;
+                    count -= LiteralLengthTableBits;
+                    entry = GetSubtableEntry(ref literalLengths, buffer, entry);
+                    if ((entry & LiteralFlag) != 0)
+                    {
+                        // The index of the next entry may need the refill
+                        buffer >>= (int)entry;
+                        count -= (byte)entry;
+                        WriteLiterals<SingleEntries>(ref target, ref written, entry);
+                        if (position > inputEnd || written > outputEnd)
+                            break;
+
+                        RefillFast(ref source, ref buffer, ref count, ref position);
+                        entry = GetEntry(ref entries, buffer, LiteralLengthTableMask);
+                        continue;
+                    }
+                }
+
+                if ((entry & ExceptionalFlag) != 0)
+                {
+                    if ((entry & EndOfBlockFlag) != 0)
+                    {
+                        buffer >>= (int)entry;
+                        count -= (byte)entry;
+                        status = InflateStatus.Done;
+                    }
+                    else
+                    {
+                        status = InflateStatus.InvalidData;
+                    }
+
+                    break;
+                }
+            }
+
+            var saved = buffer;
+            buffer >>= (int)entry;
+            count -= (byte)entry;
+            var length = (int)(entry >> 16) + (int)(GetLowBits(saved, entry) >> (int)((entry >> 8) & 0xF));
+
+            // A distance code and its extra bits take 28 bits at most, and the index of the entry after them 11 bits
+            if (count < 28 + LiteralLengthTableBits)
+            {
+                RefillFast(ref source, ref buffer, ref count, ref position);
+            }
+
+            entry = GetEntry(ref distances, buffer, DistanceTableMask);
+            if ((entry & ExceptionalFlag) != 0)
+            {
+                if ((entry & SubtableFlag) != 0)
+                {
+                    buffer >>= DistanceTableBits;
+                    count -= DistanceTableBits;
+                    entry = GetSubtableEntry(ref distances, buffer, entry);
+                }
+
+                if ((entry & ExceptionalFlag) != 0)
+                {
+                    status = InflateStatus.InvalidData;
+                    break;
+                }
+            }
+
+            saved = buffer;
+            buffer >>= (int)entry;
+            count -= (byte)entry;
+            var distance = (int)(entry >> 16) + (int)(GetLowBits(saved, entry) >> (int)((entry >> 8) & 0xF));
+            if (distance > written)
+            {
+                status = InflateStatus.InvalidData;
+                break;
+            }
+
+            entry = GetEntry(ref entries, buffer, LiteralLengthTableMask);
+            unsafe
+            {
+                CopyMatch(ref Unsafe.Add(ref target, written), distance, length);
+            }
+
+            written += length;
+
+        Next:
+            if (position > inputEnd || written > outputEnd)
+                break;
+
+            RefillFast(ref source, ref buffer, ref count, ref position);
+        }
+
         state = new BitState { Buffer = buffer, Count = count, Position = position };
         outputPosition = written;
         return status;
+    }
+
+    /// <summary>Fills the bit buffer with 56 bits at least, from the 8 bytes of the input at the position.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void RefillFast(ref byte source, ref ulong buffer, ref int count, ref int position)
+    {
+        unsafe
+        {
+            buffer |= Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref source, position)) << count;
+        }
+
+        position += 7 - ((count >> 3) & 7);
+        count |= 56;
+    }
+
+    /// <summary>Gets the entry of the next code in a main table, which has more than <paramref name="mask"/> entries.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint GetEntry(ref uint table, ulong buffer, uint mask) => unsafe(Unsafe.Add(ref table, (nuint)((uint)buffer & mask)));
+
+    /// <summary>Gets the entry of a long code in the subtable of an entry of the main table.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint GetSubtableEntry(ref uint table, ulong buffer, uint pointer) => unsafe(Unsafe.Add(ref table, (int)(pointer >> 16) + ((int)buffer & ((1 << (int)((pointer >> 8) & 0xF)) - 1))));
+
+    /// <summary>Gets the bits an entry consumes: those of the code, then its extra bits.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint GetLowBits(ulong buffer, uint entry) => Bmi2.IsSupported ? Bmi2.ZeroHighBits((uint)buffer, entry) : (uint)buffer & ((1u << (byte)entry) - 1);
+
+    /// <summary>Writes the literals of an entry; for <see cref="PairEntries"/>, two bytes are written for a single literal too.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WriteLiterals<TEntries>(ref byte target, ref int written, uint entry)
+        where TEntries : struct
+    {
+        unsafe
+        {
+            if (typeof(TEntries) == typeof(PairEntries))
+            {
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref target, written), BitConverter.IsLittleEndian ? (ushort)(entry >> 16) : BinaryPrimitives.ReverseEndianness((ushort)(entry >> 16)));
+                written += 1 + (int)((entry >> 12) & 1);
+            }
+            else
+            {
+                Unsafe.Add(ref target, written) = (byte)(entry >> 16);
+                written++;
+            }
+        }
+    }
+
+    /// <summary>Builds the table of pairs of the current block, when enough of its codes are short literals.</summary>
+    private bool TryBuildPairTable()
+    {
+        // A code of n bits is read with a probability of 2^-n: the sum, for the literals of each length, of the probability
+        // that a literal follows whose code fits in the bits left
+        Span<int> counts = stackalloc int[16];
+        counts.Clear();
+        foreach (var length in _lengths.AsSpan(0, 256))
+        {
+            counts[length]++;
+        }
+
+        var probability = 0;
+        var nextProbability = 0;
+        for (var length = LiteralLengthTableBits - 1; length > 0; length--)
+        {
+            var nextLength = LiteralLengthTableBits - length;
+            nextProbability += counts[nextLength] << (LiteralLengthTableBits - nextLength);
+            probability += (counts[length] << (LiteralLengthTableBits - length)) * nextProbability;
+        }
+
+        if (probability < PairTableMinimumProbability)
+            return false;
+
+        var singles = _literalLengthTable.AsSpan(0, 1 << LiteralLengthTableBits);
+        var pairs = (_pairTable ??= new uint[1 << LiteralLengthTableBits]).AsSpan(0, 1 << LiteralLengthTableBits);
+        for (var i = 0; i < pairs.Length; i++)
+        {
+            // The bits after the first code are the index of the second one, when it takes only those
+            var entry = singles[i];
+            var next = singles[i >> (int)(entry & 0xF)];
+            var bitCount = (entry & 0xFF) + (next & 0xFF);
+            var pair = ((next & 0xFF0000) << 8) | (entry & 0xFF0000) | LiteralFlag | PairFlag | bitCount;
+
+            // Without a branch for each condition: the processor would not predict them
+            pairs[i] = (entry & next & LiteralFlag) != 0 & bitCount <= LiteralLengthTableBits ? pair : entry;
+        }
+
+        return true;
     }
 
     /// <summary>Copies a match of the fast loop, which may write 31 bytes after it (288 bytes at most for a match of 258 bytes).</summary>
@@ -781,11 +956,20 @@ internal sealed class DeflateInflater
     {
         Span<int> counts = stackalloc int[16];
         counts.Clear();
-        foreach (var length in lengths)
+        for (var start = 0; start < lengths.Length; start += 8)
         {
-            counts[length]++;
+            // Most symbols of a short block have no code: they are skipped by groups of 8
+            var group = lengths.Slice(start, Math.Min(8, lengths.Length - start));
+            if (IsUnused(group))
+                continue;
+
+            foreach (var length in group)
+            {
+                counts[length]++;
+            }
         }
 
+        var unusedSymbols = counts[0];
         counts[0] = 0;
         var maxLength = 15;
         while (maxLength > 0 && counts[maxLength] == 0)
@@ -808,9 +992,11 @@ internal sealed class DeflateInflater
                 return false;
         }
 
-        // The symbols sorted by code length, then by value: the order of the canonical codes
+        // The symbols sorted by code length, then by value: the order of the canonical codes, after the
+        // symbols without a code that are not skipped
         Span<int> offsets = stackalloc int[16];
-        offsets[1] = 0;
+        offsets[0] = 0;
+        offsets[1] = unusedSymbols;
         for (var length = 1; length < 15; length++)
         {
             offsets[length + 1] = offsets[length] + counts[length];
@@ -819,12 +1005,22 @@ internal sealed class DeflateInflater
         Span<ushort> sorted = stackalloc ushort[lengths.Length];
         for (var symbol = 0; symbol < lengths.Length; symbol++)
         {
-            var length = lengths[symbol];
-            if (length != 0)
+            if ((symbol & 7) == 0 && IsUnused(lengths.Slice(symbol, Math.Min(8, lengths.Length - symbol))))
             {
-                sorted[offsets[length]++] = (ushort)symbol;
+                symbol += 7;
+                continue;
             }
+
+            sorted[offsets[lengths[symbol]]++] = (ushort)symbol;
         }
+
+        ReadOnlySpan<ushort> symbols = sorted[unusedSymbols..];
+        ReadOnlySpan<uint> symbolEntries = kind switch
+        {
+            TableKind.Precode => PrecodeEntries,
+            TableKind.LiteralLength => LiteralLengthEntries,
+            _ => DistanceEntries,
+        };
 
         if (left > 0)
         {
@@ -833,7 +1029,7 @@ internal sealed class DeflateInflater
                 return false;
 
             table[..mainSize].Fill(MissingCodeEntry);
-            var single = CreateEntry(kind, sorted[0], 1);
+            var single = CreateEntry(symbolEntries, symbols[0], 1);
             for (var slot = 0; slot < mainSize; slot += 2)
             {
                 table[slot] = single;
@@ -859,7 +1055,7 @@ internal sealed class DeflateInflater
         {
             do
             {
-                table[codeword] = CreateEntry(kind, sorted[index++], codeLength);
+                table[codeword] = CreateEntry(symbolEntries, symbols[index++], codeLength);
                 if (codeword == tableEnd - 1)
                 {
                     // The last codeword (all ones): the code has no longer one
@@ -912,7 +1108,7 @@ internal sealed class DeflateInflater
             }
 
             var subLength = codeLength - tableBits;
-            var entry = CreateEntry(kind, sorted[index++], subLength);
+            var entry = CreateEntry(symbolEntries, symbols[index++], subLength);
             for (var slot = subtableStart + (codeword >> tableBits); slot < tableEnd; slot += 1 << subLength)
             {
                 table[slot] = entry;
@@ -931,33 +1127,41 @@ internal sealed class DeflateInflater
         }
     }
 
-    private static uint CreateEntry(TableKind kind, int symbol, int codeLength)
+    /// <summary>Gets a value indicating whether 8 symbols have no code (<see langword="false"/> for fewer symbols).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsUnused(ReadOnlySpan<byte> lengths) => lengths.Length == 8 && BinaryPrimitives.ReadUInt64LittleEndian(lengths) == 0;
+
+    private static uint CreateEntry(ReadOnlySpan<uint> symbolEntries, int symbol, int codeLength) => symbolEntries[symbol] + ((uint)codeLength * 0x101);
+
+    private static uint[] CreateSymbolEntries(TableKind kind, int count)
     {
-        var bits = ((uint)codeLength << 8) | (uint)codeLength;
-        switch (kind)
+        var entries = new uint[count];
+        for (var symbol = 0; symbol < count; symbol++)
         {
-            case TableKind.Precode:
-                return ((uint)symbol << 16) | bits;
-
-            case TableKind.LiteralLength:
-                if (symbol < 256)
-                    return ((uint)symbol << 16) | LiteralFlag | bits;
-
-                if (symbol == 256)
-                    return ExceptionalFlag | EndOfBlockFlag | bits;
-
-                if (symbol < 286)
-                    return ((uint)LengthBase[symbol - 257] << 16) | bits + LengthExtraBits[symbol - 257];
-
-                return InvalidEntry | bits;
-
-            default:
-                if (symbol < 30)
-                    return ((uint)DistanceBase[symbol] << 16) | bits + DistanceExtraBits[symbol];
-
-                return InvalidEntry | bits;
+            entries[symbol] = CreateSymbolEntry(kind, symbol);
         }
+
+        return entries;
     }
+
+    private static uint CreateSymbolEntry(TableKind kind, int symbol) => kind switch
+    {
+        TableKind.Precode => (uint)symbol << 16,
+        TableKind.LiteralLength => symbol switch
+        {
+            < 256 => ((uint)symbol << 16) | LiteralFlag,
+            256 => ExceptionalFlag | EndOfBlockFlag,
+            < 286 => ((uint)LengthBase[symbol - 257] << 16) | LengthExtraBits[symbol - 257],
+            _ => InvalidEntry,
+        },
+        _ => symbol < 30 ? ((uint)DistanceBase[symbol] << 16) | DistanceExtraBits[symbol] : InvalidEntry,
+    };
+
+    /// <summary>The entries of a main table that hold one literal at most.</summary>
+    private readonly struct SingleEntries;
+
+    /// <summary>The entries of the table of pairs, which hold one or two literals.</summary>
+    private readonly struct PairEntries;
 
     /// <summary>The bit buffer and the input position; past the end of the input, zero bytes are read and counted.</summary>
     [StructLayout(LayoutKind.Auto)]

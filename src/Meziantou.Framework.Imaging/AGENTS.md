@@ -2437,6 +2437,11 @@ thin public types over its `FontFace`.
   and never past the image data (and nothing after the passes of a reduced Adam7 image). Its tables (12 KiB) are cached
   per thread (`DeflateInflater.Rent`). End to end it is faster than zlib-ng on Arm64, and faster or tied on x64. Time it
   with a duration (`profile <method> 3`): `<n>x` has no warmup, so short operations may end before tier 1.
+- In `DeflateInflater`, the time of a literal is the latency of a table lookup: the fast loop reads the next entry before it
+  refills the bit buffer, and a block whose short codes are mostly literals (the filtered rows of a photo) gets a second
+  main table (8 KiB, cached with the others) with two literals per entry, after 1 KiB of input. Building it earlier, or for
+  every block, slows down the short blocks and the matches. The header of the block is most of the time of a stream of a
+  few hundred bytes: the symbols without a code are skipped by groups of 8.
 - Scalar kernels are the numerical reference. A vectorized kernel keeps its scalar version (`...Scalar`) and needs a
   test proving identical results (`VectorizedKernelTests`). No fused multiply-add in the DCTs. The resampler and the
   convolver add every tap with a fused multiply-add in the scalar loops (`Math.FusedMultiplyAdd`) and the vector loops

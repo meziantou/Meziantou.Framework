@@ -215,6 +215,48 @@ public sealed class ShellEditingTests
         Assert.Equal("echo   b a", command.WithArguments([.. command.Arguments.Reverse()]).ToFullString());
     }
 
+    [Theory]
+    [InlineData("echo old > out tail", "bash")]
+    [InlineData("A=1 > out echo a b 2>&1", "bash")]
+    [InlineData("cat a <<E b\nbody\nE\n", "bash")]
+    [InlineData("echo", "bash")]
+    [InlineData("dir/s >out /b", "cmd")]
+    [InlineData("Get-Item a > out -Force", "pwsh")]
+    [InlineData("cmd --% a  ", "pwsh")]
+    public void WithArguments_WithTheSameArguments_ReturnsTheSameCommand(string text, string dialect)
+    {
+        var tree = ShellSyntaxTree.ParseText(text, dialect switch { "cmd" => ShellDialect.Cmd, "pwsh" => ShellDialect.PowerShellCore, _ => ShellDialect.Bash });
+        var command = tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>().First();
+
+        Assert.Same(command, command.WithArguments(command.Arguments));
+    }
+
+    [Theory]
+    // Each argument takes the place of the old one, and the others follow the last one.
+    [InlineData("echo old > out tail", "x y", "echo x > out y")]
+    [InlineData("echo old > out tail", "x", "echo x > out")]
+    [InlineData("echo old > out tail", "x y z", "echo x > out y z")]
+    [InlineData("echo old > out tail", "", "echo > out")]
+    [InlineData("echo > out old", "x y", "echo > out x y")]
+    [InlineData("echo old > out", "x y", "echo x y > out")]
+    [InlineData("echo > out", "x", "echo > out x")]
+    [InlineData("> out echo old", "x", "> out echo x")]
+    [InlineData("cat a <<E b", "x y z", "cat x <<E y z")]
+    public void WithArguments_KeepsTheRedirectionsInPlace(string text, string arguments, string expected)
+    {
+        foreach (var dialect in new[] { ShellDialect.Bash, ShellDialect.PowerShellCore, ShellDialect.Cmd })
+        {
+            // Only the POSIX shells have here-documents, and allow a redirection in front of the command
+            if (dialect != ShellDialect.Bash && (text.Contains('<', StringComparison.Ordinal) || text is ['>', ..]))
+                continue;
+
+            var command = ShellSyntaxTree.ParseText(text, dialect).GetRoot().DescendantNodes().OfType<ShellCommandSyntax>().First();
+            var words = arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(argument => SyntaxFactory.Word(argument, dialect));
+
+            Assert.Equal(expected, command.WithArguments(words).ToFullString());
+        }
+    }
+
     /// <summary>
     /// A command holds its elements in a plain list, with nothing between them, so removing one takes only that one.
     /// </summary>

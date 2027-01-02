@@ -36,46 +36,53 @@ public sealed partial class ShellCommandSyntax
     }
 
     /// <summary>Replaces the arguments while keeping the command name, assignments, and redirections in place.</summary>
+    /// <remarks>
+    /// Each argument takes the place of the old one at the same index, so the redirections between the arguments stay where
+    /// they are. The additional arguments follow the last old one, or end the command when it had none. A word without
+    /// leading trivia, such as one built by <see cref="SyntaxFactory"/>, gets a space in front of it.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="arguments"/> is <see langword="null"/>.</exception>
     public ShellCommandSyntax WithArguments(IEnumerable<ShellWordSyntax> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
-        // A word built by SyntaxFactory carries no trivia, so without a separator it would run into the command name
-        // or the word before it. Words that bring their own leading trivia keep the spacing they were given.
-        var replacements = arguments.Select(SyntaxFactory.WithLeadingSpace).ToArray();
-
+        var replacements = arguments.ToArray();
         var elements = new List<ShellSyntaxNode>(Elements.Count);
+        var lastArgumentEnd = -1;
         var seenName = false;
-        var inserted = false;
+        var index = 0;
+        var changed = false;
         foreach (var child in Elements)
         {
-            if (child is not ShellWordSyntax)
+            if (child is not ShellWordSyntax || !seenName)
             {
+                seenName |= child is ShellWordSyntax;
                 elements.Add(child);
                 continue;
             }
 
-            if (!seenName)
+            if (index < replacements.Length)
             {
-                seenName = true;
-                elements.Add(child);
-                continue;
+                var replacement = replacements[index];
+                index++;
+                changed |= !ReferenceEquals(child, replacement);
+                elements.Add(ReferenceEquals(child, replacement) ? child : SyntaxFactory.WithLeadingSpace(replacement));
+            }
+            else
+            {
+                changed = true;
             }
 
-            if (!inserted)
-            {
-                inserted = true;
-                elements.AddRange(replacements);
-            }
+            lastArgumentEnd = elements.Count;
         }
 
-        if (!inserted)
+        if (index < replacements.Length)
         {
-            elements.AddRange(replacements);
+            changed = true;
+            elements.InsertRange(lastArgumentEnd < 0 ? elements.Count : lastArgumentEnd, replacements.Skip(index).Select(SyntaxFactory.WithLeadingSpace));
         }
 
-        return WithElements(new SyntaxList<ShellSyntaxNode>(elements));
+        return changed ? WithElements(new SyntaxList<ShellSyntaxNode>(elements)) : this;
     }
 
     /// <summary>The command name with quotes and escapes resolved, or <see langword="null"/> when it needs runtime expansion.</summary>

@@ -62,6 +62,12 @@ public static class ShellFuzzTargets
             {
                 FuzzAssert.True(ReferenceEquals(hereDocument, redirection.HereDocument), "The redirection of a here-document does not lead back to it");
             }
+
+            if (node is ShellCommandSyntax { Arguments.Length: < 100 } command)
+            {
+                FuzzAssert.True(ReferenceEquals(command, command.WithArguments(command.Arguments)), "Replacing the arguments of a command with themselves changes it");
+                CheckArgumentsAreReplacedInPlace(command);
+            }
         }
 
         // A construct nested too deeply stays text
@@ -99,6 +105,14 @@ public static class ShellFuzzTargets
             var statement = ShellSyntaxTree.ParseCommand(text, options);
             SyntaxTreeInvariants.CheckSubtree(statement, text);
         }
+    }
+
+    private static void CheckArgumentsAreReplacedInPlace(ShellCommandSyntax command)
+    {
+        var updated = command.WithArguments(command.Arguments.Select(argument => SyntaxFactory.ShellWord(argument.Parts)));
+        FuzzAssert.Equal(Describe(command), Describe(updated), "Replacing the arguments of a command moves its other parts");
+
+        static string Describe(ShellCommandSyntax command) => string.Join('\n', command.Elements.Select(element => element.ToString()));
     }
 
     private static void CheckEquivalence(ShellSyntaxTree tree)
@@ -489,6 +503,7 @@ public static class ShellFuzzTargets
             yield return FuzzSeed.FromText($"zsh-nested-{index}", [2, 0x40], posixScripts[index]);
         }
 
+        yield return FuzzSeed.FromText("bash-interleaved-redirections", [1, 0], "A=1 >out echo a >b c 2>&1 d <<E e\nbody\nE\n");
         yield return FuzzSeed.FromText("bash-nested-process-substitutions", [1, 0], string.Concat(Enumerable.Repeat("<(a=(", 300)));
     }
 

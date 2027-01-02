@@ -1211,6 +1211,8 @@ public sealed class DockerRuntimeAdapterTests
     [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The server only records the certificates of the client")]
     private static async Task<(HttpStatusCode StatusCode, string? RequestLine)> SendUpgradeRequestToTlsServerAsync(X509Certificate2 certificate, DockerApiTransport.TlsCredentials? credentials, Action<X509Chain>? onClientChain, string host = "localhost")
     {
+        const string RequestBody = "{}";
+
         // SChannel cannot use an ephemeral key
         using var serverCertificate = X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), password: null);
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -1237,6 +1239,8 @@ public sealed class DockerRuntimeAdapterTests
             {
             }
 
+            // The client sends the body on its own. Closing a socket that has unread data resets the connection, and the client may lose the response.
+            _ = await reader.ReadBlockAsync(new char[RequestBody.Length], XunitCancellationToken);
             await stream.WriteAsync("HTTP/1.1 101 UPGRADED\r\n\r\n"u8.ToArray(), XunitCancellationToken);
             return requestLine;
         }, XunitCancellationToken);
@@ -1244,7 +1248,7 @@ public sealed class DockerRuntimeAdapterTests
         Assert.True(DockerApiTransport.TryParseDockerHost($"https://{host}:{((IPEndPoint)listener.LocalEndpoint).Port}", tls: null, out var endpoint));
         try
         {
-            var (connection, statusCode, _) = await DockerApiTransport.SendUpgradeRequestAsync(endpoint, credentials, "/exec/x/start", "{}", XunitCancellationToken);
+            var (connection, statusCode, _) = await DockerApiTransport.SendUpgradeRequestAsync(endpoint, credentials, "/exec/x/start", RequestBody, XunitCancellationToken);
             await using (connection)
                 return (statusCode, await server);
         }

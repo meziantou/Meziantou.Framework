@@ -1872,16 +1872,18 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [InlineData("const d = document.createElement('p'); new MutationObserver(() => d.append('')).observe(d, { childList: true }); d.append('');")]
     public async Task EndlessMicrotasks_AreStoppedByTheToken(string script)
     {
+        // The delay starts with the script: when the token is canceled before the call, on a slow machine, NavigateAsync does not load the page
+        using var navigation = new CancellationTokenSource();
         using var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
             TimeProvider = _clock,
             UnhandledScriptError = (_, error) => _errors.Add(error),
+            ConsoleMessage = (_, _) => navigation.CancelAfter(TimeSpan.FromMilliseconds(200)),
         });
 
         // During the navigation: the microtasks run after the script
-        using var navigation = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.NavigateAsync("https://example.com/", _ => "<script>" + script + "</script><script>window.next = true</script>", navigation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.NavigateAsync("https://example.com/", _ => "<script>console.log('start');" + script + "</script><script>window.next = true</script>", navigation.Token));
 
         // The microtasks stay in the queue
         using var run = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));

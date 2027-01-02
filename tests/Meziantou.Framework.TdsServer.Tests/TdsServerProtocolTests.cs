@@ -6007,10 +6007,12 @@ public sealed class TdsServerProtocolTests
             (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()),
             logger);
 
+        // The clients have their own threads: on the ones of the thread pool, they prevent the server from closing the connections it
+        // accepted, until the process has too many open files. The number of connections is limited for the same reason.
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        var clients = Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        var clients = Enumerable.Range(0, 8).Select(_ => Task.Factory.StartNew(() =>
         {
-            while (stopwatch.Elapsed < TimeSpan.FromSeconds(2))
+            for (var i = 0; i < 1000 && stopwatch.Elapsed < TimeSpan.FromSeconds(2); i++)
             {
                 using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
                 try
@@ -6022,7 +6024,7 @@ public sealed class TdsServerProtocolTests
                 {
                 }
             }
-        })).ToArray();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
         await Task.WhenAll(clients);
 
         using var client = await RawTdsConnection.LoginAsync(server.Port);

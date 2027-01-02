@@ -98,6 +98,7 @@ Animation timing is never affected by this setting. What each format stores:
 | AVIF, HEIC | Yes | Yes | Yes | No |
 | JPEG XL | Yes | Yes | Yes | No |
 | JPEG 2000 (JP2) | Gray and matrix RGB profiles | Yes | Yes | No |
+| JPEG XR | Yes | Yes, without the thumbnail | Yes | No |
 | BMP | RGB profiles | No | No | No |
 | QOI, TGA, Netpbm | No | No | No | No |
 

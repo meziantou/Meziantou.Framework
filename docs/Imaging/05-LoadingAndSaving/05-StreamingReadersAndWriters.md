@@ -114,7 +114,7 @@ Some formats need to know the number of frames in advance ([ExpectedFrameCount](
 | JPEG XL | Optional | Any |
 | ANI | Optional | Seekable |
 | TIFF | Optional, one frame | Seekable |
-| JPEG, JPEG 2000, QOI, BMP, TGA, Netpbm, ICO and CUR | Optional, one frame | Any |
+| JPEG, JPEG 2000, JPEG XR, QOI, BMP, TGA, Netpbm, ICO and CUR | Optional, one frame | Any |
 
 [Complete](cref:Meziantou.Framework.Imaging.ImageWriter{TPixel}.Complete) checks that at least one frame was written and that the count matches [ExpectedFrameCount](cref:Meziantou.Framework.Imaging.ImageWriterOptions.ExpectedFrameCount). An error found before any work, such as a frame of the wrong size or a duration the format cannot store, leaves the writer usable; a failure once the encoding started faults it.
 

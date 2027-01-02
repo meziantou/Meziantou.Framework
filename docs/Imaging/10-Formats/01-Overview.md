@@ -32,6 +32,7 @@ The library reads every format below with its own managed codecs, and writes all
 | [DPX](22-Dpx.md) | 1 to 16-bit and floating-point components, RGB, luma, Cb, Y, Cr, both byte orders | RGB, RGBA or luma, 8, 10, 12, 16 bits or 32-bit floats | No |
 | [Cineon](23-Cineon.md) | 10-bit (and 1 to 16-bit) RGB and gray film scans | RGB or gray, 8, 10 or 16 bits, the header of the source | No |
 | [KTX 2.0](24-Ktx2.md) | GPU textures: levels, layers, cube faces and slices; uncompressed, BCn, ETC2, EAC, ASTC, ETC1S and UASTC; Zstandard and ZLIB | Uncompressed, BCn, ETC2, EAC and ASTC LDR, generated mip levels, cube maps and arrays; ZLIB | Read (`KTXanimData`), and every subresource as an entry |
+| [JPEG XR](25-JpegXr.md) | `.jxr`, `.wdp` and `.hdp` files: gray, RGB and RGBA from 5 bits to floating point, CMYK as CMYK pixels or with a color conversion | Lossless (default) or lossy; gray, RGB, RGBA and CMYK, 8 and 16-bit, half and single precision | No |
 
 What a format cannot store is never dropped silently: saving an animation as JPEG, transparency to a format without it, 16-bit samples to an 8-bit format or metadata the format has no place for throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), unless a setting of the encoder allows the conversion. See [Saving images](../05-LoadingAndSaving/04-SavingImages.md). What the codecs do not support is listed in [Limitations](../12-Limitations.md).
 
@@ -75,14 +76,16 @@ What a format cannot store is never dropped silently: saving an animation as JPE
 | `.cin` | [CineonEncoder](cref:Meziantou.Framework.Imaging.Formats.CineonEncoder) | 10-bit Cineon (16-bit for 16-bit pixels) |
 | `.dds` | [DdsEncoder](cref:Meziantou.Framework.Imaging.Formats.DdsEncoder) | Uncompressed DDS at the depth of the pixels |
 | `.ktx2` | [Ktx2Encoder](cref:Meziantou.Framework.Imaging.Formats.Ktx2Encoder) | Uncompressed KTX 2.0 at the depth of the pixels |
-Any other extension throws an `ArgumentException`, including `.jpx` and `.jpf` (JPEG 2000): those files are read, not written. Note that WebP, AVIF, HEIC, JPEG XL and JPEG 2000 are lossless by default, which makes large files from photos: pass an encoder with lossy compression for them.
+| `.jxr`, `.wdp`, `.hdp` | [JpegXrEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegXrEncoder) | Lossless JPEG XR |
+
+Any other extension throws an `ArgumentException`, including `.jpx` and `.jpf` (JPEG 2000): those files are read, not written. Note that WebP, AVIF, HEIC, JPEG XL, JPEG 2000 and JPEG XR are lossless by default, which makes large files from photos: pass an encoder with lossy compression for them.
 
 ## Choosing a format
 
 - **Photos**: JPEG is read everywhere. WebP, AVIF and JPEG XL have lossy modes too, usually smaller at the same visual quality; the AVIF and HEIC encoders search longer, and their `Effort` setting trades encoding time for size. HEIC is the format of the photos of phones: read it, and convert it to share it (see [Handling phone photos](../03-Guides/05-HandlePhonePhotos.md)).
 - **Graphics, screenshots, logos and transparency**: PNG, or lossless WebP. An image with few colors gets smaller as an indexed PNG; [PngPixelLayout.Narrowest](cref:Meziantou.Framework.Imaging.Formats.PngPixelLayout.Narrowest) picks the narrowest exact layout from one pass over the pixels, and [PngEncoder.Effort](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.Effort) 9 searches the smallest lossless PNG.
 - **Animations**: GIF is read everywhere but has 256 colors per frame and no partial transparency. APNG and lossless WebP keep every color and alpha value; lossy WebP and AVIF image sequences are smaller. See [Processing animated images](../03-Guides/04-ProcessAnimatedImages.md).
-- **High dynamic range**: OpenEXR stores floating-point samples, and so does TIFF; Radiance HDR stores RGBE pixels (8 bits of mantissa shared by the three colors), the format of most environment maps; AVIF, HEIC, JPEG XL and 16-bit PNG store HDR samples as integers with their color description. See [Pixel formats](../04-Concepts/05-PixelFormats.md).
+- **High dynamic range**: OpenEXR stores floating-point samples, and so do TIFF and JPEG XR (the HDR screenshots of Windows); Radiance HDR stores RGBE pixels (8 bits of mantissa shared by the three colors), the format of most environment maps; AVIF, HEIC, JPEG XL and 16-bit PNG store HDR samples as integers with their color description. See [Pixel formats](../04-Concepts/05-PixelFormats.md).
 - **Archival and lossless masters**: PNG, TIFF (also for multi-page documents), and JPEG XL or JPEG 2000 in lossless mode, which keep 16-bit samples. A JPEG file can be recompressed to JPEG XL without loss and rebuilt byte for byte (see [JPEG XL](15-JpegXl.md)).
 - **Scanned documents**: a bilevel TIFF with CCITT Group 4 compression.
 - **Icons and cursors**: ICO, CUR and ANI.
@@ -118,3 +121,4 @@ To convert files from one format to another, see [Converting between formats](..
 - [DPX](22-Dpx.md): film scans and video frames of post-production, with their time codes.
 - [Cineon](23-Cineon.md): the Kodak film scans that preceded DPX.
 - [KTX 2.0](24-Ktx2.md): GPU textures, their levels, layers and faces, block-compressed or supercompressed.
+- [JPEG XR](25-JpegXr.md): the HDR screenshots of Windows, and the `.wdp` images of Office documents.

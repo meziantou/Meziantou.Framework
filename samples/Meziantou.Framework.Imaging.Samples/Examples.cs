@@ -1625,6 +1625,33 @@ internal static class Examples
     }
     #endregion
 
+    /// <summary>JPEG XR: reading an HDR screenshot, then lossless and lossy files.</summary>
+    #region Imaging_JpegXr
+    public static string ConvertJpegXr(string screenshotPath, string pngPath, string losslessPath, string lossyPath)
+    {
+        // An HDR screenshot of Windows holds half-precision, linear-light pixels: a tone mapping brings its highlights
+        // in the range of integer pixels, which are then encoded as sRGB for the PNG file
+        using (var display = Image.Load<Rgba64>(screenshotPath, new ImageDecodeOptions
+        {
+            Conversion = new PixelConversionOptions { ToneMapping = new HdrToneMappingOptions() },
+        }))
+        {
+            display.ConvertColorProfile(IccProfile.Srgb);
+            display.Save(pngPath);
+        }
+
+        // Lossless by default: the pixels are stored with the precision they have
+        using var image = Image.Load(screenshotPath);
+        image.Save(losslessPath);
+
+        // Lossy: the quality is on the scale of the JPEG encoder; the opacity stays exact
+        image.Save(lossyPath, new JpegXrEncoder { Compression = JpegXrCompression.Lossy, Quality = 80 });
+
+        var info = Image.Identify(losslessPath);
+        return $"{info.Format} {info.Size.Width}x{info.Size.Height} {info.PixelFormat}";
+    }
+    #endregion
+
     /// <summary>JPEG 2000 rate control: a file of at most a size, and quality layers in tiles.</summary>
     #region Imaging_Jpeg2000QualityLayers
     public static (long SmallLength, long LayeredLength) SaveJpeg2000Layers(string inputPath, string smallPath, string layeredPath)

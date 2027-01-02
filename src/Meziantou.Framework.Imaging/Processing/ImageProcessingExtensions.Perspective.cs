@@ -83,7 +83,7 @@ public static partial class ImageProcessingExtensions
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A coordinate is not finite, the points are not the corners of a convex quadrilateral in order around it, or <paramref name="size"/> is empty.</exception>
-    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; or the cursor hotspot of a frame leaves the canvas. The image is unchanged.</exception>
+    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; the cursor hotspot of a frame leaves the canvas; or the pixels are CMYK and the transformation is not an exact pixel permutation. The image is unchanged.</exception>
     /// <exception cref="ImageResourceLimitException">The canvas exceeds the size limits, or the replacement buffers would exceed the allocation limit. The image is unchanged.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled. The image is unchanged.</exception>
     /// <exception cref="InvalidOperationException">A pixel lease is active.</exception>
@@ -91,7 +91,6 @@ public static partial class ImageProcessingExtensions
     public static void CorrectPerspective(this Image image, PointD topLeft, PointD topRight, PointD bottomRight, PointD bottomLeft, Size? size = null, TransformOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
-        ThrowIfCmyk(image.PixelFormat, nameof(CorrectPerspective));
         options ??= TransformOptions.Default;
         if (size is { IsEmpty: true })
             throw new ArgumentException("The size must not be empty.", nameof(size));
@@ -110,7 +109,7 @@ public static partial class ImageProcessingExtensions
             CanvasSize = output,
         };
 
-        image.Warp(transform, explicitOptions, centered: false, nameof(topLeft), cancellationToken);
+        image.Warp(transform, explicitOptions, centered: false, nameof(CorrectPerspective), nameof(topLeft), cancellationToken);
     }
 
     /// <summary>The size of a quadrilateral: the longer of its top and bottom edges by the longer of its left and right edges, rounded, at least 1.</summary>

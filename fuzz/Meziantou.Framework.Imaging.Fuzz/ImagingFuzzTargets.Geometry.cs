@@ -135,7 +135,8 @@ public static partial class ImagingFuzzTargets
     /// image of 8-bit samples: the vectorized filters, and the one of the pixels whose kernel is inside the source, give the pixels of
     /// the scalar filter, bit for bit. The input is a byte of width (1 to 40), one of height (1 to 40), a byte of options
     /// (bits 0 and 1: the filter, bit 2: the canvas, bit 3: an opaque image, bits 4 and 5: a rotation, a skew, a translation
-    /// or any matrix, bits 6 and 7: the pixel type), the coefficients as bytes, then the pixels, repeated.
+    /// or any matrix, bits 6 and 7: the pixel type), the coefficients as bytes, then the pixels, repeated. The CMYK images
+    /// have no filter: see <see cref="CheckCmykWarp"/>.
     /// </summary>
     [FuzzTarget("imaging-warp")]
     [FuzzSeedSource(nameof(GetWarpSeeds))]
@@ -178,6 +179,13 @@ public static partial class ImagingFuzzTargets
             pixels[i] = new Rgba32(Next(data, 0), Next(data, 1), Next(data, 2), (optionsByte & 8) != 0 ? byte.MaxValue : Next(data, 3));
         }
 
+        if (optionsByte >> 6 == 3)
+        {
+            CheckCmykWarp(Array.ConvertAll(pixels, pixel => new Cmyk32(pixel.R, pixel.G, pixel.B, pixel.A)), new Size(width, height), transform, options);
+            CheckCmykRotation(Array.ConvertAll(pixels, pixel => new Cmyk32(pixel.R, pixel.G, pixel.B, pixel.A)), new Size(width, height), first.X + second.X, (int)first.Y);
+            return;
+        }
+
         using Image expected = (optionsByte >> 6) switch
         {
             1 => Image.ImportPixelData<Rgb24>(Array.ConvertAll(pixels, pixel => new Rgb24(pixel.R, pixel.G, pixel.B)), width, height),
@@ -213,6 +221,74 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.Equal(Snapshot(expected), Snapshot(actual), $"The pixels of {transform} with {options.Filter} are not those of the scalar filter");
     }
 
+    /// <summary>
+    /// Transforms a CMYK image: a signed permutation of the axes whose image of the source is the canvas moves every pixel
+    /// to the place the transformation gives, and any other transformation is rejected and leaves the image unchanged.
+    /// </summary>
+    private static void CheckCmykWarp(Cmyk32[] pixels, Size size, AffineTransform transform, TransformOptions options)
+    {
+        using var image = Image.ImportPixelData<Cmyk32>(pixels, size.Width, size.Height);
+        var before = Snapshot(image);
+        var bounds = transform.TransformBounds(new RectangleD(0, 0, size.Width, size.Height));
+        var movesPixels = Math.Abs(transform.M11) + Math.Abs(transform.M12) == 1 && transform.M11 * transform.M12 == 0
+            && Math.Abs(transform.M21) + Math.Abs(transform.M22) == 1 && transform.M21 * transform.M22 == 0
+            && transform.M11 * transform.M21 == 0 && transform.M12 * transform.M22 == 0
+            && (options.CanvasMode == TransformCanvasMode.Expand || bounds == new RectangleD(0, 0, size.Width, size.Height));
+        try
+        {
+            image.Transform(transform, options);
+        }
+        catch (Exception ex) when (ex is ArgumentException or ImageResourceLimitException or UnsupportedImageFeatureException)
+        {
+            FuzzAssert.True(!movesPixels, $"The exact transformation {transform} of a CMYK image was rejected: {ex.Message}");
+            FuzzAssert.Equal(before, Snapshot(image), $"The rejected transformation {transform} changed the CMYK image");
+            return;
+        }
+
+        FuzzAssert.True(movesPixels, $"The transformation {transform} of a CMYK image was not rejected");
+        FuzzAssert.Equal(new Size((int)bounds.Width, (int)bounds.Height), image.Size, $"The canvas of {transform} is not the bounds of the image");
+        for (var y = 0; y < size.Height; y++)
+        {
+            for (var x = 0; x < size.Width; x++)
+            {
+                var target = transform.Transform(new PointD(x + 0.5, y + 0.5));
+                FuzzAssert.Equal(pixels[(y * size.Width) + x], image.Frames[0][(int)Math.Floor(target.X - bounds.X), (int)Math.Floor(target.Y - bounds.Y)], $"{transform} does not move the inks of ({x}, {y}) to their place");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rotates a CMYK image by an angle: a multiple of 90 degrees gives the pixels of
+    /// <see cref="ImageProcessingExtensions.Rotate(Image, RotateMode, CancellationToken)"/>, and any other angle is rejected
+    /// and leaves the image unchanged.
+    /// </summary>
+    private static void CheckCmykRotation(Cmyk32[] pixels, Size size, double degrees, int quarterTurns)
+    {
+        ReadOnlySpan<double> angles = [degrees, quarterTurns * 90.0];
+        foreach (var angle in angles)
+        {
+            using var expected = Image.ImportPixelData<Cmyk32>(pixels, size.Width, size.Height);
+            using var actual = expected.Clone();
+            var isQuarterTurn = angle % 90 == 0;
+            if (isQuarterTurn)
+            {
+                expected.Rotate(FuzzReader.Pick([RotateMode.None, RotateMode.Rotate90, RotateMode.Rotate180, RotateMode.Rotate270], (byte)((int)(angle / 90) & 3)));
+            }
+
+            try
+            {
+                actual.Rotate(angle);
+                FuzzAssert.True(isQuarterTurn, $"The rotation of a CMYK image by {angle} degrees was not rejected");
+            }
+            catch (UnsupportedImageFeatureException ex)
+            {
+                FuzzAssert.True(!isQuarterTurn, $"The rotation of a CMYK image by {angle} degrees was rejected: {ex.Message}");
+            }
+
+            FuzzAssert.Equal(Snapshot(expected), Snapshot(actual), $"The pixels of a CMYK image rotated by {angle} degrees are not the expected ones");
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetWarpSeeds()
     {
         // Rotations, a skew (whole rows of pixel centers), translations by whole and partial pixels, and a reduction
@@ -229,6 +305,15 @@ public static partial class ImagingFuzzTargets
         yield return ("translate-whole", [20, 20, 0x21, 1, 4, 0, 0, .. pixels]);
         yield return ("translate-partial", [20, 20, 0x20, 1, 1, 3, 0, .. pixels]);
         yield return ("reduce", [30, 30, 0x35, 16, 0, 0, 8, .. pixels]);
+        yield return ("cmyk-quarter-turn", [4, 2, 0xC4, 90, 1, 0, 0, .. pixels]);
+        yield return ("cmyk-three-quarter-turn", [4, 2, 0xC4, 0xA6, 2, 0, 0, .. pixels]);
+        yield return ("cmyk-full-turn", [4, 2, 0xC0, 0, 4, 0, 0, .. pixels]);
+        yield return ("cmyk-quarter-turn-cut", [4, 2, 0xC0, 90, 3, 0, 0, .. pixels]);
+        yield return ("cmyk-rotate", [4, 2, 0xC5, 30, 0xFF, 0, 0, .. pixels]);
+        yield return ("cmyk-skew", [4, 2, 0xD4, 10, 0, 0, 0, .. pixels]);
+        yield return ("cmyk-skew-nothing", [4, 2, 0xD4, 0, 0, 0, 0, .. pixels]);
+        yield return ("cmyk-translate", [4, 2, 0xE0, 1, 0, 0, 0, .. pixels]);
+        yield return ("cmyk-mirror", [4, 2, 0xF4, 0xE0, 0, 0, 16, .. pixels]);
         yield return ("one-pixel", [0, 0, 0x05, 45, 0, 0, 0, 1, 2, 3, 4]);
     }
 

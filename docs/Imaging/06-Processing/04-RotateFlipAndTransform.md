@@ -51,7 +51,9 @@ public static void Straighten(string inputPath, string outputPath, double degree
 ```
 <!-- endref -->
 
-A rotation by a multiple of 90 degrees is the exact permutation of `Rotate(RotateMode)`, and a rotation by a multiple of 360 degrees leaves the image unchanged.
+A rotation by a multiple of 90 degrees is the exact permutation of `Rotate(RotateMode)`, and a rotation by a multiple of 360 degrees leaves the image unchanged, when the canvas holds exactly the rotated image (always the case with the default canvas).
+
+CMYK images ([Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) and [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64)) accept only the rotations, skews, transformations and perspective corrections that move pixels without computing new ones, such as `Rotate(90.0)`. The others throw an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) and leave the image unchanged: see [Keep CMYK images](../09-Color/03-ColorManagement.md#keep-cmyk-images).
 
 ## Skews and affine transformations
 

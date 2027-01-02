@@ -446,7 +446,7 @@ public static partial class ImageProcessingExtensions
     /// <param name="options">The options, or <see langword="null"/> for <see cref="TransformOptions.Default"/>.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <exception cref="ArgumentException"><paramref name="degrees"/> is not a finite number, or <see cref="TransformOptions.CanvasMode"/> is <see cref="TransformCanvasMode.Explicit"/> and <see cref="TransformOptions.CanvasSize"/> is empty.</exception>
-    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha, the result shows the background and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; or the cursor hotspot of a frame leaves the canvas. The image is unchanged.</exception>
+    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha, the result shows the background and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; the cursor hotspot of a frame leaves the canvas; or the pixels are CMYK and the transformation is not an exact pixel permutation. The image is unchanged.</exception>
     /// <exception cref="ImageResourceLimitException">The canvas exceeds <see cref="ImageResourceLimits.MaxWidth"/>, <see cref="ImageResourceLimits.MaxHeight"/> or <see cref="ImageResourceLimits.MaxFramePixels"/>, or the replacement buffers would exceed the allocation limit. The image is unchanged.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled. The image is unchanged.</exception>
     /// <exception cref="InvalidOperationException">A pixel lease is active.</exception>
@@ -454,11 +454,10 @@ public static partial class ImageProcessingExtensions
     public static void Rotate(this Image image, double degrees, TransformOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
-        ThrowIfCmyk(image.PixelFormat, nameof(Rotate));
         var rotation = AffineTransform.CreateRotation(degrees);
         options = ValidateTransformOptions(options);
         var size = image.Size;
-        image.Warp(AffineTransform.CreateTranslation(-size.Width / 2.0, -size.Height / 2.0).Then(rotation), options, centered: true, nameof(degrees), cancellationToken);
+        image.Warp(AffineTransform.CreateTranslation(-size.Width / 2.0, -size.Height / 2.0).Then(rotation), options, centered: true, nameof(Rotate), nameof(degrees), cancellationToken);
     }
 
     /// <summary>Skews every frame of the image around its center: its vertical lines lean by one angle and its horizontal lines by another one.</summary>
@@ -479,7 +478,7 @@ public static partial class ImageProcessingExtensions
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <exception cref="ArgumentOutOfRangeException">An angle is not between -90 and 90 degrees, excluded.</exception>
     /// <exception cref="ArgumentException">The two angles flatten the image to a line (their tangents multiply to 1), or <see cref="TransformOptions.CanvasMode"/> is <see cref="TransformCanvasMode.Explicit"/> and <see cref="TransformOptions.CanvasSize"/> is empty.</exception>
-    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha, the result shows the background and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; or the cursor hotspot of a frame leaves the canvas. The image is unchanged.</exception>
+    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha, the result shows the background and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; the cursor hotspot of a frame leaves the canvas; or the pixels are CMYK and the transformation is not an exact pixel permutation. The image is unchanged.</exception>
     /// <exception cref="ImageResourceLimitException">The canvas exceeds <see cref="ImageResourceLimits.MaxWidth"/>, <see cref="ImageResourceLimits.MaxHeight"/> or <see cref="ImageResourceLimits.MaxFramePixels"/>, or the replacement buffers would exceed the allocation limit. The image is unchanged.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled. The image is unchanged.</exception>
     /// <exception cref="InvalidOperationException">A pixel lease is active.</exception>
@@ -487,11 +486,10 @@ public static partial class ImageProcessingExtensions
     public static void Skew(this Image image, double degreesX, double degreesY, TransformOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
-        ThrowIfCmyk(image.PixelFormat, nameof(Skew));
         var skew = AffineTransform.CreateSkew(degreesX, degreesY);
         options = ValidateTransformOptions(options);
         var size = image.Size;
-        image.Warp(AffineTransform.CreateTranslation(-size.Width / 2.0, -size.Height / 2.0).Then(skew), options, centered: true, nameof(degreesX), cancellationToken);
+        image.Warp(AffineTransform.CreateTranslation(-size.Width / 2.0, -size.Height / 2.0).Then(skew), options, centered: true, nameof(Skew), nameof(degreesX), cancellationToken);
     }
 
     /// <summary>Transforms every frame of the image with an affine transformation: any combination of translations, scalings, rotations and skews.</summary>
@@ -507,7 +505,7 @@ public static partial class ImageProcessingExtensions
     /// <param name="options">The options, or <see langword="null"/> for <see cref="TransformOptions.Default"/>.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <exception cref="ArgumentException"><paramref name="transform"/> flattens the image to a line or a point, or <see cref="TransformOptions.CanvasMode"/> is <see cref="TransformCanvasMode.Explicit"/> and <see cref="TransformOptions.CanvasSize"/> is empty.</exception>
-    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha, the result shows the background and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; or the cursor hotspot of a frame leaves the canvas. The image is unchanged.</exception>
+    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha, the result shows the background and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; the cursor hotspot of a frame leaves the canvas; or the pixels are CMYK and the transformation is not an exact pixel permutation. The image is unchanged.</exception>
     /// <exception cref="ImageResourceLimitException">The canvas exceeds <see cref="ImageResourceLimits.MaxWidth"/>, <see cref="ImageResourceLimits.MaxHeight"/> or <see cref="ImageResourceLimits.MaxFramePixels"/>, or the replacement buffers would exceed the allocation limit. The image is unchanged.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled. The image is unchanged.</exception>
     /// <exception cref="InvalidOperationException">A pixel lease is active.</exception>
@@ -515,9 +513,8 @@ public static partial class ImageProcessingExtensions
     public static void Transform(this Image image, AffineTransform transform, TransformOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
-        ThrowIfCmyk(image.PixelFormat, nameof(Transform));
         options = ValidateTransformOptions(options);
-        image.Warp(transform, options, centered: false, nameof(transform), cancellationToken);
+        image.Warp(transform, options, centered: false, nameof(Transform), nameof(transform), cancellationToken);
     }
 
     /// <summary>Transforms every frame of the image with a projective transformation: the image seen in perspective.</summary>
@@ -569,7 +566,7 @@ public static partial class ImageProcessingExtensions
     /// <param name="options">The options, or <see langword="null"/> for <see cref="TransformOptions.Default"/>.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <exception cref="ArgumentException"><paramref name="transform"/> flattens the image to a line or a point; or puts part of the image on or behind its horizon with <see cref="TransformCanvasMode.Expand"/>; or <see cref="TransformOptions.CanvasMode"/> is <see cref="TransformCanvasMode.Explicit"/> and <see cref="TransformOptions.CanvasSize"/> is empty.</exception>
-    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; or the cursor hotspot of a frame leaves the canvas. The image is unchanged.</exception>
+    /// <exception cref="UnsupportedImageFeatureException">The pixel format has no alpha and <see cref="TransformOptions.BackgroundColor"/> is not opaque; <see cref="ResizeWorkingSpace.LinearSrgb"/> is requested for an image it cannot decode; the cursor hotspot of a frame leaves the canvas; or the pixels are CMYK and the transformation is not an exact pixel permutation. The image is unchanged.</exception>
     /// <exception cref="ImageResourceLimitException">The canvas exceeds <see cref="ImageResourceLimits.MaxWidth"/>, <see cref="ImageResourceLimits.MaxHeight"/> or <see cref="ImageResourceLimits.MaxFramePixels"/>, or the replacement buffers would exceed the allocation limit. The image is unchanged.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled. The image is unchanged.</exception>
     /// <exception cref="InvalidOperationException">A pixel lease is active.</exception>
@@ -577,9 +574,8 @@ public static partial class ImageProcessingExtensions
     public static void Transform(this Image image, ProjectiveTransform transform, TransformOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
-        ThrowIfCmyk(image.PixelFormat, nameof(Transform));
         options = ValidateTransformOptions(options);
-        image.Warp(transform, options, centered: false, nameof(transform), cancellationToken);
+        image.Warp(transform, options, centered: false, nameof(Transform), nameof(transform), cancellationToken);
     }
 
     /// <summary>
@@ -1272,14 +1268,15 @@ public static partial class ImageProcessingExtensions
 
     /// <summary>
     /// Rejects the CMYK pixel formats, which hold inks rather than colors of light: the operations work on red, green and
-    /// blue (or gray) samples, and only <see cref="Crop"/>, <see cref="Flip(Image, FlipMode, CancellationToken)"/>,
-    /// <see cref="Rotate(Image, RotateMode, CancellationToken)"/> and <see cref="AutoOrient"/>, which move pixels without
-    /// computing new ones, keep CMYK pixels.
+    /// blue (or gray) samples, and only the operations that move pixels without computing new ones keep CMYK pixels:
+    /// <see cref="Crop"/>, <see cref="Flip(Image, FlipMode, CancellationToken)"/>,
+    /// <see cref="Rotate(Image, RotateMode, CancellationToken)"/>, <see cref="AutoOrient"/>, and the transformations that
+    /// are an exact pixel permutation (<see cref="Image.Warp"/> rejects the others).
     /// </summary>
-    private static void ThrowIfCmyk(PixelFormat format, string operation)
+    internal static void ThrowIfCmyk(PixelFormat format, string operation)
     {
         if (PixelFormats.IsCmyk(format))
-            throw new UnsupportedImageFeatureException($"{operation} works on colors of light, and the {format} pixels of the image are CMYK inks. Convert the image first with CloneAs and PixelConversionOptions.CmykConversion; Crop, Flip, Rotate by quarter turns and AutoOrient keep CMYK pixels.", ImageFormat.Unknown, "CMYK pixels");
+            throw new UnsupportedImageFeatureException($"{operation} works on colors of light, and the {format} pixels of the image are CMYK inks. Convert the image first with CloneAs and PixelConversionOptions.CmykConversion; Crop, Flip, AutoOrient, and the rotations and transformations that only move pixels (such as quarter turns) keep CMYK pixels.", ImageFormat.Unknown, "CMYK pixels");
     }
 
     private static void ValidateHistogramChannel(HistogramChannel channel)

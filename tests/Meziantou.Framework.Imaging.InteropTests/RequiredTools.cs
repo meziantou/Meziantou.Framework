@@ -38,6 +38,9 @@ internal static class RequiredTools
     /// <summary>Gets the KTX 2.0 reference tools: KTX-Software (<c>ktx</c>), astcenc and basisu.</summary>
     public static Task<Ktx2Tool> Ktx2Async() => Ktx2Tool.LocateAsync(XunitCancellationToken);
 
+    /// <summary>Gets the JPEG XR reference tools of jxrlib: <c>JxrEncApp</c> and <c>JxrDecApp</c>.</summary>
+    public static Task<JxrTool> JxrAsync() => JxrTool.LocateAsync(XunitCancellationToken);
+
     public static Task<RadianceTool> RadianceAsync() => RadianceTool.LocateAsync(XunitCancellationToken);
 
     /// <summary>Gets the <c>magick</c> command of ImageMagick.</summary>

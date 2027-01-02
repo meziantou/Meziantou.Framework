@@ -325,7 +325,7 @@ internal sealed partial class PowerShellParser
     /// Reads the text after the <c>--%</c> stop-parsing token as a single literal word. Like PowerShell, the word ends
     /// at the end of the line, or at a <c>|</c> or a <c>&amp;&amp;</c> outside double quotes: <c>cmd --% $x | more</c>
     /// is a pipeline of two commands. Anything else, a single <c>&amp;</c>, a <c>;</c>, a single quote, or a comment,
-    /// is part of the word.
+    /// is part of the word, and so is the whitespace at its end.
     /// </summary>
     private ShellWordSyntax? ReadRestOfLineVerbatim()
     {
@@ -350,12 +350,6 @@ internal sealed partial class PowerShellParser
             }
 
             end++;
-        }
-
-        // The whitespace before the operator that ends the word is trivia, as it is before any other operator.
-        while (end > start && PowerShellLexer.IsWhitespace(text[end - 1]))
-        {
-            end--;
         }
 
         return end == start

@@ -67,7 +67,7 @@ public static class EditingFuzzTargets
     private static readonly (int Dialect, string Text)[] Scripts =
     [
         (0, "a & b"), (0, "a &"), (0, "a\nb # c\n"), (0, "cat <<E\nx\nE"), (0, "cat <<E\nx\nE\nb"), (1, "a; b & c"), (2, "a; b"),
-        (3, "a; b\nc"), (4, "a & b\r\nc"), (4, "if exist x (a) & b"), (4, "for %%i in (1 2) do (a)"), (4, ":label\r\na"), (4, "a | rem x\r\nb"),
+        (3, "a; b\nc"), (3, "a --% b  \nc --% d\t"), (4, "a & b\r\nc"), (4, "if exist x (a) & b"), (4, "for %%i in (1 2) do (a)"), (4, ":label\r\na"), (4, "a | rem x\r\nb"),
     ];
 
     private static readonly string[] Tokens =

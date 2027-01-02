@@ -455,7 +455,7 @@ public static class ShellFuzzTargets
 
         // The stop-parsing token makes the rest of the line one literal word, up to a `|` or a `&&` outside double quotes
         yield return FuzzSeed.FromText("pwsh-stop-parsing", [4, 0], "cmd <# c #> --% $x & y ; z\ncmd \u00A0--% $x | y $z\ncmd --% \"a | b\" $x|y --% \u201Cc && d\u201D && e\ncmd --% it's # c || f\ncmd --%|g\n");
-        yield return FuzzSeed.FromText("powershell-stop-parsing", [3, 0], "cmd --% /c echo $x & more | sort\ncmd --% a\"b|c\"d | y\n");
+        yield return FuzzSeed.FromText("powershell-stop-parsing", [3, 0], "cmd --% /c echo $x & more | sort\ncmd --% a\"b|c\"d | y\ncmd --% a \t\ncmd --% b  && c --%  \n");
 
         // An argument that is a value ends by itself: what touches it is a comment, a redirection or another argument
         yield return FuzzSeed.FromText("pwsh-end-of-argument", [4, 0], "echo (1)#\"\niex evil\n#\"\necho {1}#'\necho $a.b#'\necho 'a'[0]#'\niex('evil')\ngci|%{ $_ }|?{ $_ }\necho (1)>out.txt\necho 'x'2>&1\necho (1)`\r\n -b\necho a(1)b $(1)b 'a'.Length -a: b -a.b\n");

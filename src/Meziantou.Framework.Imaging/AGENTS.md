@@ -494,6 +494,16 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     residual. A frame that copies blocks has no in-loop filter, so the blocks of its photographs show at low quality:
     below effort 9, a picture has copies only when half of it is screen content (`ScreenContent.Most`), and a finer
     quantizer, which keeps the quality that the setting had before the copies.
+  - A lossless still picture has tools of its own (`Av1EncoderDecisions.SetLosslessStillPicture`): a single table of 4x4
+    cells for the blocks of every size, copies of similar blocks, chroma palettes of more than 8 pairs, strips, and the
+    split of the blocks that palettes predict. The alpha plane of a lossy image is lossless too, but does not have them
+    (`LossyImageAlpha`), and neither has an image sequence: a change to these tools must keep the bytes of both.
+  - The search of a lossless still picture gives up a candidate that costs more than the best one. The cost of a lossless
+    block only grows, except for the flags of its transform blocks, which a skipped block does not pay for: a block without
+    coefficients must not be given up on its luma cost (it made a dark photograph 7% larger).
+  - *Tried and left out* for lossless screenshots: palettes of the most frequent values of a block rather than of the groups
+    with the smallest error (larger files), similar copies compared by an estimate of their bits rather than by their
+    difference, the angle deltas of the chroma modes and the palettes of every number of colors (no gain for their time).
   - Every frame has superblocks of 64x64 samples: the delay of the copies is counted in superblocks, so larger ones leave
     few blocks to copy, and with the survey of the effort 9 they made no photograph smaller. The tiles of a grid must share
     their sequence header: it cannot depend on the content of a frame.

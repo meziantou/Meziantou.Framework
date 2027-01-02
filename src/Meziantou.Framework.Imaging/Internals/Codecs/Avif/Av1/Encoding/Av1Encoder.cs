@@ -96,6 +96,8 @@ internal sealed class Av1Encoder : IDisposable
         {
             // A lossless frame has no distortion: the motion search finds the prediction with the smallest residual
             _decisions.MotionLambda = 1 << 8;
+            if (settings.StillPicture && !settings.LossyImageAlpha)
+                _decisions.SetLosslessStillPicture(settings.Effort);
         }
 
         _coding = new Av1FrameCodingState(scope);

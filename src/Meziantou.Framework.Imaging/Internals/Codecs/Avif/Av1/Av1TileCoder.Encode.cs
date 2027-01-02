@@ -255,7 +255,9 @@ internal ref partial struct Av1TileCoder
                     candidates[count++] = Av1Constants.PartitionVert;
                 }
 
-                if (_decisions.ExtendedPartitions && level <= _decisions.MaxBlockLevel && bSize > Av1Constants.Block8x8 && copies is BlockCopyState.None)
+                // The tools of a lossless still picture copy the parts of these partitions too, whatever their shape
+                var allowsExtendedPartitions = bSize > Av1Constants.Block8x8 && (copies is BlockCopyState.None || _decisions.WidensLosslessSearch);
+                if (_decisions.ExtendedPartitions && level <= _decisions.MaxBlockLevel && allowsExtendedPartitions)
                 {
                     // A half and two quarters, and four strips: a block of 8x8 samples has neither, and the block sizes
                     // that have no strips are filtered below
@@ -263,6 +265,11 @@ internal ref partial struct Av1TileCoder
                     candidates[count++] = Av1Constants.PartitionHorzB;
                     candidates[count++] = Av1Constants.PartitionVertA;
                     candidates[count++] = Av1Constants.PartitionVertB;
+                    candidates[count++] = Av1Constants.PartitionHorz4;
+                    candidates[count++] = Av1Constants.PartitionVert4;
+                }
+                else if (level <= _decisions.MaxStripLevel && _header.AllowScreenContentTools && allowsExtendedPartitions)
+                {
                     candidates[count++] = Av1Constants.PartitionHorz4;
                     candidates[count++] = Av1Constants.PartitionVert4;
                 }
@@ -371,6 +378,17 @@ internal ref partial struct Av1TileCoder
             {
                 visitLimit = Math.Min(best, limit) - partitionCost;
                 margin = best is MaxCost ? 0 : AddMargin(best, _decisions.PartitionPruningMargin) - best;
+            }
+            else if (_decisions.WidensLosslessSearch)
+            {
+                visitLimit = Math.Min(best, limit);
+
+                // The partitions into two rectangles compare the costs of these two: a cost that is given up is high enough
+                // for them to be left out
+                if (!_decisions.ExhaustiveSearch && partition is Av1Constants.PartitionNone or Av1Constants.PartitionSplit)
+                    visitLimit = Math.Min(MaxCost, ((visitLimit / _decisions.RectangularPartitionThreshold) + 1) * 16);
+
+                visitLimit -= partitionCost;
             }
 
             var cost = partitionCost + VisitPartition(r, c, bSize, partition, search: true, visitLimit, margin);
@@ -565,7 +583,7 @@ internal ref partial struct Av1TileCoder
             return 0;
 
         if (search)
-            return SearchBlock(r, c, subSize, level, _decisions.PartitionPruningMargin > 0 ? limit + margin : MaxCost);
+            return SearchBlock(r, c, subSize, level, _decisions.PartitionPruningMargin > 0 || _decisions.WidensLosslessSearch ? limit + margin : MaxCost);
 
         if (_refines)
         {
@@ -610,7 +628,7 @@ internal ref partial struct Av1TileCoder
             _recordPosition = intraStart;
 
             // Without pruning, a search that is not given up also tells whether the samples are worth splitting
-            var intraLimit = _decisions.PartitionPruningMargin > 0 ? Math.Min(limit, search.BestCost) : MaxCost;
+            var intraLimit = _decisions.PartitionPruningMargin > 0 || _decisions.WidensLosslessSearch ? Math.Min(limit, search.BestCost) : MaxCost;
             var intraCost = SearchCodedOrSkippedIntraBlock(r, c, subSize, level, intraLimit);
             if (intraCost >= limit && limit <= search.BestCost)
                 return intraCost;
@@ -1092,7 +1110,8 @@ internal ref partial struct Av1TileCoder
             }
         }
 
-        if (_decisions.FilterIntra && !refinesPalette)
+        // A lossless block seldom gets a recursive filter when a palette is its best candidate
+        if (_decisions.FilterIntra && !refinesPalette && !(_decisions.WidensLosslessSearch && luma.BestPalette > 0))
         {
             _yMode = Av1Constants.DcPred;
             if (IsFilterIntraAllowed())
@@ -1195,7 +1214,9 @@ internal ref partial struct Av1TileCoder
             _searchesTransformTypes = false;
         }
 
-        if (luma.BestCost >= limit)
+        // A lossless block without any coefficient is skipped: it does not pay for the flags of its empty transform blocks,
+        // which are in this cost
+        if (luma.BestCost >= limit && (luma.BestHasCoefficients || !_decisions.WidensLosslessSearch))
         {
             _skip = false;
             _isPredictedExactly = false;
@@ -1418,8 +1439,10 @@ internal ref partial struct Av1TileCoder
         Debug.Assert(_recordPosition == end);
 
         // The prediction of a block without coefficient is the block, exactly for a lossless frame: splitting it is
-        // only tried by the exhaustive search of a lossy frame, and by its survey
-        _isPredictedExactly = _skip && (_lossless || (!_decisions.ExhaustiveSearch && !_surveys));
+        // only tried by the exhaustive search of a lossy frame, by its survey, and by the search of a lossless still picture
+        // for a block with palettes, whose parts may have fewer colors
+        var mayHaveFewerColors = _decisions.WidensLosslessSearch && (_paletteSizeY > 0 || _paletteSizeUv > 0);
+        _isPredictedExactly = _skip && !mayHaveFewerColors && (_lossless || (!_decisions.ExhaustiveSearch && !_surveys));
         return _decisions.GetCost(distortion, _rate);
     }
 
@@ -1476,9 +1499,9 @@ internal ref partial struct Av1TileCoder
         WriteBlockTxSize();
         var rate = _rate;
 
-        // Nothing compares the cost of a palette that is not the best candidate. The map of colors of a palette may cost too
-        // much already
-        if (palette > 0)
+        // Nothing compares the cost of a palette that is not the best candidate, nor the one of a mode of a lossless still
+        // picture. The map of colors of a palette may cost too much already
+        if (palette > 0 || _decisions.WidensLosslessSearch)
             limit = search.BestCost;
 
         if (limit is not MaxCost && _decisions.GetCost(distortion: 0, rate) >= limit)

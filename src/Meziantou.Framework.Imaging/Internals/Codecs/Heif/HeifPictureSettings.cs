@@ -36,6 +36,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <param name="OptimizeQuantization">Whether the HEVC encoder searches quantization rounding offsets for lossy blocks.</param>
 /// <param name="PremultiplyAlpha">Whether the colors of the pixels are multiplied by their alpha.</param>
 /// <param name="ClearTransparentColors">Whether the color of the fully transparent pixels is replaced with black.</param>
+/// <param name="LossyImageAlpha">Whether the stream is the lossless alpha plane of an image whose colors are lossy.</param>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct HeifPictureSettings(
     int Width,
@@ -58,4 +59,5 @@ internal readonly record struct HeifPictureSettings(
     bool GridTile = false,
     bool OptimizeQuantization = false,
     bool PremultiplyAlpha = false,
-    bool ClearTransparentColors = false);
+    bool ClearTransparentColors = false,
+    bool LossyImageAlpha = false);

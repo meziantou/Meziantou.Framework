@@ -190,7 +190,7 @@ internal sealed class HeifEncoderSession : ImageEncoderSession
             {
                 // The alpha plane: a monochrome image in full range, always lossless. Its key frames are the ones of
                 // the color planes
-                alphaSettings = new HeifPictureSettings(_codedSize.Width, _codedSize.Height, bitDepth, Monochrome: true, SubsamplingX: 1, SubsamplingY: 1, Av1Constants.CpUnspecified, Av1Constants.TcUnspecified, Av1Constants.McUnspecified, FullRange: true, StillPicture: !_isSequence, Lossless: true, Quality: 100, settings.Effort, settings.KeyFrameInterval, pictureWorkers, settings.AutoTiling, GridTile: IsGrid);
+                alphaSettings = new HeifPictureSettings(_codedSize.Width, _codedSize.Height, bitDepth, Monochrome: true, SubsamplingX: 1, SubsamplingY: 1, Av1Constants.CpUnspecified, Av1Constants.TcUnspecified, Av1Constants.McUnspecified, FullRange: true, StillPicture: !_isSequence, Lossless: true, Quality: 100, settings.Effort, settings.KeyFrameInterval, pictureWorkers, settings.AutoTiling, GridTile: IsGrid, LossyImageAlpha: !lossless);
                 _alpha = binding.CreatePictureEncoder(scope, alphaSettings.Value);
             }
 

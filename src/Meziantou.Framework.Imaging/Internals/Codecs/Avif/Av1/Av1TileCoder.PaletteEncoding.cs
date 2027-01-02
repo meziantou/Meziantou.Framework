@@ -720,8 +720,8 @@ internal ref partial struct Av1TileCoder
     }
 
     // The palette of the chroma samples of the block: their pairs of values when there are 2 to 8 of them, which the palette
-    // then predicts exactly; otherwise, for a search of every size of palette, groups of close pairs, each one predicted by
-    // its most frequent pair. Returns the number of colors, at most maxSize: see FindLumaPalette. The colors are ordered by
+    // then predicts exactly; otherwise, for a search of every size of palette or of a lossless still picture, groups of close
+    // pairs, each one predicted by its most frequent pair. Returns the number of colors, at most maxSize: see FindLumaPalette. The colors are ordered by
     // their U value, like the decoder orders them
     private readonly int FindChromaPalette(int palette = Av1Constants.PaletteColors)
     {
@@ -736,7 +736,7 @@ internal ref partial struct Av1TileCoder
             var sourceU = workspace.GetSource(1);
             var sourceV = workspace.GetSource(2);
             var offset = (y0 * sourceU.Stride) + x0;
-            var maxCount = _decisions.PaletteSizes ? MaxFewPaletteValues : Av1Constants.PaletteColors;
+            var maxCount = _decisions.PaletteSizes ? MaxFewPaletteValues : _decisions.MaxChromaPalettePairs;
             if (!statistics.CountPairs(sourceU.Samples[offset..], sourceV.Samples[offset..], sourceU.Stride, onscreenWidth, onscreenHeight, maxCount))
                 return 0;
 

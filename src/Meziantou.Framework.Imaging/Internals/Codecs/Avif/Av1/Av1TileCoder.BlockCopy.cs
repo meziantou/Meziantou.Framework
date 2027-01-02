@@ -10,21 +10,21 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </content>
 /// <remarks>
 /// <para>
-/// The blocks of 8x8 luma samples that a block may copy are in a table of the workspace, by the hash of their samples:
-/// every position of the superblocks that are at least five superblocks of 64x64 samples behind the one being coded, in
+/// The blocks of 8x8 luma samples (4x4 in a lossless still picture) that a block may copy are in a table of the workspace,
+/// by the hash of their samples: every position of the superblocks that are at least five superblocks of 64x64 samples behind the one being coded, in
 /// the order of the tile, which is the delay that <see cref="IsMvValid"/> requires. Flat blocks are left out: an intra
 /// mode predicts them, and they would make long lists.
 /// </para>
 /// <para>
-/// A block looks up its first 8x8 cell that is not flat, and keeps the positions at which the whole block is the same in
+/// A block looks up its first cell that is not flat, and keeps the positions at which the whole block is the same in
 /// every plane, among the ones a decoder accepts. The one whose motion vector is the closest to the predicted one is
 /// encoded like an inter block, and compared with the intra modes.
 /// </para>
 /// <para>
-/// The search compares samples of the source. They are the coded samples of a lossless frame, where only the same blocks
-/// are copies. A lossy frame codes the difference with the copy, so a block that has no identical block is also searched
-/// as a copy of the most similar one that shares a cell with it, and the blocks that are smaller than 8x8 samples have a
-/// second table, of the blocks of 4x4 samples.
+/// The search compares samples of the source, which are the coded samples of a lossless frame. A block that has no identical
+/// block is also searched as a copy of the most similar one that shares a cell with it, and codes the difference, in a
+/// lossy frame and in a lossless still picture. The blocks that are smaller than 8x8 samples have a second table in a lossy
+/// frame, of the blocks of 4x4 samples. A lossless still picture has a single table, of these blocks, for every block.
 /// </para>
 /// <para>
 /// The table is filled and looked up before the first block of a tile begins, which is what sets <c>_lossless</c>: the
@@ -36,12 +36,16 @@ internal ref partial struct Av1TileCoder
     private const int BlockCopyCell = 8;
     private const int SmallBlockCopyCell = 4;
 
-    // The positions that are examined for a block, and the matches among which the cheapest one is kept
+    // The positions that are examined for a block of a lossless frame, and the matches among which the cheapest one is kept
     private const int MaxBlockCopyProbes = 256;
     private const int MaxBlockCopyMatches = 8;
 
     // The matches of a block of a lossy frame, whose positions are limited by Av1EncoderDecisions.BlockCopyProbes
     private const int MaxLossyBlockCopyMatches = 64;
+
+    // The largest block of a lossless frame that may be a copy of a similar one: what differs in a larger one costs more than
+    // the vectors of its parts
+    private const int MaxLosslessSimilarSamples = 16 * 16;
 
     // Adds the blocks of the superblocks that the superblock at (r, c) may copy and that are not in the table yet
     private readonly void AddBlockCopySources(int r, int c)
@@ -64,7 +68,7 @@ internal ref partial struct Av1TileCoder
             var top = tileTop + ((superblock / perRow) << sbHeightLog2);
             var right = Math.Min(left + 64, tileRight);
             var bottom = Math.Min(top + (1 << sbHeightLog2), tileBottom);
-            AddCells(plane, BlockCopyCell, tileLeft, tileTop, left, top, right, bottom, workspace.BlockCopyHeads, workspace.BlockCopyNext);
+            AddCells(plane, _decisions.BlockCopyCell, tileLeft, tileTop, left, top, right, bottom, workspace.BlockCopyHeads, workspace.BlockCopyNext);
             if (!_header.CodedLossless)
                 AddCells(plane, SmallBlockCopyCell, tileLeft, tileTop, left, top, right, bottom, workspace.SmallBlockCopyHeads, workspace.SmallBlockCopyNext);
         }
@@ -162,8 +166,8 @@ internal ref partial struct Av1TileCoder
     {
         var bw = search.Bw4 * Av1Constants.MiSize;
         var bh = search.Bh4 * Av1Constants.MiSize;
-        var cell = bw < BlockCopyCell || bh < BlockCopyCell ? SmallBlockCopyCell : BlockCopyCell;
-        if (_header.CodedLossless && cell < BlockCopyCell)
+        var cell = bw < BlockCopyCell || bh < BlockCopyCell ? SmallBlockCopyCell : _decisions.BlockCopyCell;
+        if (_header.CodedLossless && cell < _decisions.BlockCopyCell)
             return;
 
         // The motion vector that the stack of the block predicts: the cheapest one to code
@@ -172,8 +176,9 @@ internal ref partial struct Av1TileCoder
         SetIntrabcPredMv();
         var mvRow = 0;
         var mvCol = 0;
-        var isFound = cell is BlockCopyCell && FindBlockCopy(bw, bh, _predMv[0], _predMv[1], out mvRow, out mvCol);
-        if (!isFound && (_header.CodedLossless || !FindSimilarBlock(bw, bh, _predMv[0], _predMv[1], cell, out mvRow, out mvCol)))
+        var isFound = cell == _decisions.BlockCopyCell && FindBlockCopy(bw, bh, _predMv[0], _predMv[1], out mvRow, out mvCol);
+        var searchesSimilarBlocks = !_header.CodedLossless || (_decisions.WidensLosslessSearch && bw * bh <= MaxLosslessSimilarSamples);
+        if (!isFound && (!searchesSimilarBlocks || !FindSimilarBlock(bw, bh, _predMv[0], _predMv[1], cell, out mvRow, out mvCol)))
             return;
 
         var triedCount = 0;
@@ -202,8 +207,8 @@ internal ref partial struct Av1TileCoder
             (mvRow, mvCol) = (predRow, predCol);
         }
 
-        var heads = cell is BlockCopyCell ? workspace.BlockCopyHeads : workspace.SmallBlockCopyHeads;
-        var next = cell is BlockCopyCell ? workspace.BlockCopyNext : workspace.SmallBlockCopyNext;
+        var heads = cell == _decisions.BlockCopyCell ? workspace.BlockCopyHeads : workspace.SmallBlockCopyHeads;
+        var next = cell == _decisions.BlockCopyCell ? workspace.BlockCopyNext : workspace.SmallBlockCopyNext;
         for (var cellY = 0; cellY < bh; cellY += cell)
         {
             for (var cellX = 0; cellX < bw; cellX += cell)
@@ -386,14 +391,15 @@ internal ref partial struct Av1TileCoder
         // The first cell of the block that is in the table
         var samples = plane.Samples;
         var stride = plane.Stride;
+        var cell = _decisions.BlockCopyCell;
         var hash = 0;
         var cellX = -1;
         var cellY = 0;
-        for (var y = 0; y < bh && cellX < 0; y += BlockCopyCell)
+        for (var y = 0; y < bh && cellX < 0; y += cell)
         {
-            for (var x = 0; x < bw; x += BlockCopyCell)
+            for (var x = 0; x < bw; x += cell)
             {
-                if (TryGetBlockCopyHash(samples, stride, x0 + x, y0 + y, BlockCopyCell, out hash))
+                if (TryGetBlockCopyHash(samples, stride, x0 + x, y0 + y, cell, out hash))
                 {
                     (cellX, cellY) = (x, y);
                     break;

@@ -50,7 +50,11 @@ public static partial class ImagingFuzzTargets
         var subsamplingX = format is 1 or 2 ? 1 : 0;
         var subsamplingY = format is 1 ? 1 : 0;
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(Av1EncoderTarget));
-        var settings = new Av1EncoderSettings(width, height, bitDepth, isMonochrome, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: isLossless && format is 3 ? 0 : 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, isLossless, isLossless ? 100 : qualityByte, effort);
+        var settings = new Av1EncoderSettings(width, height, bitDepth, isMonochrome, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: isLossless && format is 3 ? 0 : 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, isLossless, isLossless ? 100 : qualityByte, effort)
+        {
+            // The alpha plane of a lossy image is lossless too, with a narrower search
+            LossyImageAlpha = isLossless && (heightByte & 0x80) != 0,
+        };
         using var encoder = new Av1Encoder(scope, settings);
         var max = (1 << bitDepth) - 1;
         var pageSide = 4 + (pageByte % (MaxAv1PageSide - 3));
@@ -161,6 +165,14 @@ public static partial class ImagingFuzzTargets
         yield return ("similar-422-12-bits", [0xA1, 90, 0x80, 9, 20 | 0x20, .. page]);
         yield return ("similar-gray-10-bits", [0x41, 20, 0x90, 17, 28 | 0x60, .. page]);
         yield return ("copies-lossless", [0x3A, 200, 0xA8, 15, 28, .. page]);
+        yield return ("copies-lossless-effort-9", [0x31, 200, 0xA8, 7, 28, .. page]);
+        yield return ("similar-lossless", [0x3A, 200, 0xA8, 19, 28 | 0x40, .. page]);
+        yield return ("similar-lossless-420-effort-1", [0x12, 200, 0xBF, 15, 24 | 0x40, .. page]);
+        yield return ("similar-lossless-gray-10-bits", [0x4A, 200, 0x90, 17, 28 | 0x60, .. page]);
+        yield return ("similar-lossless-alpha", [0x0A, 200, 0xA8, 0x80 | 11, 28 | 0x40, .. page]);
+        yield return ("shades-lossless", [0x3A, 200, 127, 71, 28, .. shades]);
+        yield return ("shades-lossless-wide-effort-7", [0x3E, 200, 0xA8, 19, 28, .. shades]);
+        yield return ("shades-lossless-422-12-bits-effort-9", [0xA1, 200, 31, 15, 28, .. shades]);
         yield return ("shades-444", [0x31, 60, 69, 49, 28, .. shades]);
         yield return ("shades-420", [0x11, 85, 39, 23, 28, .. shades]);
         yield return ("shades-effort-4", [0x38, 50, 63, 63, 28, .. shades]);

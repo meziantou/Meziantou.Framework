@@ -17,7 +17,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework/Meziantou.Framework.csproj" />
-    <ProjectReference Include="../../src/Meziantou.Framework.Markdown/Meziantou.Framework.Markdown.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework.ProcessWrapper/Meziantou.Framework.ProcessWrapper.csproj" />
   </ItemGroup>
 

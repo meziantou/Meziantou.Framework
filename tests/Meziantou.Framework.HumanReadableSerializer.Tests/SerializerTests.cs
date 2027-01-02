@@ -4761,6 +4761,31 @@ public sealed partial class SerializerTests : SerializerTestsBase
         Assert.Equal("-1", text);
     }
 
+    // A C# identifier can start with a letter number (Unicode category Nl), such as a Roman numeral
+    [Fact]
+    public void Enum_NameStartingWithALetterNumber()
+    {
+        AssertSerialization(RomanNumeral.Ⅰ, "Ⅰ");
+        AssertSerialization(RomanNumeral.Ⅰ | RomanNumeral.Two, "Ⅰ, Two");
+        AssertSerialization(RomanNumeral.Élan, "Élan");
+        AssertSerialization(RomanNumeral._Four, "_Four");
+        AssertSerialization(new Dictionary<RomanNumeral, int> { [RomanNumeral.Ⅰ] = 1 }, "Ⅰ: 1");
+        AssertSerialization((RomanNumeral)0, "0");
+        AssertSerialization((RomanNumeral)64, "64");
+
+        var text = UseCulture("sv-SE", () => HumanReadableSerializer.Serialize(new[] { (RomanNumeral)(-128), RomanNumeral.Ⅰ }));
+        Assert.Equal("- -128\n- Ⅰ", text);
+    }
+
+    [Flags]
+    private enum RomanNumeral : sbyte
+    {
+        Ⅰ = 1,
+        Two = 2,
+        _Four = 4,
+        Élan = 8,
+    }
+
     [Fact]
     public void JsonElement_Default()
     {

@@ -2050,10 +2050,39 @@ public class GlobTests
     }
 
     [Theory]
+    [InlineData(GlobDialect.GitHubCodeOwners, "**/a/**/b", "/a", "/x", 300_000)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "**/a/**/b/**/c", "/a", "/x", 300_000)]
+    [InlineData(GlobDialect.Git, "**/a/**/b/", "/a", "/x", 300_000)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "a/**/b/", "/a", "/x", 300_000)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "a/**/b/**/", "/a/", "/x", 300_000)]
+    // The path ends with the last segment of the pattern
+    [InlineData(GlobDialect.Standard, "**/a/**/c/b", "/a", "/b", 300_000)]
+    // The last '**' is stopped by a name that starts with a dot
+    [InlineData(GlobDialect.Standard, "**/a/**", "/a", "/.x/b", 300_000)]
+    [InlineData(GlobDialect.Standard, "**/a/**/b", "/a", "/.x/b", 1_000_000)]
+    [InlineData(GlobDialect.Standard, "**/a/**/*.cs", "/a", "/.x/b.cs", 1_000_000)]
+    // The pattern is a single segment for this dialect
+    [InlineData(GlobDialect.Posix, "*/a/*.b/*", "/a", "/x", 1_000_000)]
+    [InlineData(GlobDialect.Posix, "*/a/*/b/*", "/a", "/x", 1_000_000)]
+    public void MatchingTimeIsProportionalToTheLengthOfThePath(GlobDialect dialect, string pattern, string unit, string end, int length)
+    {
+        // Each of these used to take more than 15 seconds, as the matcher read the rest of the path from each 'a'
+        var glob = Glob.Parse(pattern, dialect);
+        var path = "src" + string.Concat(Enumerable.Repeat(unit, length / unit.Length)) + end;
+        var stopwatch = Stopwatch.StartNew();
+        Assert.False(glob.IsMatch(path));
+        _ = glob.IsPartialMatch(path);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"Matching took {stopwatch.Elapsed}");
+    }
+
+    [Theory]
     // A '**' cannot consume a name that starts with a dot, so a later '**' does not make the earlier ones useless:
     // the earlier '**' must consume 'x' for '{.b,x}' to consume '.b'.
     [InlineData("**/x/{.b,x}/**/c", "x/x/.b/c")]
     [InlineData("**/x/{.b,x}/**/c/**/d", "x/x/.b/c/d")]
+    [InlineData("**/x/{.b,x}/**", "x/x/.b/c")]
+    [InlineData("**/x/{.b,x}/**/c*", "x/x/.b/c")]
+    [InlineData("**/x/{.b,x}/**/*.c", "x/x/.b/d.c")]
     public void RecursiveWildcardsRetryTheEarlierOnesWhenALaterOneIsBlockedByALeadingDot(string pattern, string path)
     {
         Assert.True(Glob.Parse(pattern, GlobDialect.Standard).IsMatch(path));

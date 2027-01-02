@@ -1,4 +1,5 @@
-﻿using System.IO.Enumeration;
+﻿using System.Diagnostics;
+using System.IO.Enumeration;
 
 namespace Meziantou.Framework.Globbing.Tests;
 
@@ -447,6 +448,30 @@ important.log
 """.AsSpan());
 
         Assert.True(globs.IsMatch("important.log"));
+    }
+
+    [Fact]
+    public void ThePatternsThatRequireANameAreEvaluatedOnceWhenThePathRepeatsTheName()
+    {
+        // This used to take minutes, as the patterns were evaluated for each 'a' of the path
+        var collection = new GlobCollection([.. new[] { "a", "b", "c", "d", "e" }.Select(name => Glob.Parse($"**/{name}/**/[xy]", GlobDialect.Standard))]);
+        var path = string.Concat(Enumerable.Repeat("a/", 100_000));
+        var stopwatch = Stopwatch.StartNew();
+        Assert.False(collection.IsMatch(path + "z"));
+        Assert.True(collection.IsMatch(path + "x"));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"Matching took {stopwatch.Elapsed}");
+    }
+
+    [Fact]
+    public void ThePatternsThatRequireANameAreFoundAmongManyNames()
+    {
+        var collection = new GlobCollection([.. Enumerable.Range(0, 100).Select(i => Glob.Parse($"**/d{i}/**/[xy]", GlobDialect.Standard))]);
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.True(collection.IsMatch($"d{i}/a/x"));
+            Assert.True(collection.IsMatch($"z/d{i}/d{(i + 1) % 100}/d{i}/y"));
+            Assert.False(collection.IsMatch($"d{i}/d{(i + 1) % 100}/d{i}/z"));
+        }
     }
 
     [Fact]

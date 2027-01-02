@@ -551,12 +551,16 @@ public static class GlobbingFuzzTargets
         var matchLeadingDot = (flags & 1) is not 0;
         var pattern = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
         var paths = ReadPaths(data);
-        if (!pattern.All(c => char.IsAsciiLetterOrDigit(c) || c is '*' or '?' or '.' or '/') || !IsSimpleRelativePath(pattern))
+        if (!pattern.All(c => char.IsAsciiLetterOrDigit(c) || c is '*' or '?' or '.' or '/' or '{' or '}' or ',') || !IsSimpleRelativePath(pattern))
             return;
 
         // The reference only knows a '**' that is a whole segment
         var patternSegments = pattern.Split('/');
         if (patternSegments.Any(segment => segment is not "**" && segment.Contains("**", StringComparison.Ordinal)))
+            return;
+
+        // and braces that make a whole segment, such as '{.a,b*}'
+        if (patternSegments.Any(segment => segment.AsSpan().ContainsAny("{},") && !IsAlternation(segment)))
             return;
 
         if (!Glob.TryParse(pattern, GlobDialect.Standard, matchLeadingDot ? GlobOptions.MatchLeadingDot : GlobOptions.None, out var glob))
@@ -595,6 +599,15 @@ public static class GlobbingFuzzTargets
                 }
             }
         }
+    }
+
+    // Whether the segment is made of several alternatives that are not empty and do not hold other braces
+    private static bool IsAlternation(string segment)
+    {
+        return segment is ['{', .. var alternatives, '}']
+            && !alternatives.AsSpan().ContainsAny("{}")
+            && alternatives.Contains(',', StringComparison.Ordinal)
+            && !alternatives.Split(',').Contains("");
     }
 
     private static string ToAsciiLower(string value) => string.Concat(value.Select(c => char.IsAscii(c) ? char.ToLowerInvariant(c) : c));
@@ -644,6 +657,9 @@ public static class GlobbingFuzzTargets
 
         static bool IsSegmentMatch(string pattern, string segment, bool matchLeadingDot)
         {
+            if (pattern is ['{', .. var alternatives, '}'])
+                return alternatives.Split(',').Any(alternative => IsSegmentMatch(alternative, segment, matchLeadingDot));
+
             if (!matchLeadingDot && segment[0] is '.' && pattern[0] is not '.')
                 return false;
 
@@ -1030,6 +1046,10 @@ public static class GlobbingFuzzTargets
             ("git-classes-before-a-bracket", GlobDialect.Git, "[[:", "a]", "[:", "a"),
             ("git-recursive-wildcards", GlobDialect.Git, "**/a/", "", "a/", ""),
             ("msbuild-recursive-wildcards", GlobDialect.MSBuild, "**\\a\\", "*.cs", "a/", "a.cs"),
+            ("recursive-wildcards-leading-dot", GlobDialect.Standard, "", "**/a/**/*.cs", "a/", ".b/a.cs"),
+            ("trailing-recursive-wildcard-leading-dot", GlobDialect.Standard, "", "**/a/**", "a/", ".b"),
+            ("posix-wildcards", GlobDialect.Posix, "", "*/a/*.b/*", "/a", ""),
+            ("codeowners-two-recursive-wildcards", GlobDialect.GitHubCodeOwners, "", "**/a/**/b", "a/", "x"),
             ("codeowners-recursive-wildcards", GlobDialect.GitHubCodeOwners, "a/**/", "a", "a/", "b"),
         ];
         foreach (var (name, dialect, unit, end, pathUnit, pathEnd) in inputs)
@@ -1043,8 +1063,8 @@ public static class GlobbingFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetReferenceSeeds()
     {
-        string[] patterns = ["**/*.cs", "**/a/**/b/**/c", "a/**/*b*/**", "*a*b*", "**/.git/config", "a/**/.b/*", "?/**/??", "**", "**/a*b/*.?", "a/*/b", "*.*.*", "src/project?/file?.cs", "src/project7/file7.cs", "**/?t?-?.txt", "SRC/**/*.CS", "?bcd*efg?", "src/project?/*.cs", "src/**/f*e7*.c*", "src/**/file?.cs", "*bb*b"];
-        string[] paths = ["src/project7/file7.cs", "a.cs", "a/.b/c.cs", "x/a/y/b/c", "a/b/c", ".git/config", "a/.git/config", "a/xby/z", "aabb", "abcdefgh", "SRC/\u00C9/File.CS"];
+        string[] patterns = ["**/*.cs", "**/a/**/b/**/c", "a/**/*b*/**", "*a*b*", "**/.git/config", "a/**/.b/*", "?/**/??", "**", "**/a*b/*.?", "a/*/b", "*.*.*", "src/project?/file?.cs", "src/project7/file7.cs", "**/?t?-?.txt", "SRC/**/*.CS", "?bcd*efg?", "src/project?/*.cs", "src/**/f*e7*.c*", "src/**/file?.cs", "*bb*b", "**/x/{.b,x}/**/c", "**/{.b,x}/**/{.b,x}/**/*.c", "**/{.b,x}/**/c?", "**/a/**/a/**", "**/{.b,*}/x/**/a/**/b"];
+        string[] paths = ["src/project7/file7.cs", "a.cs", "a/.b/c.cs", "x/a/y/b/c", "a/b/c", ".git/config", "a/.git/config", "a/xby/z", "aabb", "abcdefgh", "SRC/\u00C9/File.CS", "x/x/.b/c", "x/.b/x/x/.b/a.c", "a/a/a/.b/a", "x/x/a/.b/x/a/b"];
         foreach (var pattern in patterns)
         {
             yield return FuzzSeed.FromText("reference " + pattern, [0], pattern + "\n" + string.Join('\n', paths));

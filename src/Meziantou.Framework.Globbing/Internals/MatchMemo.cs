@@ -7,7 +7,10 @@ namespace Meziantou.Framework.Globbing.Internals;
 ///     the cost stays polynomial. The pairs never have to be tried again: the first try either succeeded, which ends the
 ///     match, or failed.
 /// </summary>
-/// <remarks>The default value records nothing, for the patterns that cannot reach a pair twice.</remarks>
+/// <remarks>
+///     It is for the matchers that reach the items in any order, such as the alternations of a path segment. The '**' are
+///     tried at positions that only move forward, so they use <see cref="WildcardProgress"/> instead.
+/// </remarks>
 internal readonly ref struct MatchMemo : IDisposable
 {
     /// <summary>The number of 64-bit words of the buffer that the callers allocate on the stack.</summary>
@@ -17,7 +20,7 @@ internal readonly ref struct MatchMemo : IDisposable
     private readonly int _positionCount;
     private readonly ulong[]? _rented;
 
-    /// <param name="itemCount">The number of items, such as the '**' of the pattern.</param>
+    /// <param name="itemCount">The number of items, such as the instructions of an alternation.</param>
     /// <param name="positionCount">The number of positions in the path.</param>
     /// <param name="buffer">The buffer to use when it is large enough. Its content is overwritten.</param>
     public MatchMemo(int itemCount, int positionCount, Span<ulong> buffer)
@@ -39,9 +42,6 @@ internal readonly ref struct MatchMemo : IDisposable
     /// <summary>Records the pair, and returns whether it was not recorded yet.</summary>
     public bool TryVisit(int item, int position)
     {
-        if (_bits.IsEmpty)
-            return true;
-
         var bit = ((long)item * _positionCount) + position;
         ref var word = ref _bits[(int)(bit >> 6)];
         var mask = 1UL << (int)(bit & 63);

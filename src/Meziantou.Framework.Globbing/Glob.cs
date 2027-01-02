@@ -123,9 +123,9 @@ public sealed partial class Glob : IGlobEvaluatable
     // create it, and they all get an equivalent one.
     private PathMatcher? _pathMatcher;
 
-    // The ordinal of each '**' among the '**' of the pattern, which indexes the memo of the matcher
-    private readonly int[] _recursiveMatchAllOrdinals;
-    private readonly int _recursiveMatchAllCount;
+    // Whether several segments of the pattern can each be tried at many positions of the path, so the matcher records how
+    // far they were tried. With a single one, each position is tried once.
+    private readonly bool _requiresWildcardProgress;
 
     // A brace expression whose alternatives hold a '/', such as '{src/**,tests}/*.cs', is expanded into one glob per
     // alternative. The glob then matches a path that one of them matches, and keeps the pattern to write it back.
@@ -180,32 +180,21 @@ public sealed partial class Glob : IGlobEvaluatable
             _canPrefilterPath = matchType is not GlobMatchType.Directory;
         }
 
-        foreach (var segment in segments)
-        {
-            if (segment is RecursiveMatchAllSegment)
-            {
-                _recursiveMatchAllCount++;
-            }
-        }
+        var recursiveMatchAllCount = segments.Count(segment => segment is RecursiveMatchAllSegment);
 
-        // Only the '**' reads these arrays
-        if (_recursiveMatchAllCount == 0)
+        // Only the '**' reads this array
+        if (recursiveMatchAllCount == 0)
         {
             _segmentAnchors = [];
-            _recursiveMatchAllOrdinals = [];
             return;
         }
 
+        _requiresWildcardProgress = recursiveMatchAllCount > 1 || ReadsRestOfPath(segments[^1]);
         _segmentAnchors = new SegmentAnchor?[segments.Length];
-        _recursiveMatchAllOrdinals = new int[segments.Length];
-        var ordinal = 0;
         for (var i = 0; i < segments.Length; i++)
         {
             if (segments[i] is not RecursiveMatchAllSegment)
                 continue;
-
-            _recursiveMatchAllOrdinals[i] = ordinal;
-            ordinal++;
 
             if (i + 1 < segments.Length && TryGetSegmentAnchor(segments[i + 1], out var anchor))
             {
@@ -225,7 +214,6 @@ public sealed partial class Glob : IGlobEvaluatable
         _segments = [];
         _matchLeadingDot = [];
         _pathSeparatorAware = true;
-        _recursiveMatchAllOrdinals = [];
         _segmentAnchors = [];
         Mode = mode;
     }
@@ -634,23 +622,20 @@ public sealed partial class Glob : IGlobEvaluatable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsSegmentsMatch(scoped in PathReader pathReader)
     {
-        // With a single '**', each path segment is tried once as the end of the '**', which is already polynomial.
-        // With more, the same remainder of the pattern can be tried at the same position from many combinations of
-        // the previous '**', so the pairs are recorded to try each of them once.
-        if (_recursiveMatchAllCount < 2)
-            return IsMatchCore(pathReader, 0, default(MatchMemo));
+        if (!_requiresWildcardProgress)
+            return IsMatchCore(pathReader, 0, default(WildcardProgress));
 
-        return IsMatchWithMemo(in pathReader);
+        return IsMatchWithProgress(in pathReader);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)] // The buffer on the stack has a cost for every call of the method that holds it
-    private bool IsMatchWithMemo(scoped in PathReader pathReader)
+    private bool IsMatchWithProgress(scoped in PathReader pathReader)
     {
-        using var memo = new MatchMemo(_recursiveMatchAllCount, pathReader.MemoPositionCount, stackalloc ulong[MatchMemo.StackWordCount]);
-        return IsMatchCore(pathReader, 0, in memo);
+        using var progress = new WildcardProgress(_segments.Length, stackalloc int[WildcardProgress.StackSegmentCount]);
+        return IsMatchCore(pathReader, 0, in progress);
     }
 
-    private bool IsMatchCore(PathReader pathReader, int start, scoped in MatchMemo memo)
+    private bool IsMatchCore(PathReader pathReader, int start, scoped in WildcardProgress progress)
     {
         var patternSegments = _segments;
         for (var i = start; i < patternSegments.Length; i++)
@@ -658,6 +643,10 @@ public sealed partial class Glob : IGlobEvaluatable
             var patternSegment = patternSegments[i];
             if (patternSegment is RecursiveMatchAllSegment)
             {
+                // This '**' already tried this position and, from it, every following one
+                if (progress.IsTried(i, pathReader.RemainingLength))
+                    return false;
+
                 if (i == patternSegments.Length - 1)
                 {
                     // A trailing '**' matches the rest of the path. It must consume at least one segment, so 'a/**'
@@ -668,7 +657,10 @@ public sealed partial class Glob : IGlobEvaluatable
                     while (!pathReader.IsEndOfPath)
                     {
                         if (!CanMatchLeadingDot(pathReader, _matchLeadingDot[i]))
+                        {
+                            progress.SetTried(i, pathReader.RemainingLength);
                             return false;
+                        }
 
                         pathReader.ConsumeSegment();
                     }
@@ -683,47 +675,37 @@ public sealed partial class Glob : IGlobEvaluatable
                     if (pathReader.IsEndOfPath)
                         return false;
                 }
-                else if (!memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition))
-                {
-                    // This '**' already tried this position and, from it, every following one
-                    return false;
-                }
-                else if (IsMatchCore(pathReader, i + 1, in memo))
+                else if (IsMatchCore(pathReader, i + 1, in progress))
                 {
                     return true;
                 }
 
                 var segmentAnchor = _segmentAnchors[i + 1];
-                if (!CanMatchLeadingDot(pathReader, _matchLeadingDot[i]))
-                    return false;
-
-                pathReader.ConsumeSegment();
-                while (!pathReader.IsEndOfPath)
+                if (CanMatchLeadingDot(pathReader, _matchLeadingDot[i]))
                 {
-                    if (segmentAnchor.HasValue && !segmentAnchor.GetValueOrDefault().Contains(pathReader.CurrentText))
+                    pathReader.ConsumeSegment();
+                    while (!pathReader.IsEndOfPath)
                     {
+                        if (!segmentAnchor.HasValue || segmentAnchor.GetValueOrDefault().Contains(pathReader.CurrentText))
+                        {
+                            if (IsMatchCore(pathReader, i + 1, in progress))
+                                return true;
+                        }
+
                         if (!CanMatchLeadingDot(pathReader, _matchLeadingDot[i]))
-                            return false;
+                            break;
 
                         pathReader.ConsumeSegment();
-                        continue;
                     }
 
-                    if (!memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition))
-                        return false;
-
-                    if (IsMatchCore(pathReader, i + 1, in memo))
+                    // The path is exhausted. Only a segment that can match an empty path is still worth trying: a
+                    // gitignore entry ending with a '/' matches the directory the path stops at.
+                    if (pathReader.IsEndOfPath && IsMatchCore(pathReader, i + 1, in progress))
                         return true;
-
-                    if (!CanMatchLeadingDot(pathReader, _matchLeadingDot[i]))
-                        return false;
-
-                    pathReader.ConsumeSegment();
                 }
 
-                // The path is exhausted. Only a segment that can match an empty path is still worth trying: a
-                // gitignore entry ending with a '/' matches the directory the path stops at.
-                return memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition) && IsMatchCore(pathReader, i + 1, in memo);
+                progress.SetTried(i, pathReader.RemainingLength);
+                return false;
             }
 
             if (pathReader.IsEndOfPath && !patternSegment.CanMatchEmptyPath)
@@ -731,6 +713,9 @@ public sealed partial class Glob : IGlobEvaluatable
 
             if (!CanMatchLeadingDot(pathReader, _matchLeadingDot[i]))
                 return false;
+
+            if (progress.IsEnabled && i == patternSegments.Length - 1 && ReadsRestOfPath(patternSegment))
+                return IsRestOfPathMatch(pathReader, i, in progress);
 
             if (!patternSegment.IsMatch(ref pathReader))
                 return false;
@@ -743,6 +728,28 @@ public sealed partial class Glob : IGlobEvaluatable
 
         // Ensure the path is fully parsed
         return pathReader.IsEndOfPath;
+    }
+
+    /// <summary>Whether the segment, which is the last one of the pattern, compares the end of the path and may search the whole path for a leading dot.</summary>
+    private static bool ReadsRestOfPath(Segment segment) => segment is LastSegment or MatchAllEndsWithSegment or PathSuffixSegment;
+
+    /// <summary>Matches the last segment of the pattern, for which <see cref="ReadsRestOfPath"/> is <see langword="true"/>.</summary>
+    private bool IsRestOfPathMatch(PathReader pathReader, int segmentIndex, scoped in WildcardProgress progress)
+    {
+        if (progress.IsTried(segmentIndex, pathReader.RemainingLength))
+            return false;
+
+        var start = pathReader;
+        if (_segments[segmentIndex].IsMatch(ref pathReader) && pathReader.IsEndOfCurrentSegment)
+        {
+            pathReader.ConsumeEndOfSegment();
+            if (pathReader.IsEndOfPath)
+                return true;
+        }
+
+        // Starting further does not change the end of the path: it can only avoid a name that starts with a dot
+        progress.SetTried(segmentIndex, start.RemainingLengthAtLastSegmentStartingWithDot);
+        return false;
     }
 
     /// <summary>Determines whether a directory should be recursed into when enumerating files.</summary>
@@ -771,14 +778,14 @@ public sealed partial class Glob : IGlobEvaluatable
             return true;
 
         var pathReader = new PathReader(folderPath, filename, itemType: null, slashSeparatorOnly: _slashSeparatorOnly);
-        if (_recursiveMatchAllCount < 2)
-            return IsPartialMatchCore(pathReader, 0, default(MatchMemo));
+        if (!_requiresWildcardProgress)
+            return IsPartialMatchCore(pathReader, 0, default(WildcardProgress));
 
-        using var memo = new MatchMemo(_recursiveMatchAllCount, pathReader.MemoPositionCount, stackalloc ulong[MatchMemo.StackWordCount]);
-        return IsPartialMatchCore(pathReader, 0, in memo);
+        using var progress = new WildcardProgress(_segments.Length, stackalloc int[WildcardProgress.StackSegmentCount]);
+        return IsPartialMatchCore(pathReader, 0, in progress);
     }
 
-    private bool IsPartialMatchCore(PathReader pathReader, int start, scoped in MatchMemo memo)
+    private bool IsPartialMatchCore(PathReader pathReader, int start, scoped in WildcardProgress progress)
     {
         var patternSegments = _segments;
         for (var i = start; i < patternSegments.Length; i++)
@@ -786,28 +793,34 @@ public sealed partial class Glob : IGlobEvaluatable
             var patternSegment = patternSegments[i];
             if (ShouldRecurse(patternSegment))
             {
+                // This segment already tried this position and, from it, every following one
+                if (progress.IsTried(i, pathReader.RemainingLength))
+                    return false;
+
                 // The segment can consume every directory that is left, and the rest of the pattern can match below them
                 if (_matchLeadingDot[i] || !pathReader.HasSegmentStartingWithDot())
                     return true;
 
                 // The segment cannot consume a directory that starts with a dot, so the rest of the pattern has to
                 if (i == patternSegments.Length - 1)
+                {
+                    progress.SetTried(i, pathReader.RemainingLengthAtLastSegmentStartingWithDot);
                     return false;
+                }
 
                 while (true)
                 {
-                    // This '**' already tried this position and, from it, every following one
-                    if (!memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition))
-                        return false;
-
-                    if (IsPartialMatchCore(pathReader, i + 1, in memo))
+                    if (IsPartialMatchCore(pathReader, i + 1, in progress))
                         return true;
 
                     if (pathReader.IsEndOfPath)
                         return true;
 
                     if (!CanMatchLeadingDot(pathReader, matchLeadingDot: false))
+                    {
+                        progress.SetTried(i, pathReader.RemainingLength);
                         return false;
+                    }
 
                     pathReader.ConsumeSegment();
                 }

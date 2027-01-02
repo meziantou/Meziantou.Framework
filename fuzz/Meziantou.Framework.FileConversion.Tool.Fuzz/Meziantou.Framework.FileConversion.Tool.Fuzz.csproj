@@ -10,6 +10,7 @@
   <ItemGroup>
     <!-- The files the unit tests convert are the seeds -->
     <Compile Include="..\..\tests\Meziantou.Framework.FileConversion.Tool.Tests\TestFiles.cs" Link="TestFiles.cs" />
+    <EmbeddedResource Include="..\..\src\Meziantou.Framework.Barcodes\Fonts\OcrB.ttf" LogicalName="OcrB.ttf" Link="OcrB.ttf" />
   </ItemGroup>
 
   <ItemGroup>

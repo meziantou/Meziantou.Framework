@@ -115,10 +115,10 @@ internal static class Program
         var gifMaxColorsOption = AddFormatOption(new Option<int?>("--gif-max-colors") { Description = "The maximum number of colors of the GIF images, from 2 to 256" }, format => format.ImageFormat is ImageFormat.Gif);
         gifMaxColorsOption.Validators.Add(result => ValidateRange(result, gifMaxColorsOption, 2, 256));
 
-        // Rendering of PDF, EPUB and MOBI pages to images
+        // Rendering of PDF, XPS, EPUB and MOBI pages to images
         var dpiOption = new Option<double>("--dpi")
         {
-            Description = "The resolution of the images of the PDF, EPUB and MOBI pages, in dots per inch",
+            Description = "The resolution of the images of the PDF, XPS, EPUB and MOBI pages, in dots per inch",
             DefaultValueFactory = _ => defaults.Dpi,
         };
         dpiOption.Validators.Add(result =>
@@ -327,7 +327,7 @@ internal static class Program
             DefaultValueFactory = _ => defaults.PstEncryption,
         }, format => format == FileFormat.Pst || format == FileFormat.Ost);
 
-        var rootCommand = new RootCommand("Convert files from one format to another: images (PNG, JPEG, WebP, AVIF, HEIC, JPEG XL, TIFF, GIF...), PDF, SVG, EPUB, MOBI, AZW3, Markdown, HTML, comic book archives (CBZ, CBR, CB7, CBT), archives (zip, 7z, RAR, tar...), mailboxes (PST, OST, mbox, Maildir) and email messages (EML, MSG, EMLX, winmail.dat)");
+        var rootCommand = new RootCommand("Convert files from one format to another: images (PNG, JPEG, WebP, AVIF, HEIC, JPEG XL, TIFF, GIF...), PDF, XPS, SVG, EPUB, MOBI, AZW3, Markdown, HTML, comic book archives (CBZ, CBR, CB7, CBT), archives (zip, 7z, RAR, tar...), mailboxes (PST, OST, mbox, Maildir) and email messages (EML, MSG, EMLX, winmail.dat)");
         rootCommand.Arguments.Add(inputsArgument);
         Option[] options =
         [

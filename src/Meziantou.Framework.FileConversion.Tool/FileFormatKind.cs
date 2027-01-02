@@ -29,4 +29,7 @@ internal enum FileFormatKind
 
     /// <summary>An SVG document, rendered at its size: as an image, or as a vector page for a PDF output.</summary>
     Svg,
+
+    /// <summary>An XPS or OpenXPS document: a zip archive of pages with a fixed layout.</summary>
+    Xps,
 }

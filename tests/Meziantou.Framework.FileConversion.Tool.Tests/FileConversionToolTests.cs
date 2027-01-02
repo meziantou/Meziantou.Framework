@@ -808,6 +808,7 @@ public sealed class FileConversionToolTests(ITestOutputHelper testOutputHelper)
         Assert.Contains("--html-stylesheet", console.Output);
         Assert.Contains("SVG (.svg, .svgz): read", console.Output);
         Assert.Contains("--svg-width", console.Output);
+        Assert.Contains("XPS (.xps, .oxps): read", console.Output);
         Assert.Contains("PST (.pst): read, write", console.Output);
         Assert.Contains("OST (.ost): read, write", console.Output);
         Assert.Contains("Mbox (.mbox, .mbx): read, write", console.Output);
@@ -2700,6 +2701,321 @@ public sealed class FileConversionToolTests(ITestOutputHelper testOutputHelper)
         Assert.Contains("john.doe.mbox", console.Output);
 
         Assert.True(Path.Exists(temp.GetFullPath("out/john.doe.mbox")));
+    }
+
+    [Theory]
+    [InlineData("document.xps", false, false)]
+    [InlineData("document.oxps", true, false)]
+    [InlineData("document.zip", false, false)]
+    [InlineData("interleaved.oxps", true, true)]
+    public async Task XpsToPdf_KeepsTheTextAndTheLinks(string name, bool openXps, bool interleaved)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, name, TestFiles.CreateXps(
+            [
+                TestFiles.CreateXpsGlyphs("First page", attributes: "FixedPage.NavigateUri=\"../FixedDoc.fdoc#Target\""),
+                TestFiles.CreateXpsGlyphs("Second page", attributes: "Name=\"Target\"") + """<Path Fill="#FF0000" FixedPage.NavigateUri="https://example.com/" Data="M100,100 h100 v50 h-100 z"/>""",
+            ],
+            openXps,
+            outline: """<OutlineEntry OutlineLevel="1" Description="Chapter" OutlineTarget="../FixedDoc.fdoc#Target"/><OutlineEntry OutlineLevel="2" Description="Section" OutlineTarget="../Pages/1.fpage"/>""",
+            interleaved: interleaved));
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("out.pdf"));
+
+        Assert.Equal(0, exitCode);
+        Assert.Empty(console.Error);
+        var document = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf")));
+        Assert.HasCount(2, document.Pages);
+        Assert.Equal(new PdfSize(300, 150), new PdfSize(document.Pages[0].MediaBox.Width, document.Pages[0].MediaBox.Height));
+        Assert.Equal("First page", document.Pages[0].ExtractText().Trim());
+        Assert.Equal("Second page", document.Pages[1].ExtractText().Trim());
+        Assert.Equal("Test document", document.Information.Title);
+        Assert.Equal("Test author", document.Information.Author);
+
+        var internalLink = Assert.Single(document.Pages[0].Annotations.OfType<PdfLinkAnnotation>());
+        Assert.Equal(1, document.Pages.IndexOf(internalLink.Destination!.Page));
+        var externalLink = Assert.Single(document.Pages[1].Annotations.OfType<PdfLinkAnnotation>());
+        Assert.Equal("https://example.com/", externalLink.Uri?.OriginalString);
+        Assert.Equal(75, externalLink.Rectangle.Left, tolerance: 0.01);
+        Assert.Equal(150 - 112.5, externalLink.Rectangle.Bottom, tolerance: 0.01);
+
+        var chapter = Assert.Single(document.Outlines);
+        Assert.Equal("Chapter", chapter.Title);
+        Assert.Equal(1, document.Pages.IndexOf(chapter.Destination!.Page));
+        var section = Assert.Single(chapter.Children);
+        Assert.Equal("Section", section.Title);
+        Assert.Equal(0, document.Pages.IndexOf(section.Destination!.Page));
+    }
+
+    /// <summary>Converts a page to an image whose pixels are the units of the page, and gets the colors at positions.</summary>
+    private async Task<Rgba32[]> GetXpsColorsAsync(string page, (int X, int Y)[] positions, params (string Name, byte[] Content)[] resources)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "page.xps", TestFiles.CreateXps([page], resources: resources));
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("page.png"), "--dpi", "96");
+        Assert.Equal(0, exitCode);
+        Assert.Empty(console.Error);
+
+        using var image = Image.Load<Rgba32>(File.ReadAllBytes(temp.GetFullPath("page.png")));
+        Assert.Equal(400, image.Width);
+        Assert.Equal(200, image.Height);
+        return [.. positions.Select(position => image.Frames[0][position.X, position.Y])];
+    }
+
+    private static void AssertColor(Rgba32 expected, Rgba32 actual, int tolerance = 3)
+        => Assert.True(Math.Abs(expected.R - actual.R) <= tolerance && Math.Abs(expected.G - actual.G) <= tolerance && Math.Abs(expected.B - actual.B) <= tolerance, $"Expected {expected}, but the color is {actual}");
+
+    [Theory]
+    [InlineData("""<Path Fill="#FF0000" Data="M10,10 L110,10 110,110 10,110 Z"/>""", 50, 50, 0xFF0000)]
+    [InlineData("""<Path Fill="sc#1,0,0,1" Data="M10,10 L110,10 110,110 10,110 Z"/>""", 50, 50, 0x0000FF)]
+    [InlineData("""<Path Fill="ContextColor /profile.icc 1.0,0.0,1.0,1.0,0.0" Data="M10,10 L110,10 110,110 10,110 Z"/>""", 50, 50, 0xFF0000)]
+    [InlineData("""<Path Fill="#80FF0000" Data="M10,10 L110,10 110,110 10,110 Z"/>""", 50, 50, 0xFF7F7F)]
+    [InlineData("""<Path Fill="#FF0000" Opacity="0.5" Data="M10,10 L110,10 110,110 10,110 Z"/>""", 50, 50, 0xFF7F7F)]
+    [InlineData("""<Path Fill="#FF0000" RenderTransform="1,0,0,1,100,0" Data="M10,10 h100 v100 h-100 z"/>""", 50, 50, 0xFFFFFF)]
+    [InlineData("""<Path Fill="#FF0000" RenderTransform="1,0,0,1,100,0" Data="M10,10 h100 v100 h-100 z"/>""", 150, 50, 0xFF0000)]
+    [InlineData("""<Path Fill="#FF0000" Clip="M0,0 h40 v200 h-40 z" Data="M10,10 h100 v100 h-100 z"/>""", 50, 50, 0xFFFFFF)]
+    [InlineData("""<Path Fill="#FF0000" Data="M10,10 h100 v100 h-100 z M30,30 h60 v60 h-60 z"/>""", 50, 50, 0xFFFFFF)]
+    [InlineData("""<Path Fill="#FF0000" Data="F1 M10,10 h100 v100 h-100 z M30,30 h60 v60 h-60 z"/>""", 50, 50, 0xFF0000)]
+    [InlineData("""<Path Stroke="#00FF00" StrokeThickness="20" Data="M10,50 H110"/>""", 50, 45, 0x00FF00)]
+    [InlineData("""<Path Stroke="#00FF00" StrokeThickness="20" StrokeDashArray="1 1" Data="M10,50 H110"/>""", 40, 45, 0xFFFFFF)]
+    [InlineData("""<Path Stroke="#00FF00" StrokeThickness="20" StrokeDashArray="1 1" StrokeDashOffset="-1" Data="M10,50 H110"/>""", 40, 45, 0x00FF00)]
+    [InlineData("""<Path Fill="#FF0000"><Path.Data><PathGeometry Transform="1,0,0,1,20,0"><PathFigure StartPoint="0,10" IsClosed="true"><PolyLineSegment Points="40,10 40,100 0,100"/></PathFigure></PathGeometry></Path.Data></Path>""", 50, 50, 0xFF0000)]
+    [InlineData("""<Path Stroke="#00FF00" StrokeThickness="20"><Path.Data><PathGeometry><PathFigure StartPoint="10,50"><PolyLineSegment IsStroked="false" Points="110,50"/></PathFigure></PathGeometry></Path.Data></Path>""", 50, 50, 0xFFFFFF)]
+    [InlineData("""<Path Fill="#FF0000" Data="M10,50 A40,40 0 0 1 90,50 Z"/>""", 50, 20, 0xFF0000)]
+    [InlineData("""<Path Fill="#FF0000" Data="M10,50 A40,40 0 0 0 90,50 Z"/>""", 50, 20, 0xFFFFFF)]
+    public async Task Xps_Path(string page, int x, int y, int color)
+    {
+        var colors = await GetXpsColorsAsync(page, [(x, y)]);
+
+        AssertColor(new Rgba32((byte)(color >> 16), (byte)(color >> 8), (byte)color), colors[0]);
+    }
+
+    [Fact]
+    public async Task Xps_CanvasOpacityAppliesToTheGroup()
+    {
+        var colors = await GetXpsColorsAsync("""<Canvas Opacity="0.5"><Path Fill="#FF0000" Data="M0,0 h100 v100 h-100 z"/><Path Fill="#0000FF" Data="M50,0 h100 v100 h-100 z"/></Canvas>""", [(25, 50), (75, 50), (125, 50)]);
+
+        AssertColor(new Rgba32(255, 127, 127), colors[0]);
+
+        // The red path is not visible through the blue one
+        AssertColor(new Rgba32(127, 127, 255), colors[1]);
+        AssertColor(new Rgba32(127, 127, 255), colors[2]);
+    }
+
+    [Fact]
+    public async Task Xps_Gradients()
+    {
+        const string Stops = """<GradientStop Color="#FF0000" Offset="0"/><GradientStop Color="#0000FF" Offset="1"/>""";
+        static string Linear(int y, string spread) => $"""<Path Data="M0,{y} h400 v20 h-400 z"><Path.Fill><LinearGradientBrush MappingMode="Absolute" StartPoint="100,0" EndPoint="200,0" SpreadMethod="{spread}"><LinearGradientBrush.GradientStops>{Stops}</LinearGradientBrush.GradientStops></LinearGradientBrush></Path.Fill></Path>""";
+
+        var colors = await GetXpsColorsAsync(
+            Linear(0, "Pad") + Linear(20, "Reflect") + Linear(40, "Repeat") +
+            $"""<Path Data="M0,100 h200 v100 h-200 z"><Path.Fill><RadialGradientBrush MappingMode="Absolute" Center="50,150" GradientOrigin="120,150" RadiusX="40" RadiusY="40"><RadialGradientBrush.GradientStops>{Stops}</RadialGradientBrush.GradientStops></RadialGradientBrush></Path.Fill></Path>""" +
+            """<Path Fill="#FF0000" Data="M200,100 h200 v100 h-200 z"><Path.OpacityMask><LinearGradientBrush MappingMode="Absolute" StartPoint="200,0" EndPoint="400,0"><LinearGradientBrush.GradientStops><GradientStop Color="#FF000000" Offset="0"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush.GradientStops></LinearGradientBrush></Path.OpacityMask></Path>""",
+            [(50, 10), (150, 10), (350, 10), (50, 30), (225, 30), (50, 50), (225, 50), (20, 110), (110, 150), (300, 150)]);
+
+        AssertColor(new Rgba32(255, 0, 0), colors[0]);
+        AssertColor(new Rgba32(127, 0, 127), colors[1]);
+        AssertColor(new Rgba32(0, 0, 255), colors[2]);
+        AssertColor(new Rgba32(127, 0, 127), colors[3]);
+        AssertColor(new Rgba32(64, 0, 191), colors[4]);
+        AssertColor(new Rgba32(127, 0, 127), colors[5]);
+        AssertColor(new Rgba32(191, 0, 64), colors[6]);
+
+        // The origin is out of the circle: the last color is around the cone, and the first one is at its top
+        AssertColor(new Rgba32(0, 0, 255), colors[7]);
+        Assert.True(colors[8].R > 200);
+        AssertColor(new Rgba32(255, 127, 127), colors[9]);
+    }
+
+    [Theory]
+    [InlineData("None", 0xFFFFFF, 0xFFFFFF)]
+    [InlineData("Tile", 0x0000FF, 0xFF0000)]
+    [InlineData("FlipX", 0xFF0000, 0x0000FF)]
+    public async Task Xps_Tiles(string tileMode, int left, int right)
+    {
+        // The left half of the drawing is blue, and the right one is red: the second tile starts at 100
+        var colors = await GetXpsColorsAsync(
+            $"""
+            <FixedPage.Resources><ResourceDictionary Source="/Resources/brushes.dict"/></FixedPage.Resources>
+            <Path Data="M0,0 h200 v100 h-200 z"><Path.Fill><VisualBrush TileMode="{tileMode}" Viewbox="0,0,10,10" Viewport="0,0,100,100" ViewboxUnits="Absolute" ViewportUnits="Absolute"><VisualBrush.Visual><Canvas><Path Fill="{"{"}StaticResource blue{"}"}" Data="M0,0 h5 v10 h-5 z"/><Path Fill="#FF0000" Data="M5,0 h5 v10 h-5 z"/></Canvas></VisualBrush.Visual></VisualBrush></Path.Fill></Path>
+            """,
+            [(25, 50), (75, 50), (125, 50), (175, 50)],
+            ("Resources/brushes.dict", """<ResourceDictionary xmlns="http://schemas.microsoft.com/xps/2005/06" xmlns:x="http://schemas.microsoft.com/xps/2005/06/resourcedictionary-key"><SolidColorBrush x:Key="blue" Color="#0000FF"/></ResourceDictionary>"""u8.ToArray()));
+
+        AssertColor(new Rgba32(0, 0, 255), colors[0]);
+        AssertColor(new Rgba32(255, 0, 0), colors[1]);
+        AssertColor(new Rgba32((byte)(left >> 16), (byte)(left >> 8), (byte)left), colors[2]);
+        AssertColor(new Rgba32((byte)(right >> 16), (byte)(right >> 8), (byte)right), colors[3]);
+    }
+
+    [Theory]
+    [InlineData(ImageFormat.Png)]
+    [InlineData(ImageFormat.Jpeg)]
+    [InlineData(ImageFormat.Tiff)]
+    [InlineData(ImageFormat.JpegXr)]
+    public async Task Xps_Images(ImageFormat format)
+    {
+        var colors = await GetXpsColorsAsync(
+            """<Path Data="M100,50 h80 v40 h-80 z"><Path.Fill><ImageBrush ImageSource="/Images/image" Viewbox="0,0,16,8" Viewport="100,50,80,40" ViewboxUnits="Absolute" ViewportUnits="Absolute"/></Path.Fill></Path>""",
+            [(95, 70), (105, 55), (175, 85), (185, 70)],
+            ("Images/image", TestFiles.CreateImage(16, 8, format)));
+
+        AssertColor(new Rgba32(255, 255, 255), colors[0]);
+        AssertColor(new Rgba32(200, 30, 30), colors[1]);
+        AssertColor(new Rgba32(200, 30, 30), colors[2]);
+        AssertColor(new Rgba32(255, 255, 255), colors[3]);
+    }
+
+    [Fact]
+    public async Task Xps_GlyphPositions()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "text.xps", TestFiles.CreateXps(
+            [
+                TestFiles.CreateXpsGlyphs("abcd", attributes: "Indices=\",100;,200,50,10;\"") +
+                TestFiles.CreateXpsGlyphs("{}{0}", y: 80) +
+                TestFiles.CreateXpsGlyphs("RTL", x: 300, y: 110, attributes: "BidiLevel=\"1\" Indices=\",100;,100;,100\"") +
+                TestFiles.CreateXpsGlyphs("bold", y: 140, attributes: "StyleSimulations=\"BoldItalicSimulation\" Opacity=\"0.5\"") +
+                TestFiles.CreateXpsGlyphs("side", y: 170, attributes: "IsSideways=\"true\""),
+            ]));
+
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("out.pdf"))).ExitCode);
+
+        var page = PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf"))).Pages[0];
+
+        // The distances between the glyphs are large enough to be spaces
+        var text = page.ExtractText().Replace(" ", "", StringComparison.Ordinal);
+        Assert.Contains("abcd", text);
+        Assert.Contains("{0}", text);
+        Assert.Contains("RTL", text);
+        Assert.Contains("bold", text);
+    }
+
+    [Theory]
+    [InlineData("", "", "")]
+    [InlineData("ab", "", "0:a 0:b")]
+    [InlineData("ab", "5;6", "5:a 6:b")]
+    [InlineData("ab", "5;6;", "5:a 6:b")]
+    [InlineData("", "5;6", "5: 6:")]
+    [InlineData("office", ";(3:1)20;(1:2)7;8", "0:o 20:ffi 7:c 8: 0:e")]
+    [InlineData("a\U0001F600b", ";9;", "0:a 9:\U0001F600 0:b")]
+    [InlineData("ab", "(9:9)1", "1:ab")]
+    public void XpsGlyph_Parse(string text, string indices, string expected)
+    {
+        var glyphs = Xps.XpsGlyph.Parse(text, indices, _ => 0);
+
+        Assert.Equal(expected, string.Join(' ', glyphs.Select(glyph => glyph.GlyphId.ToString(CultureInfo.InvariantCulture) + ":" + glyph.Text)));
+    }
+
+    [Fact]
+    public void XpsGlyph_Parse_Metrics()
+    {
+        var glyph = Assert.Single(Xps.XpsGlyph.Parse("a", "12,55.5,-10,20", _ => 0));
+
+        Assert.Equal(new Xps.XpsGlyph(12, 0.555, -0.1, 0.2, "a"), glyph);
+    }
+
+    [Theory]
+    [InlineData("M1,2L3,4", 1, 2, 3, 4)]
+    [InlineData("M 1 2 3 4", 1, 2, 3, 4)]
+    [InlineData("m1,2 l2,2", 1, 2, 3, 4)]
+    [InlineData("M1-2L-3.5e1.5", -35, -2, 1, 0.5)]
+    [InlineData("M0,0 A5,5 0 0110,0", 0, -5.1, 10, 0)]
+    [InlineData("M5,5 h5 v5 H0 V0", 0, 0, 10, 10)]
+    [InlineData("M5,5 L10,10 X 90,90", 5, 5, 10, 10)]
+    public void XpsGeometry_Parse(string data, double left, double top, double right, double bottom)
+    {
+        var bounds = Xps.XpsGeometry.Parse(data).GetBounds();
+
+        Assert.NotNull(bounds);
+        Assert.Equal(left, bounds.Value.Left, tolerance: 0.2);
+        Assert.Equal(top, bounds.Value.Top, tolerance: 0.2);
+        Assert.Equal(right, bounds.Value.Right, tolerance: 0.2);
+        Assert.Equal(bottom, bounds.Value.Bottom, tolerance: 0.2);
+    }
+
+    [Fact]
+    public async Task Xps_FontWithoutEmbeddingRights_IsDrawnAsPaths()
+    {
+        // fsType of the OS/2 table: the font must not be embedded
+        var font = TestFiles.GetXpsFont();
+        var tableCount = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        for (var i = 0; i < tableCount; i++)
+        {
+            var record = font.AsSpan(12 + (16 * i), 16);
+            if (record.StartsWith("OS/2"u8))
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]) + 8), 2);
+            }
+        }
+
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "text.xps", TestFiles.CreateXps([TestFiles.CreateXpsGlyphs("Hello", fontUri: "/Resources/font.ttf", fill: "#FF0000")], resources: [("Resources/font.ttf", font)]));
+
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("out.pdf"))).ExitCode);
+        Assert.Equal(0, (await RunAsync(input, "-o", temp.GetFullPath("out.png"), "--dpi", "96")).ExitCode);
+
+        var pdf = File.ReadAllBytes(temp.GetFullPath("out.pdf"));
+        Assert.Equal("Hello", PdfDocument.Open(pdf).Pages[0].ExtractText().Trim());
+        Assert.Equal(-1, pdf.AsSpan().IndexOf("FontFile"u8));
+        using var image = Image.Load<Rgba32>(File.ReadAllBytes(temp.GetFullPath("out.png")));
+        var hasText = false;
+        for (var y = 30; y < 50; y++)
+        {
+            for (var x = 20; x < 80; x++)
+            {
+                hasText |= image.Frames[0][x, y] is { R: 255, G: < 50 };
+            }
+        }
+
+        Assert.True(hasText);
+    }
+
+    [Fact]
+    public async Task Xps_MissingResourcesAreReported()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "page.xps", TestFiles.CreateXps(
+            [TestFiles.CreateXpsGlyphs("Missing", fontUri: "/missing.odttf") + TestFiles.CreateXpsGlyphs("Text", y: 100) + """<Path Data="M0,0 h10 v10 z"><Path.Fill><ImageBrush ImageSource="/broken.png" Viewbox="0,0,1,1" Viewport="0,0,10,10"/></Path.Fill></Path>"""],
+            resources: [("broken.png", [1, 2, 3])]));
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("out.pdf"));
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("The font '/missing.odttf' cannot be read", console.Error);
+        Assert.Contains("The image '/broken.png' cannot be read", console.Error);
+        Assert.Equal("Text", PdfDocument.Open(File.ReadAllBytes(temp.GetFullPath("out.pdf"))).Pages[0].ExtractText().Trim());
+    }
+
+    [Theory]
+    [InlineData("_rels/.rels")]
+    [InlineData("FixedDocSeq.fdseq")]
+    [InlineData("Documents/1/Pages/1.fpage")]
+    public async Task Xps_InvalidDocumentFails(string part)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "page.xps", TestFiles.ReplaceInZipEntry(TestFiles.CreateXps(["<Canvas/>"]), part, _ => "<invalid/>"));
+
+        var (exitCode, console) = await RunAsync(input, "-o", temp.GetFullPath("out.pdf"));
+
+        Assert.NotEqual(0, exitCode);
+        Assert.NotEmpty(console.Error);
+        Assert.False(File.Exists(temp.GetFullPath("out.pdf")));
+    }
+
+    [Fact]
+    public async Task Xps_VisualBrushThatPaintsItself_IsIgnored()
+    {
+        var colors = await GetXpsColorsAsync(
+            """
+            <FixedPage.Resources><ResourceDictionary><VisualBrush x:Key="b" Viewbox="0,0,10,10" Viewport="0,0,10,10" TileMode="Tile"><VisualBrush.Visual><Path Fill="{StaticResource b}" Data="M0,0 h10 v10 h-10 z"/></VisualBrush.Visual></VisualBrush></ResourceDictionary></FixedPage.Resources>
+            <Path Fill="{StaticResource b}" Data="M0,0 h100 v100 h-100 z"/><Path Fill="#00FF00" Data="M100,0 h100 v100 h-100 z"/>
+            """,
+            [(50, 50), (150, 50)]);
+
+        AssertColor(new Rgba32(255, 255, 255), colors[0]);
+        AssertColor(new Rgba32(0, 255, 0), colors[1]);
     }
 
     private sealed class CancelingWriter(CancellationTokenSource cancellation) : StringWriter(CultureInfo.InvariantCulture)

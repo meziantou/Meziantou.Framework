@@ -1,6 +1,6 @@
 ---
 title: PDF documents
-description: Render the pages of a PDF document to images, place images on the pages of a PDF document, merge and split PDF documents, and save them as PDF/A, smaller, linearized or encrypted.
+description: Render the pages of a PDF document to images, convert XPS and OpenXPS documents to PDF documents, place images on the pages of a PDF document, merge and split PDF documents, and save them as PDF/A, smaller, linearized or encrypted.
 ---
 
 ## Convert a PDF document to images
@@ -47,6 +47,34 @@ To write one document per image, rather than one document for all of them, use `
 ```bash
 Meziantou.Framework.FileConversion.Tool "scans/*.jpg" --output-format pdf --per-input
 ```
+
+## Convert an XPS document to a PDF document
+
+Windows prints to XPS (`.xps`) and OpenXPS (`.oxps`) documents with its "Microsoft XPS Document Writer" printer. Both convert to a PDF document with the same pages:
+
+```bash
+Meziantou.Framework.FileConversion.Tool document.oxps --output-format pdf
+Meziantou.Framework.FileConversion.Tool invoice.xps appendix.pdf --output report.pdf
+```
+
+The text stays text that can be searched and selected, with its fonts, and the drawings stay vector graphics. The links, the outline, the title and the author are in the PDF document too. With an image format as the output, each page gives one image, at the resolution of `--dpi`:
+
+```bash
+Meziantou.Framework.FileConversion.Tool document.xps --output-format png --dpi 200
+```
+
+Some parts of a document are converted to the closest PDF feature:
+
+| In the XPS document | In the PDF document |
+| --- | --- |
+| PNG, TIFF and JPEG XR images | Compressed without loss, or as JPEG with `--pdf-image-encoding Jpeg` |
+| JPEG images | Copied as they are |
+| A font whose license does not allow embedding | Its text is drawn as shapes, and stays searchable |
+| Colors of an ICC profile, such as CMYK colors | Converted to sRGB without the profile |
+| Triangular line caps | Round line caps |
+| A font or an image that is missing or not valid | Left out, with a warning |
+
+The digital signatures and the print settings (print tickets) of the document are not in the output.
 
 ## Merge PDF documents
 

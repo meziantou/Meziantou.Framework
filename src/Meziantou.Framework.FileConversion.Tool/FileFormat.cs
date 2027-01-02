@@ -32,6 +32,9 @@ internal sealed class FileFormat
     /// <summary>Gets the SVG format: an SVG document (<c>.svg</c>), or a gzip-compressed SVG document (<c>.svgz</c>).</summary>
     public static FileFormat Svg { get; } = new("SVG", FileFormatKind.Svg, [".svg", ".svgz"], canRead: true, canWrite: false, isMultiPage: false);
 
+    /// <summary>Gets the XPS format: an XPS document of Windows (<c>.xps</c>), or an OpenXPS document (<c>.oxps</c>, ECMA-388).</summary>
+    public static FileFormat Xps { get; } = new("XPS", FileFormatKind.Xps, [".xps", ".oxps"], canRead: true, canWrite: false, isMultiPage: true);
+
     public static FileFormat Cbz { get; } = Comic("CBZ", [".cbz"], ArchiveType.Zip, canWrite: true);
 
     public static FileFormat Cbr { get; } = Comic("CBR", [".cbr"], ArchiveType.Rar, canWrite: false);
@@ -214,6 +217,7 @@ internal sealed class FileFormat
         result.Add(Markdown);
         result.Add(Html);
         result.Add(Svg);
+        result.Add(Xps);
         result.Add(Cbz);
         result.Add(Cbr);
         result.Add(Cb7);

@@ -1,13 +1,14 @@
 # Meziantou.Framework.FileConversion.Tool
 
 `Meziantou.Framework.FileConversion.Tool` converts files from one format to another: images (PNG, JPEG, WebP, AVIF,
-HEIC, JPEG XL, TIFF, GIF...), SVG drawings, PDF documents, EPUB and Kindle (MOBI, AZW3) books, Markdown and HTML documents, comic book archives (CBZ, CBR, CB7, CBT), archives (zip,
+HEIC, JPEG XL, TIFF, GIF...), SVG drawings, PDF and XPS documents, EPUB and Kindle (MOBI, AZW3) books, Markdown and HTML documents, comic book archives (CBZ, CBR, CB7, CBT), archives (zip,
 7z, RAR, tar, .tar.gz, .tar.bz2, .tar.xz...), mailboxes (PST, OST, mbox, Maildir) and email messages (EML, MSG, OFT, EMLX,
 winmail.dat).
 
 - an image to another image format
 - an SVG drawing to an image, or to a PDF document whose drawing stays vector graphics
 - a PDF document to one image per page, and images to a PDF document
+- an XPS or OpenXPS document to a PDF document whose text stays text, or to images
 - an EPUB or Kindle book (MOBI, AZW3) to a PDF document, a comic book archive or images
 - a comic book archive to a PDF document, images or another comic book archive, and images to a comic book archive
 - a Markdown document to an HTML page, and an HTML page to a Markdown document
@@ -59,6 +60,12 @@ Meziantou.Framework.FileConversion.Tool report.pdf --output report-archive.pdf -
 Meziantou.Framework.FileConversion.Tool report.pdf --output-format pdf --per-page
 ```
 
+Convert an XPS document to a PDF document:
+
+```bash
+Meziantou.Framework.FileConversion.Tool document.oxps --output-format pdf
+```
+
 Convert an EPUB or Kindle book to a PDF document, or a comic to a comic book archive:
 
 ```bash
@@ -104,7 +111,7 @@ Meziantou.Framework.FileConversion.Tool --list-formats
 
 ```
 Description:
-  Convert files from one format to another: images (PNG, JPEG, WebP, AVIF, HEIC, JPEG XL, TIFF, GIF...), PDF, SVG, EPUB, MOBI, AZW3, Markdown, HTML, comic book archives (CBZ, CBR, CB7, CBT), archives (zip, 7z, RAR, tar...), mailboxes (PST, OST, mbox, Maildir) and email messages (EML, MSG, EMLX, winmail.dat)
+  Convert files from one format to another: images (PNG, JPEG, WebP, AVIF, HEIC, JPEG XL, TIFF, GIF...), PDF, XPS, SVG, EPUB, MOBI, AZW3, Markdown, HTML, comic book archives (CBZ, CBR, CB7, CBT), archives (zip, 7z, RAR, tar...), mailboxes (PST, OST, mbox, Maildir) and email messages (EML, MSG, EMLX, winmail.dat)
 
 Usage:
   Meziantou.Framework.FileConversion.Tool [<inputs>...] [options]
@@ -123,7 +130,7 @@ Options:
   --list-formats                                                                                                              List the formats, their extensions and their options
   --max-width <max-width>                                                                                                     Shrink the images to this width, in pixels, keeping their aspect ratio
   --max-height <max-height>                                                                                                   Shrink the images to this height, in pixels, keeping their aspect ratio
-  --dpi <dpi>                                                                                                                 The resolution of the images of the PDF, EPUB and MOBI pages, in dots per inch [default: 150]
+  --dpi <dpi>                                                                                                                 The resolution of the images of the PDF, XPS, EPUB and MOBI pages, in dots per inch [default: 150]
   --svg-width <svg-width>                                                                                                     The width of the images of the SVG documents, in pixels. With only --svg-width, the height keeps the aspect ratio. Default: the width of the document, one pixel per CSS pixel
   --svg-height <svg-height>                                                                                                   The height of the images of the SVG documents, in pixels. With --svg-width too, the image fits in both, keeping the aspect ratio. Default: the height of the document
   --background <background>                                                                                                   The color the transparent pixels are composited over in JPEG output, in hexadecimal notation [default: #ffffff]

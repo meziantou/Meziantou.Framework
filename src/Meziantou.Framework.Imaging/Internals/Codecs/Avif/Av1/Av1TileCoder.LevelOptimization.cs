@@ -41,7 +41,6 @@ internal ref partial struct Av1TileCoder
     // lowered when the squared error that it adds is worth fewer bits than it saves, with the rates of the coefficient
     // syntax and the contexts of the block. The levels and the coefficients are in the layout of Quant; the levels are
     // changed in place. Returns the end of the block, and the rate of its end and of its coefficients
-    [SkipLocalsInit]
     private int OptimizeLevels(int plane, int startX, int startY, int txSz, int lumaTxType, int planeTxType, scoped ReadOnlySpan<int> coefficients, scoped Span<int> levels, int dcQuantizer, int acQuantizer, int denominator, out long rate)
     {
         Debug.Assert(_sink is SymbolSink.Cost);
@@ -80,14 +79,14 @@ internal ref partial struct Av1TileCoder
             Av1Constants.TxClassHoriz => LevelDependentsHorizontal,
             _ => LevelDependentsVertical,
         };
-        Span<int> dependentOffsets = unsafe(stackalloc int[DependentCount]);
+        Span<int> dependentOffsets = stackalloc int[DependentCount];
         for (var k = 0; k < DependentCount; k++)
         {
             dependentOffsets[k] = (dependents[2 * k] * stride) + dependents[(2 * k) + 1];
         }
 
         // The positions after the end of block, and the ones of the padding, have no number: they are not coded
-        Span<LevelState> states = unsafe(stackalloc LevelState[(height + LevelStatePadding) * stride]);
+        Span<LevelState> states = stackalloc LevelState[(height + LevelStatePadding) * stride];
         states.Clear();
         var model = new LevelModel
         {

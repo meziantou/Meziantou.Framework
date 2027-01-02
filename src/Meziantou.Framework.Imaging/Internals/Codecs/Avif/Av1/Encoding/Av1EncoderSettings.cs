@@ -30,10 +30,6 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// specification allow otherwise. A measurement knob (the tile layout never depends on the number of workers).
 /// </param>
 /// <param name="MinTileRowsLog2">The smallest base 2 logarithm of the number of tile rows, like <paramref name="MinTileColsLog2"/>.</param>
-/// <param name="FixedSequenceHeader">
-/// Whether every frame has the same sequence header, whatever its content: the tiles of a grid, which several encoders may
-/// code, must have the same one.
-/// </param>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct Av1EncoderSettings(
     int Width,
@@ -54,5 +50,4 @@ internal readonly record struct Av1EncoderSettings(
     int KeyFrameInterval = 0,
     int MaxDegreeOfParallelism = 1,
     int MinTileColsLog2 = 0,
-    int MinTileRowsLog2 = 0,
-    bool FixedSequenceHeader = false);
+    int MinTileRowsLog2 = 0);

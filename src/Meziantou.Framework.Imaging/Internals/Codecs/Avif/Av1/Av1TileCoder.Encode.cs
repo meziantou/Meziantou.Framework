@@ -70,9 +70,13 @@ internal ref partial struct Av1TileCoder
     private const int MaxMotionIterations = 8;
     private const long MaxCost = long.MaxValue / 4;
 
-    /// <summary>Sets the limits of the search, and the ones of the second search of the blocks that the first one keeps.</summary>
-    public void SetDecisions(in Av1EncoderDecisions decisions, in Av1EncoderDecisions refinedDecisions)
+    /// <summary>
+    /// Sets the limits of the search, the ones of the second search of the blocks that the first one keeps, and the ones of the
+    /// survey that comes before the search.
+    /// </summary>
+    public void SetDecisions(in Av1EncoderDecisions decisions, in Av1EncoderDecisions refinedDecisions, in Av1EncoderDecisions surveyDecisions)
     {
+        _surveyDecisions = surveyDecisions;
         _decisions = decisions;
         _refinedDecisions = refinedDecisions;
     }
@@ -130,6 +134,9 @@ internal ref partial struct Av1TileCoder
         _recordPosition = 0;
         _sink = SymbolSink.Cost;
         workspace.CoefficientCosts.Invalidate();
+        if (_decisions.SurveyMargin > 0 && !_header.CodedLossless)
+            SurveySuperblock(r, c, sbSize, sbSize4);
+
         SearchPartition(r, c, sbSize, MaxCost);
         if (_decisions.RefinesBlocks && _header.FrameIsIntra && !_header.CodedLossless)
             RefineSuperblock(r, c, sbSize, sbSize4);
@@ -149,6 +156,20 @@ internal ref partial struct Av1TileCoder
         }
 
         ReplayPartition(r, c, sbSize);
+    }
+
+    // Searches the superblock with few candidates, for the costs of its partitions: the search that follows leaves out the ones
+    // that cost much more than another one. The choices of the survey are dropped
+    private void SurveySuperblock(int r, int c, int sbSize, int sbSize4)
+    {
+        var decisions = _decisions;
+        _decisions = _surveyDecisions;
+        _surveys = true;
+        SearchPartition(r, c, sbSize, MaxCost);
+        _surveys = false;
+        _decisions = decisions;
+        CopyContexts(_workspace!.SuperblockContexts, r, c, sbSize4, sbSize4, save: false);
+        _recordPosition = 0;
     }
 
     // Searches the blocks of the partitions that the search of a superblock kept again, with more modes and transforms: the
@@ -185,7 +206,7 @@ internal ref partial struct Av1TileCoder
         }
         else
         {
-            SearchCodedOrSkippedIntraBlock(r, c, subSize, level);
+            SearchCodedOrSkippedIntraBlock(r, c, subSize, level, MaxCost);
         }
 
         _refinedPosition += length;
@@ -271,6 +292,29 @@ internal ref partial struct Av1TileCoder
                 candidates[valid++] = candidates[i];
         }
 
+        var surveyedCosts = _surveys || _decisions.SurveyMargin > 0 ? workspace.GetSurveyedCosts(level, r, c) : default;
+        if (_surveys)
+        {
+            surveyedCosts.Fill(MaxCost);
+        }
+        else if (!surveyedCosts.IsEmpty)
+        {
+            var lowest = MaxCost;
+            foreach (var cost in surveyedCosts)
+            {
+                lowest = Math.Min(lowest, cost);
+            }
+
+            var highest = AddMargin(lowest, _decisions.SurveyMargin);
+            count = valid;
+            valid = 0;
+            foreach (var partition in candidates[..count])
+            {
+                if (partition >= surveyedCosts.Length || surveyedCosts[partition] <= highest)
+                    candidates[valid++] = partition;
+            }
+        }
+
         Debug.Assert(valid > 0);
         count = valid;
 
@@ -298,12 +342,12 @@ internal ref partial struct Av1TileCoder
                     continue;
             }
 
-            if (_decisions.PartitionPruning && partition >= Av1Constants.PartitionHorzA)
+            if (_decisions.PartitionPruningMargin > 0 && partition >= Av1Constants.PartitionHorzA)
             {
                 // The partitions into three and four parts refine the two halves of the same direction: they are tried when
-                // these halves cost within 10% of the best partition so far
+                // these halves cost about as much as the best partition so far
                 var halvesCost = partition is Av1Constants.PartitionHorzA or Av1Constants.PartitionHorzB or Av1Constants.PartitionHorz4 ? horzCost : vertCost;
-                if (halvesCost > best + (best / 10))
+                if (halvesCost > AddMargin(best, _decisions.PartitionPruningMargin))
                     continue;
             }
 
@@ -317,13 +361,26 @@ internal ref partial struct Av1TileCoder
             _rate = 0;
             WritePartition(r, c, bSize, partition);
             _isPredictedExactly = false;
-            // The blocks of a partition are given up once they cost more than another partition
+
+            // The blocks of a partition are given up once they cost more than another partition. The search of a block is given
+            // up later, when the cost of the partition does not matter to the ones that follow either
             var partitionCost = _decisions.GetCost(0, _rate);
-            var cost = partitionCost + VisitPartition(r, c, bSize, partition, search: true, _decisions.PartitionPruning ? Math.Min(best, limit) - partitionCost : MaxCost);
+            var visitLimit = MaxCost;
+            long margin = 0;
+            if (_decisions.PartitionPruningMargin > 0)
+            {
+                visitLimit = Math.Min(best, limit) - partitionCost;
+                margin = best is MaxCost ? 0 : AddMargin(best, _decisions.PartitionPruningMargin) - best;
+            }
+
+            var cost = partitionCost + VisitPartition(r, c, bSize, partition, search: true, visitLimit, margin);
 
             // A block that is predicted without residual is not split: its parts would be predicted the same
             var isFinal = partition is Av1Constants.PartitionNone && _isPredictedExactly;
             _isPredictedExactly = false;
+            if (_surveys)
+                surveyedCosts[partition] = cost;
+
             if (partition is Av1Constants.PartitionNone)
             {
                 noneCost = cost;
@@ -381,6 +438,9 @@ internal ref partial struct Av1TileCoder
         return best;
     }
 
+    // A cost plus a percentage of it
+    private static long AddMargin(long cost, int percentage) => cost + (cost * percentage / 100);
+
     private readonly bool IsPartitionAllowed(int bSize, int partition)
     {
         var subSize = Av1Tables.PartitionSubsize[(partition * Av1Constants.BlockSizes) + bSize];
@@ -411,8 +471,8 @@ internal ref partial struct Av1TileCoder
     }
 
     // The blocks of a partition, in the order of section 5.11.4 "Decode partition syntax": searched, or replayed. The
-    // search skips the blocks that are left once the others cost the limit
-    private long VisitPartition(int r, int c, int bSize, int partition, bool search, long limit = MaxCost)
+    // search skips the blocks that are left once the others cost the limit, and gives up a block that costs margin more
+    private long VisitPartition(int r, int c, int bSize, int partition, bool search, long limit = MaxCost, long margin = 0)
     {
         var num4x4 = Av1Tables.Num4x4BlocksWide[bSize];
         var halfBlock4x4 = num4x4 >> 1;
@@ -426,18 +486,18 @@ internal ref partial struct Av1TileCoder
         switch (partition)
         {
             case Av1Constants.PartitionNone:
-                cost += VisitBlock(r, c, subSize, level, search, limit - cost);
+                cost += VisitBlock(r, c, subSize, level, search, limit - cost, margin);
                 break;
             case Av1Constants.PartitionHorz:
-                cost += VisitBlock(r, c, subSize, level, search, limit - cost);
+                cost += VisitBlock(r, c, subSize, level, search, limit - cost, margin);
                 if (hasRows)
-                    cost += VisitBlock(r + halfBlock4x4, c, subSize, level, search, limit - cost);
+                    cost += VisitBlock(r + halfBlock4x4, c, subSize, level, search, limit - cost, margin);
 
                 break;
             case Av1Constants.PartitionVert:
-                cost += VisitBlock(r, c, subSize, level, search, limit - cost);
+                cost += VisitBlock(r, c, subSize, level, search, limit - cost, margin);
                 if (hasCols)
-                    cost += VisitBlock(r, c + halfBlock4x4, subSize, level, search, limit - cost);
+                    cost += VisitBlock(r, c + halfBlock4x4, subSize, level, search, limit - cost, margin);
 
                 break;
             case Av1Constants.PartitionSplit:
@@ -458,39 +518,39 @@ internal ref partial struct Av1TileCoder
 
                 break;
             case Av1Constants.PartitionHorzA:
-                cost += VisitBlock(r, c, splitSize, level, search, limit - cost);
-                cost += VisitBlock(r, c + halfBlock4x4, splitSize, level, search, limit - cost);
-                cost += VisitBlock(r + halfBlock4x4, c, subSize, level, search, limit - cost);
+                cost += VisitBlock(r, c, splitSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r, c + halfBlock4x4, splitSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r + halfBlock4x4, c, subSize, level, search, limit - cost, margin);
                 break;
             case Av1Constants.PartitionHorzB:
-                cost += VisitBlock(r, c, subSize, level, search, limit - cost);
-                cost += VisitBlock(r + halfBlock4x4, c, splitSize, level, search, limit - cost);
-                cost += VisitBlock(r + halfBlock4x4, c + halfBlock4x4, splitSize, level, search, limit - cost);
+                cost += VisitBlock(r, c, subSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r + halfBlock4x4, c, splitSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r + halfBlock4x4, c + halfBlock4x4, splitSize, level, search, limit - cost, margin);
                 break;
             case Av1Constants.PartitionVertA:
-                cost += VisitBlock(r, c, splitSize, level, search, limit - cost);
-                cost += VisitBlock(r + halfBlock4x4, c, splitSize, level, search, limit - cost);
-                cost += VisitBlock(r, c + halfBlock4x4, subSize, level, search, limit - cost);
+                cost += VisitBlock(r, c, splitSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r + halfBlock4x4, c, splitSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r, c + halfBlock4x4, subSize, level, search, limit - cost, margin);
                 break;
             case Av1Constants.PartitionVertB:
-                cost += VisitBlock(r, c, subSize, level, search, limit - cost);
-                cost += VisitBlock(r, c + halfBlock4x4, splitSize, level, search, limit - cost);
-                cost += VisitBlock(r + halfBlock4x4, c + halfBlock4x4, splitSize, level, search, limit - cost);
+                cost += VisitBlock(r, c, subSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r, c + halfBlock4x4, splitSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r + halfBlock4x4, c + halfBlock4x4, splitSize, level, search, limit - cost, margin);
                 break;
             case Av1Constants.PartitionHorz4:
-                cost += VisitBlock(r, c, subSize, level, search, limit - cost);
-                cost += VisitBlock(r + quarterBlock4x4, c, subSize, level, search, limit - cost);
-                cost += VisitBlock(r + (quarterBlock4x4 * 2), c, subSize, level, search, limit - cost);
+                cost += VisitBlock(r, c, subSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r + quarterBlock4x4, c, subSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r + (quarterBlock4x4 * 2), c, subSize, level, search, limit - cost, margin);
                 if (r + (quarterBlock4x4 * 3) < _miRows)
-                    cost += VisitBlock(r + (quarterBlock4x4 * 3), c, subSize, level, search, limit - cost);
+                    cost += VisitBlock(r + (quarterBlock4x4 * 3), c, subSize, level, search, limit - cost, margin);
 
                 break;
             default:
-                cost += VisitBlock(r, c, subSize, level, search, limit - cost);
-                cost += VisitBlock(r, c + quarterBlock4x4, subSize, level, search, limit - cost);
-                cost += VisitBlock(r, c + (quarterBlock4x4 * 2), subSize, level, search, limit - cost);
+                cost += VisitBlock(r, c, subSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r, c + quarterBlock4x4, subSize, level, search, limit - cost, margin);
+                cost += VisitBlock(r, c + (quarterBlock4x4 * 2), subSize, level, search, limit - cost, margin);
                 if (c + (quarterBlock4x4 * 3) < _miCols)
-                    cost += VisitBlock(r, c + (quarterBlock4x4 * 3), subSize, level, search, limit - cost);
+                    cost += VisitBlock(r, c + (quarterBlock4x4 * 3), subSize, level, search, limit - cost, margin);
 
                 break;
         }
@@ -498,14 +558,14 @@ internal ref partial struct Av1TileCoder
         return cost;
     }
 
-    private long VisitBlock(int r, int c, int subSize, int level, bool search, long limit)
+    private long VisitBlock(int r, int c, int subSize, int level, bool search, long limit, long margin)
     {
         // The blocks before this one already cost more than another partition
         if (limit <= 0)
             return 0;
 
         if (search)
-            return SearchBlock(r, c, subSize, level);
+            return SearchBlock(r, c, subSize, level, _decisions.PartitionPruningMargin > 0 ? limit + margin : MaxCost);
 
         if (_refines)
         {
@@ -521,10 +581,10 @@ internal ref partial struct Av1TileCoder
 
     // The search of section 5.11.5 "Decode block syntax". On return the frame holds the block, whose record ends at
     // _recordPosition. A block of an inter frame is predicted from the previous frame, unless the intra prediction costs less
-    private long SearchBlock(int r, int c, int subSize, int level)
+    private long SearchBlock(int r, int c, int subSize, int level, long limit)
     {
         if (_header.FrameIsIntra && !_header.AllowIntrabc)
-            return SearchCodedOrSkippedIntraBlock(r, c, subSize, level);
+            return SearchCodedOrSkippedIntraBlock(r, c, subSize, level, limit);
 
         var workspace = _workspace!;
         var bw4 = Av1Tables.Num4x4BlocksWide[subSize];
@@ -548,7 +608,13 @@ internal ref partial struct Av1TileCoder
             CopyContexts(contexts, r, c, bw4, bh4, save: false);
             var intraStart = start + search.BestLength;
             _recordPosition = intraStart;
-            var intraCost = SearchCodedOrSkippedIntraBlock(r, c, subSize, level);
+
+            // Without pruning, a search that is not given up also tells whether the samples are worth splitting
+            var intraLimit = _decisions.PartitionPruningMargin > 0 ? Math.Min(limit, search.BestCost) : MaxCost;
+            var intraCost = SearchCodedOrSkippedIntraBlock(r, c, subSize, level, intraLimit);
+            if (intraCost >= limit && limit <= search.BestCost)
+                return intraCost;
+
             if (intraCost < search.BestCost)
             {
                 var length = _recordPosition - intraStart;
@@ -832,16 +898,16 @@ internal ref partial struct Av1TileCoder
         return error;
     }
 
-    private long SearchCodedOrSkippedIntraBlock(int r, int c, int subSize, int level)
+    private long SearchCodedOrSkippedIntraBlock(int r, int c, int subSize, int level, long limit)
     {
         var start = _recordPosition;
-        var cost = SearchIntraBlock(r, c, subSize, level);
-        return _decisions.SkippedIntraBlocks && !_skip && !_lossless ? SearchSkippedIntraBlock(r, c, subSize, level, start, cost) : cost;
+        var cost = SearchIntraBlock(r, c, subSize, level, limit);
+        return _decisions.SkippedIntraBlocks && !_skip && !_lossless ? SearchSkippedIntraBlock(r, c, subSize, level, start, cost, limit) : cost;
     }
 
     // The search of the same block without any coefficient, once the block is searched with them: the modes are the ones
     // whose prediction alone costs the least, and the block codes neither the transform blocks nor that they are empty
-    private long SearchSkippedIntraBlock(int r, int c, int subSize, int level, int start, long codedCost)
+    private long SearchSkippedIntraBlock(int r, int c, int subSize, int level, int start, long codedCost, long limit)
     {
         var workspace = _workspace!;
         var bw4 = Av1Tables.Num4x4BlocksWide[subSize];
@@ -851,9 +917,8 @@ internal ref partial struct Av1TileCoder
         CopyPixels(workspace.GetCodedPixels(level), r, c, bw4, bh4, planeMask: 0b111, save: true);
         CopyContexts(contexts, r, c, bw4, bh4, save: false);
         _dropsCoefficients = true;
-        var cost = SearchIntraBlock(r, c, subSize, level);
+        var cost = SearchIntraBlock(r, c, subSize, level, Math.Min(limit, codedCost));
         _dropsCoefficients = false;
-        Debug.Assert(_skip);
         _isPredictedExactly = false;
         if (cost < codedCost)
         {
@@ -862,6 +927,9 @@ internal ref partial struct Av1TileCoder
             _recordPosition = start + length;
             return cost;
         }
+
+        if (codedCost >= limit)
+            return codedCost;
 
         // The block with its coefficients returns
         CopyContexts(contexts, r, c, bw4, bh4, save: false);
@@ -880,7 +948,7 @@ internal ref partial struct Av1TileCoder
 
     // The search of section 5.11.5 "Decode block syntax" for a block that is not inter: its luma mode, then its chroma
     // mode. On return the frame holds the block, whose record ends at _recordPosition
-    private long SearchIntraBlock(int r, int c, int subSize, int level)
+    private long SearchIntraBlock(int r, int c, int subSize, int level, long limit)
     {
         var workspace = _workspace!;
         BeginBlock(r, c, subSize);
@@ -911,6 +979,10 @@ internal ref partial struct Av1TileCoder
         var contexts = workspace.GetContextSnapshot(level, block: true);
         var pixels = workspace.GetPixelSnapshot(level, block: true);
         CopyContexts(contexts, r, c, bw4, bh4, save: true);
+
+        // The palette of a block of few colors predicts it exactly
+        var paletteSize = IsPaletteAllowed() ? FindLumaPalette() : 0;
+        _hasPaletteColors = paletteSize > 0;
 
         // Luma: every mode is ranked by its prediction error, the best ones are encoded
         Span<long> estimates = stackalloc long[IntraModeCount];
@@ -949,21 +1021,17 @@ internal ref partial struct Av1TileCoder
             }
         }
 
-        if (IsPaletteAllowed())
+        if (paletteSize > 0)
         {
-            // The palette of a block of few colors predicts it exactly
-            var paletteSize = FindLumaPalette();
-            if (paletteSize > 0)
-                TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, filterIntraMode: -1, maxTxSize, paletteSize);
-
-            if (searchesPaletteSizes && paletteSize > 0)
+            TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, filterIntraMode: -1, maxTxSize, paletteSize);
+            if (searchesPaletteSizes)
             {
                 // A map of colors that costs less, then fewer colors, which cost less too: both leave a residual
                 var heldPalette = paletteSize;
                 for (var size = paletteSize; size >= 2; size--)
                 {
                     var previousCost = luma.BestCost;
-                    if (size < paletteSize)
+                    if (size < paletteSize && !_decisions.SmoothsSmallPalettes)
                     {
                         FindLumaPalette(size);
                         TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, filterIntraMode: -1, maxTxSize, size);
@@ -973,8 +1041,8 @@ internal ref partial struct Av1TileCoder
                     FindLumaPalette(heldPalette);
                     TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, filterIntraMode: -1, maxTxSize, heldPalette);
 
-                    // Fewer colors cost less and less, or the second search of a block stops there
-                    if (_refines && size < paletteSize && luma.BestCost == previousCost)
+                    // Fewer colors cost less and less, or the narrow searches stop there
+                    if (_decisions.StopsPaletteSizes && size < paletteSize && luma.BestCost == previousCost)
                         break;
                 }
 
@@ -1065,6 +1133,7 @@ internal ref partial struct Av1TileCoder
             // The modes that cost the least, each one with every size of transform blocks and their types
             var maxDepth = _header.TxMode is Av1Constants.TxModeSelect ? Math.Min(_decisions.TransformSizeDepth, Math.Min(MaxCodedTxDepth, (int)Av1Tables.MaxTxDepth[subSize])) : 0;
             _searchesTransformTypes = true;
+            long firstCost = 0;
             for (var k = 0; k < Math.Min(_decisions.TransformSearchModes, lumaCandidateCount); k++)
             {
                 var next = 0;
@@ -1074,6 +1143,15 @@ internal ref partial struct Av1TileCoder
                         next = i;
                 }
 
+                if (k is 0)
+                {
+                    firstCost = candidateCosts[next];
+                }
+                else if (_decisions.TransformSearchMargin > 0 && candidateCosts[next] > AddMargin(firstCost, _decisions.TransformSearchMargin))
+                {
+                    break;
+                }
+
                 candidateCosts[next] = long.MaxValue;
                 var candidate = candidates[next];
                 var txSize = maxTxSize;
@@ -1081,10 +1159,8 @@ internal ref partial struct Av1TileCoder
                 for (var depth = 0; depth <= maxDepth; depth++)
                 {
                     // The sizes of a mode cost less and less, or the search of the mode ends: so does it far from the best mode
-                    previous = Math.Min(previous, luma.BestCost + (luma.BestCost / 2));
-                    _costLimit = previous;
-                    var cost = TryLumaMode(ref luma, UnpackMode(candidate), UnpackAngleDelta(candidate), UnpackFilterIntraMode(candidate), txSize);
-                    _costLimit = MaxCost;
+                    previous = Math.Min(previous, AddMargin(luma.BestCost, _decisions.TransformSizeMargin));
+                    var cost = TryLumaMode(ref luma, UnpackMode(candidate), UnpackAngleDelta(candidate), UnpackFilterIntraMode(candidate), txSize, limit: previous);
                     if (cost >= previous)
                         break;
 
@@ -1117,6 +1193,13 @@ internal ref partial struct Av1TileCoder
             _searchesTransformTypes = true;
             TryLumaMode(ref luma, luma.BestMode, luma.BestAngle, luma.BestFilterIntra, luma.BestTxSize, luma.BestPalette);
             _searchesTransformTypes = false;
+        }
+
+        if (luma.BestCost >= limit)
+        {
+            _skip = false;
+            _isPredictedExactly = false;
+            return luma.BestCost;
         }
 
         _yMode = luma.BestMode;
@@ -1335,8 +1418,8 @@ internal ref partial struct Av1TileCoder
         Debug.Assert(_recordPosition == end);
 
         // The prediction of a block without coefficient is the block, exactly for a lossless frame: splitting it is
-        // only tried by the exhaustive search of a lossy frame
-        _isPredictedExactly = _skip && (_lossless || !_decisions.ExhaustiveSearch);
+        // only tried by the exhaustive search of a lossy frame, and by its survey
+        _isPredictedExactly = _skip && (_lossless || (!_decisions.ExhaustiveSearch && !_surveys));
         return _decisions.GetCost(distortion, _rate);
     }
 
@@ -1365,8 +1448,8 @@ internal ref partial struct Av1TileCoder
     }
 
     // Encodes the luma transform blocks of the block with a mode, and keeps their records and their samples when the mode
-    // is the best one so far
-    private long TryLumaMode(ref LumaSearch search, int mode, int angleDelta, int filterIntraMode, int txSize, int palette = 0)
+    // is the best one so far. A cost of limit or more means that the candidate costs that much: the search gave it up
+    private long TryLumaMode(ref LumaSearch search, int mode, int angleDelta, int filterIntraMode, int txSize, int palette = 0, long limit = MaxCost)
     {
         var workspace = _workspace!;
         CopyContexts(workspace.GetContextSnapshot(search.Level, block: true), search.R, search.C, search.Bw4, search.Bh4, save: false);
@@ -1392,7 +1475,21 @@ internal ref partial struct Av1TileCoder
         WriteFilterIntraModeInfo();
         WriteBlockTxSize();
         var rate = _rate;
+
+        // Nothing compares the cost of a palette that is not the best candidate. The map of colors of a palette may cost too
+        // much already
+        if (palette > 0)
+            limit = search.BestCost;
+
+        if (limit is not MaxCost && _decisions.GetCost(distortion: 0, rate) >= limit)
+        {
+            search.LastIsBest = false;
+            return limit;
+        }
+
+        _costLimit = limit;
         Residual(ResidualOperation.Search, planeMask: 0b001);
+        _costLimit = MaxCost;
         var cost = _decisions.GetCost(_distortion, _rate);
         if (cost >= search.BestCost)
         {
@@ -2055,6 +2152,8 @@ internal ref partial struct Av1TileCoder
         var count = txSz is Av1Constants.Tx16x64 or Av1Constants.Tx64x16 ? 512 : Math.Min(1024, w * h);
         var coefficients = workspace.Coefficients[..count];
         var lumaTxType = plane is 0 ? SearchTransformType(residual, coefficients, txSz, startX, startY) : Av1Constants.DctDct;
+
+        var knownRate = -1L;
         var planeTxType = plane is 0 ? GetLumaPlaneTxType(txSz, lumaTxType) : ComputeTxType(plane, txSz, startX >> 2, startY >> 2);
         if (_lossless)
         {
@@ -2067,16 +2166,22 @@ internal ref partial struct Av1TileCoder
             Av1ForwardTransform.Forward(residual, coefficients, txSz, planeTxType);
 
             // The second search of a block compares its luma modes without the optimization, which takes longer than the rest
-            // of a candidate: the levels are optimized with the transform types of the best modes
-            var comparesModes = _refines && plane is 0 && !_searchesTransformTypes;
+            // of a candidate: the levels are optimized with the transform types of the best modes. So does the highest effort
+            var comparesModes = (_refines || (_decisions.ComparesRoundedLevels && !_isInter && !_hasPaletteColors)) && plane is 0 && !_searchesTransformTypes;
             if (_decisions.OptimizeLevels && !comparesModes)
             {
                 // The residual is no longer needed: it holds the levels, which the optimization compares with the coefficients
                 var levels = residual[..count];
                 Av1Quantizer.Quantize(coefficients, levels, dcQuantizer, acQuantizer, denominator, _bitDepth, _decisions.QuantizerRounding);
-                OptimizeLevels(plane, startX, startY, txSz, lumaTxType, planeTxType, coefficients, levels, dcQuantizer, acQuantizer, denominator);
-                if (_decisions.ThoroughLevelOptimization && ShouldDropCoefficients(plane, startX, startY, txSz, lumaTxType, planeTxType, coefficients, levels, dcQuantizer, acQuantizer, denominator))
+                var end = OptimizeLevels(plane, startX, startY, txSz, lumaTxType, planeTxType, coefficients, levels, dcQuantizer, acQuantizer, denominator, out var levelsRate);
+                if (_decisions.ThoroughLevelOptimization && end > 0 && ShouldDropCoefficients(plane, startX, startY, txSz, lumaTxType, levelsRate, coefficients, levels, dcQuantizer, acQuantizer, denominator))
+                {
                     levels.Clear();
+                }
+                else if (end > 0)
+                {
+                    knownRate = levelsRate + GetCoefficientsHeaderRate(plane, startX, startY, txSz, lumaTxType);
+                }
 
                 levels.CopyTo(coefficients);
             }
@@ -2111,7 +2216,7 @@ internal ref partial struct Av1TileCoder
         record[0] = lumaTxType;
         record[1] = eob;
         _recordPosition += 2 + eob;
-        WriteCoeffs(plane, startX, startY, txSz, lumaTxType, record.Slice(2, eob), eob);
+        WriteCoeffs(plane, startX, startY, txSz, lumaTxType, record.Slice(2, eob), eob, knownRate);
         if (eob > 0)
         {
             _hasCoefficients = true;
@@ -2185,41 +2290,10 @@ internal ref partial struct Av1TileCoder
     }
 
     // Whether a transform block costs less without any coefficient: the error of its coefficients against their rate
-    private bool ShouldDropCoefficients(int plane, int startX, int startY, int txSz, int lumaTxType, int planeTxType, scoped ReadOnlySpan<int> coefficients, scoped ReadOnlySpan<int> levels, int dcQuantizer, int acQuantizer, int denominator)
+    private bool ShouldDropCoefficients(int plane, int startX, int startY, int txSz, int lumaTxType, long levelsRate, scoped ReadOnlySpan<int> coefficients, scoped ReadOnlySpan<int> levels, int dcQuantizer, int acQuantizer, int denominator)
     {
-        if (!levels.ContainsAnyExcept(0))
-            return false;
-
-        var count = levels.Length;
-        var scan = GetScan(txSz, planeTxType);
-        var eob = count;
-        while (levels[scan[eob - 1]] is 0)
-        {
-            eob--;
-        }
-
-        Span<int> ordered = stackalloc int[eob];
-        for (var i = 0; i < eob; i++)
-        {
-            ordered[i] = levels[scan[i]];
-        }
-
-        var x4 = startX >> 2;
-        var y4 = startY >> 2;
-        var w4 = Av1Tables.TxWidth[txSz] >> 2;
-        var h4 = Av1Tables.TxHeight[txSz] >> 2;
-        Span<byte> contexts = stackalloc byte[4 * 16];
-        CopyTransformBlockContexts(contexts, plane, x4, y4, w4, h4, save: true);
-        var rate = _rate;
-        _rate = 0;
-        WriteCoeffs(plane, startX, startY, txSz, lumaTxType, ordered, eob);
-        var codedRate = _rate;
-        CopyTransformBlockContexts(contexts, plane, x4, y4, w4, h4, save: false);
-        _rate = 0;
-        WriteCoeffs(plane, startX, startY, txSz, lumaTxType, default, 0);
-        var zeroRate = _rate;
-        CopyTransformBlockContexts(contexts, plane, x4, y4, w4, h4, save: false);
-        _rate = rate;
+        var codedRate = levelsRate + GetCoefficientsHeaderRate(plane, startX, startY, txSz, lumaTxType);
+        var zeroRate = GetAllZeroRate(plane, startX, startY, txSz, allZero: 1);
         var gain = Av1ForwardTransform.GetSquaredGain(txSz);
         var codedError = Av1Quantizer.GetQuantizationError(coefficients, levels, dcQuantizer, acQuantizer, denominator, _bitDepth);
         long zeroError = 0;
@@ -2254,8 +2328,9 @@ internal ref partial struct Av1TileCoder
         var y4 = startY >> 2;
         var w4 = Av1Tables.TxWidth[txSz] >> 2;
         var h4 = Av1Tables.TxHeight[txSz] >> 2;
-        Span<byte> contexts = stackalloc byte[4 * 16];
-        CopyTransformBlockContexts(contexts, plane: 0, x4, y4, w4, h4, save: true);
+        var dcSignContext = GetDcSignContext(_scratch.GetAboveDcContext(0), _scratch.GetLeftDcContext(0), x4, y4, w4, h4, _miCols, _miRows);
+        long codedRate = GetAllZeroRate(plane: 0, startX, startY, txSz, allZero: 0);
+        long zeroRate = GetAllZeroRate(plane: 0, startX, startY, txSz, allZero: 1);
         GetQuantizers(plane: 0, out var dcQuantizer, out var acQuantizer);
         var denominator = Av1Reconstruction.GetDequantizationDenominator(txSz);
         var gain = Av1ForwardTransform.GetSquaredGain(txSz);
@@ -2264,7 +2339,6 @@ internal ref partial struct Av1TileCoder
 
         // The levels of a candidate, in the order of the coefficients then in scan order, after the records of the block
         workspace.EnsureRecords(_recordPosition, 2 * count);
-        var rate = _rate;
         var best = Av1Constants.DctDct;
         var bestCost = MaxCost;
         var weight = GetWeight(plane: 0, startX, startY, Av1Tables.TxWidth[txSz], Av1Tables.TxHeight[txSz]);
@@ -2274,30 +2348,50 @@ internal ref partial struct Av1TileCoder
             if (inSet[(set * Av1Constants.TxTypes) + txType] is 0)
                 continue;
 
-            if (tried > 0)
-                CopyTransformBlockContexts(contexts, plane: 0, x4, y4, w4, h4, save: false);
-
             var levels = workspace.Records.Slice(_recordPosition, count);
             var ordered = workspace.Records.Slice(_recordPosition + count, count);
             Av1ForwardTransform.Forward(residual, coefficients, txSz, txType);
             Av1Quantizer.Quantize(coefficients, levels, dcQuantizer, acQuantizer, denominator, _bitDepth, _decisions.QuantizerRounding);
             var error = Av1Quantizer.GetQuantizationError(coefficients, levels, dcQuantizer, acQuantizer, denominator, _bitDepth);
 
-            var scan = GetScan(txSz, txType);
-
-            // The end of block without a branch on the levels, which do not follow a pattern
-            var eob = 0;
-            for (var i = 0; i < count; i++)
+            // The error alone costs more than another type: the rate does not matter
+            var errorCost = Weigh(weight, (error << 8) / gain);
+            if (_decisions.GetCost(errorCost, 0) >= bestCost && levels.ContainsAnyExcept(0))
             {
-                var level = levels[scan[i]];
-                ordered[i] = level;
-                var isNonZero = (level | -level) >> 31;
-                eob = ((i + 1) & isNonZero) | (eob & ~isNonZero);
+                if (++tried == _decisions.TransformTypeCandidates)
+                    break;
+
+                continue;
             }
 
-            _rate = 0;
-            WriteCoeffs(plane: 0, startX, startY, txSz, txType, ordered[..eob], eob);
-            var cost = _decisions.GetCost(Weigh(weight, (error << 8) / gain), _rate);
+            var scan = GetScan(txSz, txType);
+
+            // The end of block, from the end of the scan order
+            var hasCoefficients = levels.ContainsAnyExcept(0);
+            var eob = 0;
+            long cost;
+            if (hasCoefficients)
+            {
+                eob = count;
+                while (levels[scan[eob - 1]] is 0)
+                {
+                    eob--;
+                }
+
+                for (var i = 0; i < eob; i++)
+                {
+                    ordered[i] = levels[scan[i]];
+                }
+
+                // The largest rate that costs less than the best type, rounded up
+                var limit = bestCost is MaxCost ? long.MaxValue : (((bestCost - (errorCost << 8)) << 10) / _decisions.Lambda) + 1;
+                cost = _decisions.GetCost(errorCost, codedRate + GetLumaCoefficientsRate(startX, startY, txSz, txType, dcSignContext, scan, ordered[..eob], limit - codedRate));
+            }
+            else
+            {
+                cost = _decisions.GetCost(errorCost, zeroRate);
+            }
+
             if (cost < bestCost)
             {
                 bestCost = cost;
@@ -2309,8 +2403,6 @@ internal ref partial struct Av1TileCoder
                 break;
         }
 
-        CopyTransformBlockContexts(contexts, plane: 0, x4, y4, w4, h4, save: false);
-        _rate = rate;
         return best;
     }
 

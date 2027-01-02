@@ -40,6 +40,7 @@ internal sealed class Av1Encoder : IDisposable
     private readonly PooledPayloadWriter _payload;
     private Av1EncoderDecisions _decisions;
     private Av1EncoderDecisions _refinedDecisions;
+    private Av1EncoderDecisions _surveyDecisions;
     private int _quantizerIndex;
     private Av1SequenceHeader _sequence;
     private byte[] _sequenceHeader;
@@ -86,7 +87,7 @@ internal sealed class Av1Encoder : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(settings.KeyFrameInterval);
         _scope = scope;
         _settings = settings;
-        _decisions = Av1EncoderDecisions.Create(settings.Effort, isLossyStillPicture: settings.StillPicture && !settings.Lossless, out _refinedDecisions);
+        _decisions = Av1EncoderDecisions.Create(settings.Effort, isLossyStillPicture: settings.StillPicture && !settings.Lossless, out _refinedDecisions, out _surveyDecisions);
         if (!settings.Lossless)
         {
             SetQuantizer(GetQuantizerIndex(settings.Quality, _decisions.ThoroughLevelOptimization));
@@ -103,7 +104,7 @@ internal sealed class Av1Encoder : IDisposable
         _payload = new PooledPayloadWriter(scope);
         try
         {
-            WriteSequenceHeader(_decisions.LargeSuperblocks);
+            WriteSequenceHeader();
             _workspace = new Av1EncoderWorkspace(scope, _sequence, settings.Width, settings.Height, searchesFilters: !settings.Lossless, weighsErrors: _decisions.WeighsErrors);
         }
         catch
@@ -415,7 +416,7 @@ internal sealed class Av1Encoder : IDisposable
 
     // Writes the sequence header to _payload, and keeps it with its model, which is the one a decoder derives from the header
     [MemberNotNull(nameof(_sequence), nameof(_sequenceHeader))]
-    private void WriteSequenceHeader(bool use128x128Superblock)
+    private void WriteSequenceHeader()
     {
         var parameters = new Av1SequenceParameters(
             _settings.Width,
@@ -430,7 +431,7 @@ internal sealed class Av1Encoder : IDisposable
             _settings.FullRange,
             _settings.ChromaSamplePosition,
             _settings.StillPicture,
-            use128x128Superblock,
+            Use128x128Superblock: false,
             EnableCdef: !_settings.Lossless,
             EnableRestoration: !_settings.Lossless && _decisions.LoopRestoration,
             Av1Levels.GetLevelIndex(_settings.Width, _settings.Height));
@@ -470,6 +471,17 @@ internal sealed class Av1Encoder : IDisposable
         _refinedDecisions.Lambda = Math.Max(1, _decisions.Lambda * 75 / 100);
         _refinedDecisions.MotionLambda = _decisions.MotionLambda;
         _refinedDecisions.QuantizerRounding = 128;
+
+        if (_decisions.SurveyMargin > 0)
+        {
+            _surveyDecisions.Lambda = _decisions.Lambda;
+            _surveyDecisions.MotionLambda = _decisions.MotionLambda;
+            _surveyDecisions.QuantizerRounding = Av1EncoderDecisions.DefaultQuantizerRounding;
+
+            // The search that follows the survey leaves out some of the candidates that would save bits: with 0.9 times the
+            // multiplier, its files are 0.4% smaller at equal PSNR
+            _decisions.Lambda = Math.Max(1, _decisions.Lambda * 90 / 100);
+        }
     }
 
     private bool AllowsBlockCopy(ScreenContent screenContent) => screenContent switch
@@ -503,12 +515,8 @@ internal sealed class Av1Encoder : IDisposable
             SetQuantizer(allowsBlockCopy ? Math.Max(1, quantizerIndex * 92 / 100) : quantizerIndex);
         }
 
-        var use128x128Superblock = _decisions.LargeSuperblocks && (!allowsBlockCopy || _settings.FixedSequenceHeader);
-        if (_sequence.Use128x128Superblock != use128x128Superblock)
-            WriteSequenceHeader(use128x128Superblock);
-
         // The fewest tiles that the limits allow, unless the settings ask for more
-        var limits = Av1FrameHeaderParser.ComputeTileLimits(use128x128Superblock, 2 * ((_settings.Width + 7) >> 3), 2 * ((_settings.Height + 7) >> 3));
+        var limits = Av1FrameHeaderParser.ComputeTileLimits(_sequence.Use128x128Superblock, 2 * ((_settings.Width + 7) >> 3), 2 * ((_settings.Height + 7) >> 3));
         var tileColsLog2 = Math.Clamp(_settings.MinTileColsLog2, limits.MinLog2TileCols, limits.MaxLog2TileCols);
         var syntax = new Av1FrameHeader
         {
@@ -638,7 +646,7 @@ internal sealed class Av1Encoder : IDisposable
             for (var row = header.MiRowStarts[tileRow]; row < header.MiRowStarts[tileRow + 1]; row += sbSize4)
             {
                 var coder = new Av1TileCoder(frame, _coding.State, state.Workspace, state.Symbols, state.Scratch, _coding.References, state.InterScratch, context, cancellationToken);
-                coder.SetDecisions(_decisions, _refinedDecisions);
+                coder.SetDecisions(_decisions, _refinedDecisions, _surveyDecisions);
                 coder.SetDeferred(_defersSymbols);
                 coder.EncodeSuperblockRow(tileRow, tileCol, row);
             }
@@ -746,7 +754,7 @@ internal sealed class Av1Encoder : IDisposable
         var tileRow = _tile / header.TileCols;
         var tileCol = _tile % header.TileCols;
         var coder = new Av1TileCoder(frame, _coding.State, _workspace, _symbols, _coding.Scratch!, _coding.References, _coding.InterScratch, _coding.TileContext, cancellationToken);
-        coder.SetDecisions(_decisions, _refinedDecisions);
+        coder.SetDecisions(_decisions, _refinedDecisions, _surveyDecisions);
         coder.SetDeferred(_defersSymbols);
         coder.EncodeSuperblockRow(tileRow, tileCol, _row);
         _row += _sequence.Use128x128Superblock ? 32 : 16;

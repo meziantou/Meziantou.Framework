@@ -6494,6 +6494,59 @@ public sealed class VectorizedKernelTests
                 var costs = new ushort[Av1CoefficientCosts.Length];
                 Av1CoefficientCosts.Fill(baseEobCdf, baseCdf, brCdf, costs);
                 Assert.Equal(expected, Av1TileCoder.GetLevelsCost2D<ushort>(costs, eobCtx, scan.AsSpan(0, eob), levels, map, Av1CoefficientContexts.GetPositions(txSz), bwl));
+
+                // The classes of one dimension read the next levels of the row (the horizontal one) or of the column
+                foreach (var isHorizontal in new[] { true, false })
+                {
+                    map.AsSpan().Clear();
+                    expected = GetExpectedCost1D(isHorizontal);
+                    Assert.Equal(expected, Av1TileCoder.GetLevelsCost1D<ushort>(costs, eobCtx, scan.AsSpan(0, eob), levels, map, bwl, isHorizontal));
+                }
+
+                int GetExpectedCost1D(bool isHorizontal)
+                {
+                    var codedLevels = new int[(height + 4) * (width + 4)];
+                    var cost = 0;
+                    for (var c = eob - 1; c >= 0; c--)
+                    {
+                        var row = scan[c] >> bwl;
+                        var col = scan[c] & (width - 1);
+                        var index = isHorizontal ? col : row;
+                        var level = Math.Min(Math.Abs(levels[c]), 15);
+                        int[] neighbors = isHorizontal
+                            ? [Coded(0, 1), Coded(1, 0), Coded(0, 2), Coded(0, 3), Coded(0, 4)]
+                            : [Coded(1, 0), Coded(0, 1), Coded(2, 0), Coded(3, 0), Coded(4, 0)];
+                        if (c == eob - 1)
+                        {
+                            cost += Cost(baseEobCdf, eobCtx * Av1CdfLayout.CoeffBaseEobSize, Math.Min(level, 3) - 1);
+                        }
+                        else
+                        {
+                            var ctx = Math.Min((neighbors.Sum(value => Math.Min(value, 3)) + 1) >> 1, 4) + (index switch { 0 => 26, 1 => 31, _ => 36 });
+                            cost += Cost(baseCdf, ctx * Av1CdfLayout.CoeffBaseSize, Math.Min(level, 3));
+                        }
+
+                        if (level > 2)
+                        {
+                            var ctx = Math.Min((neighbors[0] + neighbors[1] + neighbors[2] + 1) >> 1, 6) + (scan[c] is 0 ? 0 : index is 0 ? 7 : 14);
+                            var remaining = level - 3;
+                            for (var i = 0; i < 4; i++)
+                            {
+                                var symbol = Math.Min(remaining, 3);
+                                cost += Cost(brCdf, ctx * Av1CdfLayout.CoeffBrSize, symbol);
+                                remaining -= symbol;
+                                if (symbol < 3)
+                                    break;
+                            }
+                        }
+
+                        codedLevels[(row * (width + 4)) + col] = level;
+
+                        int Coded(int rows, int columns) => codedLevels[((row + rows) * (width + 4)) + col + columns];
+                    }
+
+                    return cost;
+                }
             }
         }
 

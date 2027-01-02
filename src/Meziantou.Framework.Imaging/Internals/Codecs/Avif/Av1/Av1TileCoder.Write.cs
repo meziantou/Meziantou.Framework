@@ -664,7 +664,7 @@ internal ref partial struct Av1TileCoder
     /// in scan order, the last one not zero. Like the decoder, leaves the coefficients of the <paramref name="eob"/> first
     /// positions of the scan in <c>Quant</c> (unless nothing is written, in which case they are not read), the transform type in <c>PlaneTxType</c>, and updates the level and DC contexts.
     /// </summary>
-    private void WriteCoeffs(int plane, int startX, int startY, int txSz, int lumaTxType, scoped ReadOnlySpan<int> levels, int eob)
+    private void WriteCoeffs(int plane, int startX, int startY, int txSz, int lumaTxType, scoped ReadOnlySpan<int> levels, int eob, long knownRate = -1)
     {
         Debug.Assert(eob is 0 || levels[eob - 1] is not 0);
         var x4 = startX >> 2;
@@ -684,6 +684,7 @@ internal ref partial struct Av1TileCoder
 
         var culLevel = 0;
         var dcCategory = 0;
+        var rateBefore = _rate;
         WriteSymbol(Av1CdfLayout.TxbSkip + (((txSzCtx * Av1Constants.TxbSkipContexts) + GetAllZeroContext(plane, x4, y4, w4, h4, maxX4, maxY4)) * Av1CdfLayout.TxbSkipSize), Av1CdfLayout.TxbSkipSize, eob is 0 ? 1 : 0);
         if (eob is 0)
         {
@@ -696,6 +697,22 @@ internal ref partial struct Av1TileCoder
                 WriteTransformType(x4, y4, txSz, lumaTxType);
 
             _planeTxType = ComputeTxType(plane, txSz, x4, y4);
+            if (knownRate >= 0)
+            {
+                var knownScan = GetScan(txSz, _planeTxType);
+                for (var c = 0; c < eob; c++)
+                {
+                    var value = levels[c];
+                    quant[knownScan[c]] = value;
+                    culLevel += GetMagnitude(value);
+                }
+
+                _rate = rateBefore + knownRate;
+                dcCategory = levels[0] switch { 0 => 0, < 0 => 1, _ => 2 };
+                SetCoefficientContexts(aboveLevel, aboveDc, leftLevel, leftDc, x4, y4, w4, h4, Math.Min(MaxCulLevel, culLevel), dcCategory);
+                return;
+            }
+
             if (_sink is SymbolSink.None)
             {
                 // The state of a choice that was kept is put back: nothing is written, and only the contexts are left to set
@@ -845,6 +862,31 @@ internal ref partial struct Av1TileCoder
         SetCoefficientContexts(aboveLevel, aboveDc, leftLevel, leftDc, x4, y4, w4, h4, culLevel, dcCategory);
     }
 
+    // The rate of all_zero, with the contexts of the block
+    private readonly int GetAllZeroRate(int plane, int startX, int startY, int txSz, int allZero)
+    {
+        var txSzCtx = (Av1Tables.TxSizeSqr[txSz] + Av1Tables.TxSizeSqrUp[txSz] + 1) >> 1;
+        var maxX4 = plane > 0 ? _miCols >> _subX : _miCols;
+        var maxY4 = plane > 0 ? _miRows >> _subY : _miRows;
+        var context = GetAllZeroContext(plane, startX >> 2, startY >> 2, Av1Tables.TxWidth[txSz] >> 2, Av1Tables.TxHeight[txSz] >> 2, maxX4, maxY4);
+        return Av1Cost.GetSymbolCost(_cdf.Slice(Av1CdfLayout.TxbSkip + (((txSzCtx * Av1Constants.TxbSkipContexts) + context) * Av1CdfLayout.TxbSkipSize), Av1CdfLayout.TxbSkipSize), allZero);
+    }
+
+    // The rate of what a transform block that has coefficients codes before the end of block
+    private long GetCoefficientsHeaderRate(int plane, int startX, int startY, int txSz, int lumaTxType)
+    {
+        long header = GetAllZeroRate(plane, startX, startY, txSz, allZero: 0);
+        if (plane is not 0)
+            return header;
+
+        var rate = _rate;
+        _rate = 0;
+        WriteTransformType(startX >> 2, startY >> 2, txSz, lumaTxType);
+        header += _rate;
+        _rate = rate;
+        return header;
+    }
+
     // The magnitude of a level without a branch on its sign, which does not follow a pattern: a level is far from
     // int.MinValue, whose magnitude Math.Abs rejects
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -915,6 +957,108 @@ internal ref partial struct Av1TileCoder
         }
 
         return cost;
+    }
+
+    // The cost of the same symbols for a transform block of a class of one dimension, whose contexts read the next levels
+    // of the row (the horizontal class) or of the column: lineStep is the distance between them in the map, and crossStep
+    // the distance to the level next to them in the other dimension
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static int GetLevelsCost1D<TPosition>(ReadOnlySpan<ushort> costs, int eobCtx, ReadOnlySpan<TPosition> scan, ReadOnlySpan<int> levels, Span<byte> map, int bwl, bool isHorizontal)
+        where TPosition : unmanaged, IBinaryInteger<TPosition>
+    {
+        var stride = (1 << bwl) + Av1TileScratch.LevelMapPadding;
+        var (lineStep, crossStep) = isHorizontal ? (1, stride) : (stride, 1);
+        var eobCosts = Av1CoefficientCosts.GetEobCosts(costs);
+        var baseCosts = Av1CoefficientCosts.GetBaseCosts(costs);
+        var rangeCosts = Av1CoefficientCosts.GetRangeCosts(costs);
+        var cost = 0;
+        var last = scan.Length - 1;
+        for (var c = last; c >= 0; c--)
+        {
+            var pos = int.CreateTruncating(scan[c]);
+            var row = pos >> bwl;
+            var col = pos & ((1 << bwl) - 1);
+            var index = isHorizontal ? col : row;
+            var neighbors = map.Slice(pos + (row * Av1TileScratch.LevelMapPadding), (4 * lineStep) + 1 + (isHorizontal ? stride - 4 : 0));
+            var magnitude = Math.Min(GetMagnitude(levels[c]), MaxCodedLevel);
+            if (c == last)
+            {
+                cost += eobCosts[(eobCtx * Av1CoefficientCosts.BaseStride) + Math.Min(magnitude, Av1Constants.NumBaseLevels + 1)];
+            }
+            else
+            {
+                var mag = (neighbors[lineStep] & 3) + (neighbors[crossStep] & 3) + (neighbors[2 * lineStep] & 3) + (neighbors[3 * lineStep] & 3) + (neighbors[4 * lineStep] & 3);
+                var ctx = BaseMagnitudeContexts[mag] + Av1Tables.CoeffBasePosCtxOffset[Math.Min(index, 2)];
+                cost += baseCosts[(ctx * Av1CoefficientCosts.BaseStride) + Math.Min(magnitude, Av1Constants.NumBaseLevels + 1)];
+            }
+
+            if (magnitude > Av1Constants.NumBaseLevels)
+            {
+                var mag = (neighbors[lineStep] >> 2) + (neighbors[crossStep] >> 2) + (neighbors[2 * lineStep] >> 2);
+                var ctx = BrMagnitudeContexts[mag] + (pos is 0 ? 0 : index is 0 ? 7 : 14);
+                cost += rangeCosts[(ctx * Av1CoefficientCosts.RangeStride) + magnitude];
+            }
+
+            neighbors[0] = PackedLevels[magnitude];
+        }
+
+        return cost;
+    }
+
+    // The rate that WriteCoeffs adds for a luma transform block that has coefficients, apart from all_zero, or a part of it
+    // when it is not below limit. The contexts do not change
+    private long GetLumaCoefficientsRate(int startX, int startY, int txSz, int txType, int dcSignContext, Av1Scan scan, scoped ReadOnlySpan<int> levels, long limit)
+    {
+        var eob = levels.Length;
+        var txClass = GetTxClass(txType);
+        var txSzCtx = (Av1Tables.TxSizeSqr[txSz] + Av1Tables.TxSizeSqrUp[txSz] + 1) >> 1;
+        var previousRate = _rate;
+        _rate = 0;
+        WriteTransformType(startX >> 2, startY >> 2, txSz, txType);
+        WriteEob(txSz, txSzCtx, ptype: 0, txClass, eob);
+        var rate = _rate;
+        _rate = previousRate;
+
+        // The signs and the Golomb parts
+        var bits = 0;
+        foreach (var level in levels)
+        {
+            var magnitude = GetMagnitude(level);
+            bits += level is 0 ? 0 : 1;
+            if (magnitude >= MaxCodedLevel)
+                bits += (2 * BitOperations.Log2((uint)(magnitude - (MaxCodedLevel - 1)))) + 1;
+        }
+
+        if (levels[0] is not 0)
+        {
+            bits--;
+            rate += Av1Cost.GetSymbolCost(_cdf.Slice(Av1CdfLayout.DcSign + (dcSignContext * Av1CdfLayout.DcSignSize), Av1CdfLayout.DcSignSize), levels[0] < 0 ? 1 : 0);
+        }
+
+        rate += Av1Cost.GetLiteralCost(bits);
+        if (rate >= limit)
+            return rate;
+
+        var adjTxSz = Av1Tables.AdjustedTxSize[txSz];
+        var bwl = Av1Tables.TxWidthLog2[adjTxSz];
+        var width = 1 << bwl;
+        var height = Av1Tables.TxHeight[adjTxSz];
+        var levelMap = _scratch.LevelMap[..((height + Av1TileScratch.LevelMapPadding) * (width + Av1TileScratch.LevelMapPadding))];
+        levelMap.Clear();
+        var eobCtx = GetCoeffBaseEobContext(eob - 1, width, height);
+        var costs = _workspace!.CoefficientCosts.Get(_cdf, txSzCtx, ptype: 0);
+        if (txClass is TxClass2D)
+        {
+            var positions = Av1CoefficientContexts.GetPositions(txSz);
+            return rate + (scan.IsWide
+                ? GetLevelsCost2D(costs, eobCtx, scan.Wide[..eob], levels, levelMap, positions, bwl)
+                : GetLevelsCost2D(costs, eobCtx, scan.Narrow[..eob], levels, levelMap, positions, bwl));
+        }
+
+        var isHorizontal = txClass is Av1Constants.TxClassHoriz;
+        return rate + (scan.IsWide
+            ? GetLevelsCost1D(costs, eobCtx, scan.Wide[..eob], levels, levelMap, bwl, isHorizontal)
+            : GetLevelsCost1D(costs, eobCtx, scan.Narrow[..eob], levels, levelMap, bwl, isHorizontal));
     }
 
     // eob_pt_16 to eob_pt_1024, eob_extra and eob_extra_bit (section 5.11.39 "Coefficients syntax")

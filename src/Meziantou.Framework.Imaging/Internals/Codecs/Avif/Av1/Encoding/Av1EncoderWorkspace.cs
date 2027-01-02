@@ -32,6 +32,7 @@ internal sealed class Av1EncoderWorkspace : IDisposable
 
     private const int InitialRecordCapacity = 1 << 16;
     private const int PixelSnapshotKinds = 4;
+    private const int SurveyedPartitions = Av1Constants.PartitionSplit + 1;
 
     private readonly AllocationScope _scope;
     private readonly Av1Plane?[] _source = new Av1Plane?[3];
@@ -48,6 +49,7 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     private Av1PooledArray<int>? _copyNext;
     private Av1PooledArray<int>? _smallCopyHeads;
     private Av1PooledArray<int>? _smallCopyNext;
+    private long[]? _surveyedCosts;
     private readonly byte[] _copyCells = new byte[16 * 16];
     private readonly bool _ownsSource = true;
 
@@ -121,6 +123,21 @@ internal sealed class Av1EncoderWorkspace : IDisposable
             throw;
         }
     }
+
+    /// <summary>
+    /// Gets the costs of a block as a whole, in two rectangles one above the other, in two rectangles side by side, and split
+    /// in four (the order of the partitions) that the survey of the superblock being searched found.
+    /// </summary>
+    /// <param name="level">The level of the block.</param>
+    /// <param name="r">The row of the block, in units of 4 luma samples.</param>
+    /// <param name="c">The column of the block, in units of 4 luma samples.</param>
+    public Span<long> GetSurveyedCosts(int level, int r, int c) => (_surveyedCosts ??= new long[SurveyedPartitions * Levels * 32 * 32]).AsSpan(SurveyedPartitions * ((((level * 32) + (r & 31)) * 32) + (c & 31)), SurveyedPartitions);
+
+    /// <summary>Gets the statistics of the luma samples of the block being searched, which its palettes are made from.</summary>
+    public Av1PaletteStatistics LumaPalettes => field ??= new();
+
+    /// <summary>Gets the statistics of the pairs of chroma samples of the block being searched, which its palettes are made from.</summary>
+    public Av1PaletteStatistics ChromaPalettes => field ??= new();
 
     /// <summary>Gets the costs of the levels of the superblock being searched.</summary>
     public Av1CoefficientCosts CoefficientCosts { get; } = new();

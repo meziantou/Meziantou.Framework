@@ -152,7 +152,7 @@ public sealed class Av1EncoderRoundTripTests
             }
         }
 
-        // The tools of the highest effort only: superblocks of 128 samples, which the frame does not always fill, at the
+        // The tools of the highest effort only, on frames of several superblocks, which the frame does not always fill, at the
         // quantizers where most of their blocks are skipped and where none is
         (int Width, int Height)[] largeSizes = [(65, 129), (136, 24), (130, 132)];
         index = 0;
@@ -387,13 +387,13 @@ public sealed class Av1EncoderRoundTripTests
         // Width, height, format, content, quality (-1 is lossless), effort, log2 of the tile columns and rows, deferred
         // symbols, and the number of tiles. Lossy efforts 0 to 2 restore loops, so their tiles are written once the frame
         // is filtered. 3 columns of superblocks in 4 columns of tiles are 3 columns of tiles. The effort 9 encodes a still
-        // picture, whose superblocks have 128 samples, and chooses its strengths of CDEF and its filters last
+        // picture, and chooses its strengths of CDEF and its filters last
         { 256, 128, "420", "photo", 60, 0, 2, 1, false, 8 },
         { 256, 128, "420", "photo", 60, 5, 1, 1, false, 4 },
         { 256, 128, "420", "photo", 60, 5, 1, 1, true, 4 },
         { 256, 128, "420", "blocks", 70, 5, 2, 0, false, 4 },
         { 200, 130, "420", "photo", 20, 9, 1, 1, false, 4 },
-        { 256, 130, "400", "gradient", 60, 9, 2, 1, false, 4 },
+        { 256, 130, "400", "gradient", 60, 9, 2, 1, false, 8 },
         { 200, 136, "444", "photo", -1, 0, 1, 1, false, 4 },
         { 192, 128, "400", "photo", -1, 5, 2, 1, false, 6 },
         { 4160, 70, "420", "gradient", -1, 0, 0, 0, false, 2 },
@@ -1304,6 +1304,167 @@ public sealed class Av1EncoderRoundTripTests
         Assert.False(decoder.Tools.HasFlag(Av1Tools.Palette));
     }
 
+    [Theory]
+    [InlineData(2, 8)]
+    [InlineData(5, 8)]
+    [InlineData(9, 8)]
+    [InlineData(64, 8)]
+    [InlineData(64, 12)]
+    [InlineData(256, 8)]
+    [InlineData(256, 12)]
+    public void TheGroupsOfThePalettesJoinTheClosestValues(int count, int bitDepth)
+    {
+        const int Stride = 70;
+        const int Width = 64;
+        const int Height = 32;
+        var random = new Random((count * 31) + bitDepth);
+        var statistics = new Av1PaletteStatistics();
+        for (var round = 0; round < 8; round++)
+        {
+            // Distinct values that the samples all have; the rounds after the first ones have many equal distances
+            var spread = round < 4 ? 1 << bitDepth : Math.Min(count + 8, 1 << bitDepth);
+            var palette = Enumerable.Range(0, spread).OrderBy(_ => random.Next()).Take(count).ToArray();
+            var samplesU = new ushort[Stride * Height];
+            var samplesV = new ushort[Stride * Height];
+            for (var y = 0; y < Height; y++)
+            {
+                for (var x = 0; x < Width; x++)
+                {
+                    var index = (y * Width) + x;
+                    var value = palette[index < count ? index : Math.Min(random.Next(count), random.Next(count))];
+                    samplesU[(y * Stride) + x] = (ushort)value;
+                    samplesV[(y * Stride) + x] = (ushort)(value * 7 % (1 << bitDepth));
+                }
+            }
+
+            Assert.False(statistics.CountValues(samplesU, Stride, Width, Height, count - 1));
+            Assert.True(statistics.CountValues(samplesU, Stride, Width, Height, Av1PaletteStatistics.MaxValues));
+            AssertStatistics(samplesU, samplesV: null, GetValueError, statistics.GroupValues, areOrdered: true);
+
+            if (count <= Av1PaletteStatistics.MaxPairs)
+            {
+                Assert.False(statistics.CountPairs(samplesU, samplesV, Stride, Width, Height, count - 1));
+                Assert.True(statistics.CountPairs(samplesU, samplesV, Stride, Width, Height, Av1PaletteStatistics.MaxPairs));
+                AssertStatistics(samplesU, samplesV, GetPairError, statistics.GroupPairs, areOrdered: false);
+            }
+        }
+
+        void AssertStatistics(ushort[] samples, ushort[]? samplesV, Func<List<int>, List<int>, uint[], int[], Int128[]> getError, Action<int> group, bool areOrdered)
+        {
+            var expected = Enumerable.Range(0, Width * Height)
+                .Select(i => ((i / Width) * Stride) + (i % Width))
+                .GroupBy(i => samplesV is null ? samples[i] : ((uint)samples[i] << 16) | samplesV[i])
+                .OrderBy(group => group.Key)
+                .ToArray();
+            var values = expected.Select(group => group.Key).ToArray();
+            var counts = expected.Select(group => group.Count()).ToArray();
+            Assert.Equal(values, statistics.Values.ToArray());
+            Assert.Equal(counts, statistics.Counts.ToArray());
+
+            // Every value is a group, and the two groups whose union adds the least error are joined: the first ones of several
+            group(2);
+            var groups = Enumerable.Range(0, values.Length).Select(i => new List<int> { i }).ToList();
+            var colorMap = new byte[64 * Height];
+            while (true)
+            {
+                if (groups.Count <= Av1Constants.PaletteColors)
+                {
+                    var actual = statistics.GetGroups(groups.Count).ToArray();
+                    for (var i = 0; i < groups.Count; i++)
+                    {
+                        Assert.Equal(groups[i].Order(), Enumerable.Range(0, values.Length).Where(value => actual[value] == i));
+                    }
+
+                    statistics.GetColorMap(actual, colorMap, Width, Height);
+                    for (var i = 0; i < Width * Height; i++)
+                    {
+                        var position = ((i / Width) * Stride) + (i % Width);
+                        var value = samplesV is null ? samples[position] : ((uint)samples[position] << 16) | samplesV[position];
+                        Assert.Equal(actual[Array.IndexOf(values, value)], colorMap[((i / Width) * 64) + (i % Width)]);
+                    }
+                }
+
+                if (groups.Count is 2)
+                    break;
+
+                var best = (First: 0, Second: 1);
+                var bestError = getError(groups[0], groups[1], values, counts);
+                for (var i = 0; i < groups.Count - 1; i++)
+                {
+                    for (var j = i + 1; j < (areOrdered ? i + 2 : groups.Count); j++)
+                    {
+                        var error = getError(groups[i], groups[j], values, counts);
+                        if (error[0] * bestError[1] < bestError[0] * error[1])
+                            (best, bestError) = ((i, j), error);
+                    }
+                }
+
+                groups[best.First].AddRange(groups[best.Second]);
+                if (areOrdered)
+                {
+                    groups.RemoveAt(best.Second);
+                }
+                else
+                {
+                    groups[best.Second] = groups[^1];
+                    groups.RemoveAt(groups.Count - 1);
+                }
+            }
+        }
+
+        // The errors as fractions: a numerator and a denominator
+        static Int128[] GetValueError(List<int> first, List<int> second, uint[] values, int[] counts)
+        {
+            long firstWeight = first.Sum(i => counts[i]);
+            long secondWeight = second.Sum(i => counts[i]);
+            Int128 difference = (first.Sum(i => values[i] * (long)counts[i]) * secondWeight) - (second.Sum(i => values[i] * (long)counts[i]) * firstWeight);
+            return [difference * difference, firstWeight * secondWeight * (firstWeight + secondWeight)];
+        }
+
+        static Int128[] GetPairError(List<int> first, List<int> second, uint[] values, int[] counts)
+        {
+            // The means have 4 fractional bits
+            long firstWeight = first.Sum(i => counts[i]);
+            long secondWeight = second.Sum(i => counts[i]);
+            var differenceU = (first.Sum(i => (values[i] >> 16) * (long)counts[i]) * 16 / firstWeight) - (second.Sum(i => (values[i] >> 16) * (long)counts[i]) * 16 / secondWeight);
+            var differenceV = (first.Sum(i => (ushort)values[i] * (long)counts[i]) * 16 / firstWeight) - (second.Sum(i => (ushort)values[i] * (long)counts[i]) * 16 / secondWeight);
+            return [firstWeight * secondWeight * ((differenceU * differenceU) + (differenceV * differenceV)) / (firstWeight + secondWeight), 1];
+        }
+    }
+
+    [Fact]
+    public void TheSmoothingOfAColorMapOnlySkipsTheSamplesAmongTheirOwnColor()
+    {
+        const int Stride = 64;
+        var random = new Random(20270101);
+        for (var round = 0; round < 200; round++)
+        {
+            var width = 1 << random.Next(3, 7);
+            var height = 1 << random.Next(3, 7);
+            var map = new byte[Stride * Stride];
+            for (var i = random.Next(6); i > 0; i--)
+            {
+                map[(random.Next(height) * Stride) + random.Next(width)] = (byte)random.Next(8);
+            }
+
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 1; x <= width; x++)
+                {
+                    var count = Av1TileCoder.CountUniformSamples(map, x, y, width, height);
+                    Assert.True(x + count <= width);
+                    for (var i = x; i < x + count; i++)
+                    {
+                        Assert.Equal(1 << map[(y * Stride) + i], Av1TileCoder.GetNeighborColors(map, i, y, width, height));
+                    }
+                }
+            }
+        }
+
+        // A map of one color is skipped
+        Assert.Equal(48, Av1TileCoder.CountUniformSamples(new byte[Stride * Stride], 1, 1, 64, 64));
+    }
+
     [Fact]
     public void ThePaletteColorContextIsTheOneOfTheSpecification()
     {
@@ -1715,16 +1876,7 @@ public sealed class Av1EncoderRoundTripTests
         {
         }
 
-        Assert.True(encoder.Sequence.Use128x128Superblock);
         Assert.True(encoder.RestoredUnitCount > 0);
-        using (var sequence = new Av1Encoder(scope, settings with { StillPicture = false }))
-        using (var lossless = new Av1Encoder(scope, settings with { Lossless = true }))
-        using (var lower = new Av1Encoder(scope, settings with { Effort = 8 }))
-        {
-            Assert.False(sequence.Sequence.Use128x128Superblock);
-            Assert.False(lossless.Sequence.Use128x128Superblock);
-            Assert.False(lower.Sequence.Use128x128Superblock);
-        }
 
         var payload = encoder.Payload.ToArray();
         using var decoder = new Av1Decoder(scope);
@@ -2036,26 +2188,26 @@ public sealed class Av1EncoderRoundTripTests
     }
 
     [Theory]
-    [InlineData(9, 1001, 24, 8, "444", 60, 0, false)]
-    [InlineData(9, 1001, 20, 8, "444", 20, 25, false)]
-    [InlineData(9, 970, 22, 8, "420", 75, 60, false)]
-    [InlineData(9, 450, 133, 10, "400", 50, 60, false)]
-    [InlineData(9, 980, 20, 12, "422", 90, 0, false)]
-    [InlineData(9, 1001, 20, 8, "444", 50, 60, true)]
-    [InlineData(9, 450, 133, 10, "400", 70, 25, true)]
-    [InlineData(5, 1001, 24, 8, "444", 60, 0, false)]
-    [InlineData(5, 970, 22, 8, "420", 75, 60, false)]
-    [InlineData(6, 450, 133, 10, "400", 50, 60, false)]
-    [InlineData(7, 1001, 20, 8, "444", 20, 25, false)]
-    [InlineData(8, 980, 20, 12, "422", 90, 0, false)]
-    public void BlocksOfALossyScreenAreCopiedFromTheFrame(int effort, int width, int height, int bitDepth, string format, int quality, int changePeriod, bool fixedSequenceHeader)
+    [InlineData(9, 1001, 24, 8, "444", 60, 0)]
+    [InlineData(9, 1001, 20, 8, "444", 20, 25)]
+    [InlineData(9, 970, 22, 8, "420", 75, 60)]
+    [InlineData(9, 450, 133, 10, "400", 50, 60)]
+    [InlineData(9, 980, 20, 12, "422", 90, 0)]
+    [InlineData(9, 1001, 20, 8, "444", 50, 60)]
+    [InlineData(9, 450, 133, 10, "400", 70, 60)]
+    [InlineData(5, 1001, 24, 8, "444", 60, 0)]
+    [InlineData(5, 970, 22, 8, "420", 75, 60)]
+    [InlineData(6, 450, 133, 10, "400", 50, 60)]
+    [InlineData(7, 1001, 20, 8, "444", 20, 25)]
+    [InlineData(8, 980, 20, 12, "422", 90, 0)]
+    public void BlocksOfALossyScreenAreCopiedFromTheFrame(int effort, int width, int height, int bitDepth, string format, int quality, int changePeriod)
     {
-        var name = $"lossy-copy-e{effort}-{width}x{height}-{bitDepth}-{format}-q{quality}-{changePeriod}-{fixedSequenceHeader}";
+        var name = $"lossy-copy-e{effort}-{width}x{height}-{bitDepth}-{format}-q{quality}-{changePeriod}";
         var scope = AllocationScope.Create(ImageConfiguration.Default, name);
         var monochrome = format is "400";
         var subsamplingX = format is "420" or "422" ? 1 : 0;
         var subsamplingY = format is "420" ? 1 : 0;
-        var settings = new Av1EncoderSettings(width, height, bitDepth, monochrome, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: false, quality, effort, FixedSequenceHeader: fixedSequenceHeader);
+        var settings = new Av1EncoderSettings(width, height, bitDepth, monochrome, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: false, quality, effort);
         var planeCount = monochrome ? 1 : 3;
         var max = (1 << bitDepth) - 1;
 
@@ -2103,10 +2255,7 @@ public sealed class Av1EncoderRoundTripTests
             Assert.NotNull(frame);
             try
             {
-                // A frame whose blocks may be copies has no in-loop filter, and small superblocks, which leave more blocks to
-                // copy, unless the frames must have the same sequence header
-                Assert.Equal(fixedSequenceHeader, frame.Sequence.Use128x128Superblock);
-                Assert.Equal(fixedSequenceHeader, encoder.Sequence.Use128x128Superblock);
+                // A frame whose blocks may be copies has no in-loop filter
                 Assert.True(frame.Header.AllowIntrabc, $"{name}: the frame does not allow intra block copy");
                 Assert.False(frame.Header.CodedLossless);
                 Assert.False(frame.Header.UsesLr);
@@ -2130,8 +2279,7 @@ public sealed class Av1EncoderRoundTripTests
                 Assert.True(decoder.Tools.HasFlag(Av1Tools.IntraBlockCopy), $"{name}: no block is a copy");
         }
 
-        // Large superblocks leave few blocks to copy in a frame that is not much higher than one of them
-        Assert.True(fixedSequenceHeader ? sizes[1] < sizes[0] : sizes[1] * 5 < sizes[0] * 4, $"{name}: {sizes[1]} bytes when the page repeats, {sizes[0]} bytes otherwise");
+        Assert.True(sizes[1] * 5 < sizes[0] * 4, $"{name}: {sizes[1]} bytes when the page repeats, {sizes[0]} bytes otherwise");
     }
 
     [Theory]

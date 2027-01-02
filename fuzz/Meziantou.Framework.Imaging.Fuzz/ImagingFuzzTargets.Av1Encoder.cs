@@ -170,6 +170,10 @@ public static partial class ImagingFuzzTargets
         yield return ("similar-effort-7", [0x3E, 30, 0xBF, 19, 28 | 0x60, .. page]);
         yield return ("shades-effort-5", [0x1A, 50, 127, 71, 28, .. shades]);
         yield return ("shades-effort-7", [0x3E, 50, 127, 71, 28, .. shades]);
+        yield return ("similar-420", [0x11, 35, 31, 15, 20 | 0x40, .. page]);
+        yield return ("similar-444-low-quality", [0x31, 5, 31, 15, 11 | 0x20, .. page]);
+        yield return ("shades-gray-12-bits", [0x81, 30, 31, 15, 28, .. shades]);
+        yield return ("shades-422-10-bits", [0x61, 20, 31, 15, 28 | 0x20, .. shades]);
         yield return ("flat", [0x31, 50, 33, 46, 0, 128]);
     }
 }

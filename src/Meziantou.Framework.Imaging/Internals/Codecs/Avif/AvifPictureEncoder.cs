@@ -33,8 +33,7 @@ internal sealed class AvifPictureEncoder : HeifPictureEncoder
             settings.KeyFrameInterval,
             settings.MaxDegreeOfParallelism,
             tileColsLog2,
-            tileRowsLog2,
-            FixedSequenceHeader: settings.GridTile));
+            tileRowsLog2));
         Description = new AvifStreamDescription(_encoder.Sequence);
 
         // The search of the highest effort for a still picture is worth samples that cost a few more bits

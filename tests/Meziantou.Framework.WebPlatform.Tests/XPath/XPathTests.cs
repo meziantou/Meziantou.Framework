@@ -1287,6 +1287,18 @@ public sealed class XPathTests
         Assert.Equal(expected, Enumerable.Range(0, (int)result.SnapshotLength).Select(i => result.SnapshotItem((uint)i)!));
     }
 
+    // The result of a subtraction or of a negation is a position, not a condition
+    [Theory]
+    [InlineData("//*//*[.-1]", "b c d")]
+    [InlineData("//*//*[--1]", "b e")]
+    [InlineData("//*//*[-@n]", "c e")]
+    public void NestedDescendants_WithAPositionComputedFromANode(string expression, string expected)
+    {
+        var document = XmlDocumentParser.ParseDocument("<a><b n='1'>2</b><c n='-2'>3</c><d><e n='-1'>4</e></d></a>");
+        var result = document.Evaluate(expression, document, type: XPathResult.OrderedNodeSnapshotType);
+        Assert.Equal(expected, string.Join(' ', Enumerable.Range(0, (int)result.SnapshotLength).Select(i => result.SnapshotItem((uint)i)!.NodeName)));
+    }
+
     [Theory(DisableParallelization = true)]
     [InlineData("count(//div//div)", 29_999)]
     [InlineData("count(//div//div//div[@id])", 1)]

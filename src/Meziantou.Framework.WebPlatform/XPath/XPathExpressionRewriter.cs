@@ -583,7 +583,7 @@ internal static class XPathExpressionRewriter
             if (kind is PredicateKind.None && (char.IsAsciiDigit(expression[start]) || (isCall && path is "last" or "position")))
                 return PredicateKind.Position;
 
-            if (path.IsEmpty || char.IsAsciiDigit(path[0]) || (path[0] is '.' && path.Length > 1 && char.IsAsciiDigit(path[1])))
+            if (!IsPath(path))
                 return PredicateKind.Unknown;
 
             if (isCall && path is "contains" or "starts-with" or "not" or "boolean")
@@ -627,6 +627,35 @@ internal static class XPathExpressionRewriter
         }
 
         return kind;
+    }
+
+    /// <summary>
+    /// Whether the characters of a path (names, <c>.</c>, <c>@</c>, <c>/</c> and <c>:</c>) are a path: a number (<c>.5</c>), and
+    /// an operation, after a step that is not a name (<c>.-1</c>) or before the path (<c>-a</c>), have the same characters.
+    /// </summary>
+    private static bool IsPath(ReadOnlySpan<char> text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            // The start of a name or of an abbreviated step
+            if (!IsNameChar(text[i]) || (i > 0 && IsNameChar(text[i - 1])))
+                continue;
+
+            if (text[i] is '.')
+            {
+                var end = text[i..].StartsWith("..") ? i + 2 : i + 1;
+                if (end < text.Length && text[end] is not '/')
+                    return false;
+
+                i = end - 1;
+            }
+            else if (!IsNameStart(text[i]))
+            {
+                return false;
+            }
+        }
+
+        return !text.IsEmpty;
     }
 
     /// <summary>Returns the index that follows a literal.</summary>

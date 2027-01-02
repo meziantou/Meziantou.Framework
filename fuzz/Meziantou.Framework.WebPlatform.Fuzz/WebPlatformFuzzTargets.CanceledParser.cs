@@ -62,8 +62,11 @@ public static partial class WebPlatformFuzzTargets
             // (the external scripts can run at another moment)
             var document = context.Window.Document;
             FuzzAssert.Equal(DocumentReadyState.Complete, document.ReadyState, "The document is loaded");
-            engine.Scripts.Sort(StringComparer.Ordinal);
-            return (string.Join('\n', engine.Scripts), string.Concat(document.ChildNodes.Select(static node => XmlSerialization.Serialize(node, requireWellFormed: false))));
+
+            // The parser moves the elements of the misnested formatting elements, and an iframe that moves is loaded again. Whether its
+            // first document runs its scripts before that depends on when the parser is canceled: the unloaded documents are ignored.
+            var loadedScripts = engine.Scripts.Where(static script => script.Document.BrowsingContext is not null).Select(static script => script.Text).Order(StringComparer.Ordinal);
+            return (string.Join('\n', loadedScripts), string.Concat(document.ChildNodes.Select(static node => XmlSerialization.Serialize(node, requireWellFormed: false))));
 
             void Run(Func<CancellationToken, Task> run)
             {
@@ -155,7 +158,7 @@ public static partial class WebPlatformFuzzTargets
         private readonly Queue<Action> _microtasks = new();
         private int _depth;
 
-        public List<string> Scripts { get; } = [];
+        public List<(string Text, Document Document)> Scripts { get; } = [];
 
         public CancellationTokenSource? Source { get; set; }
 
@@ -167,7 +170,7 @@ public static partial class WebPlatformFuzzTargets
 
         protected internal override object? ExecuteClassicScript(ClassicScript script)
         {
-            Scripts.Add(script.SourceText);
+            Scripts.Add((script.SourceText, ((Window)script.Global).Document));
             if (cancelEvery > 0 && Scripts.Count % cancelEvery == 0)
             {
                 Source!.Cancel();

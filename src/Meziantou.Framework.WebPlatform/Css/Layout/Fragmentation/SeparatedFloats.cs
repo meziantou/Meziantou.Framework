@@ -86,7 +86,7 @@ internal sealed class SeparatedFloats
         var requests = _requests;
         _requests = null;
         var changed = false;
-        Visit(flow, map, (extent, _) =>
+        Visit(flow, map, (extent, _, _) =>
         {
             var box = extent.Fragment.Box;
             if (extent.Flow.GetFloatMap(extent.Fragment) is not null)
@@ -142,10 +142,15 @@ internal sealed class SeparatedFloats
             return pushed;
 
         var changed = false;
-        Visit(flow, map, (extent, extentMap) =>
+        Visit(flow, map, (extent, extentMap, isNested) =>
         {
             var box = extent.Fragment.Box;
-            if (!extent.IsSeparated || extent.Flow.GetDefiniteBox(extent.Fragment) is not { IsBoxDone: true, IsPushRequested: false, Map: { } floatMap } item)
+            if (!extent.IsSeparated || extent.Flow.GetDefiniteBox(extent.Fragment) is not { IsBoxDone: true, Map: { } floatMap } item)
+                return;
+
+            // (the end of a float that must be pushed is known once it is pushed. A float of a nested multi-column container that is not
+            // pushed, because it would fit in a taller column, is broken where it is: the next floats are after its end in the next column)
+            if (item.IsPushRequested && (pushed || !isNested || item.EndIndex <= floatMap.Map(item.Start).Index))
                 return;
 
             var shift = 0d;
@@ -209,8 +214,8 @@ internal sealed class SeparatedFloats
         return changed;
     }
 
-    /// <summary>Visits the floats of a strip and of its nested multi-column containers, with the breaks of their flow.</summary>
-    private static void Visit(FragmentationFlow flow, FlowMap map, Action<FloatExtent, FlowMap> action)
+    /// <summary>Visits the floats of a strip and of its nested multi-column containers, with the breaks of their flow, and whether they are in a nested container.</summary>
+    private static void Visit(FragmentationFlow flow, FlowMap map, Action<FloatExtent, FlowMap, bool> action, bool isNested = false)
     {
         if (flow.Floats is { } floats)
         {
@@ -218,7 +223,7 @@ internal sealed class SeparatedFloats
             {
                 if ((extent.Flow.OwnerItem is { } owner ? owner.Map : map) is { } extentMap)
                 {
-                    action(extent, extentMap);
+                    action(extent, extentMap, isNested);
                 }
             }
         }
@@ -230,7 +235,7 @@ internal sealed class SeparatedFloats
         {
             if (item.Nested is { } nested)
             {
-                Visit(nested.Flow, nested.Map, action);
+                Visit(nested.Flow, nested.Map, action, isNested: true);
             }
         }
     }

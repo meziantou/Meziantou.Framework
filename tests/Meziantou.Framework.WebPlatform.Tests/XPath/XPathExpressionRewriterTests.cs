@@ -156,6 +156,12 @@ public sealed class XPathExpressionRewriterTests
     [InlineData("//a//b[@c][1]", "//a//b[@c][1]")]
     [InlineData("//a//b[string-length(@c)]", "//a//b[string-length(@c)]")]
     [InlineData("//a//b[not(position() = 1)]", "//a//b[not(position() = 1)]")]
+    [InlineData("//a//b[.-1]", "//a//b[.-1]")]
+    [InlineData("//a//b[c -1]", "//a//b[c -1]")]
+    [InlineData("//a//b[-c]", "//a//b[-c]")]
+    [InlineData("//a//b[--1]", "//a//b[--1]")]
+    [InlineData("//a//b[c-d]", F + "descendants(//a,'b')/self::node()[c-d]")]
+    [InlineData("//a//b[.]", F + "descendants(//a,'b')/self::node()[.]")]
     [InlineData("//a//b[@c", "//a//b[@c")]
     // The namespaces are resolved when the expression is compiled, and the other axes are not replaced
     [InlineData("//a//x:b", "//a//x:b")]

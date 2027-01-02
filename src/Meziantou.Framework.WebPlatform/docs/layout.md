@@ -3182,7 +3182,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     fragmentainer when the breaks before it change). A strip whose floats all fit is laid out once.
   - The floats of a nested multi-column container are pushed the same way to its next column (or to its first column in the next
     outer fragmentainer): its strip is laid out again with the one of the outermost context (`SeparatedFloats.NestedPushes`). A
-    float that fits in what remains of the outer fragmentainer, but not in the shorter columns that the balancing gives, is not pushed.
+    float that fits in what remains of the outer fragmentainer, but not in the shorter columns that the balancing gives, is not pushed:
+    it is broken where it is, and the next floats start below its end in the next column (`SeparatedFloats.UpdateEnds`).
   - The lines of a float and the ones of the content beside it may not be aligned (another line height, a border, a margin): a
     break between two lines of the content is inside a line of the float. When such a break is the one that the
     fragmentainer would take, when nothing else fits, or when the break truncates a gap of the content beside a line of the float, the

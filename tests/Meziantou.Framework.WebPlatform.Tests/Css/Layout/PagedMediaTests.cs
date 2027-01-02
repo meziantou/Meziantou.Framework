@@ -3930,6 +3930,23 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Fact]
+    public void Pages_FloatIsNotOverTheLastLineOfTheFloatBrokenBeforeItInBalancedColumns()
+    {
+        // The only line of the third float does not fit in the first column, but the float would fit in a taller column: it is not pushed,
+        // and its line is at the start of the second column. The next float is below this line
+        var document = Parse($$""""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 65px } .r { float: right; width: 60px }</style>
+            <div style='height: 56px'></div>
+            <div style='columns: 2; column-gap: 0'>{{ExpandLineRanges("""
+            <div style='padding-top: 3px'><div class=l style='line-height: 13px'>f0-0</div><div class=l style='line-height: 11px; padding-top: 13px'>g0-9</div><p style='margin: 3px 0'>t0-8</p></div>
+            <div class=r style='line-height: 12px; padding-top: 12px'>u0-0</div><div class=r style='line-height: 11px; padding-top: 1px'>v0-7</div><p style='margin: 5px 0'>t0-8</p>
+            """)}}</div>
+            """");
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 195, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Contains(" u0-0@0:340,57 v0-0@0:340,69 ", GetLineRanges(session.GetPages()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Pages_FloatNotAlignedWithTheTextIsNotRepeatedInAPageOfAnotherWidth()
     {
         // The float and the text beside it continue in the second page, which is narrower: the content of the page keeps the layout

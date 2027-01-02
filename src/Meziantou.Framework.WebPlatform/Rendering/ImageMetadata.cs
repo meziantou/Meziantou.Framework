@@ -763,8 +763,10 @@ internal static class ImageMetadata
                 }
             }
         }
-        catch (InvalidDataException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
+            // The source is in memory: an IOException is the one of ZLibStream for the errors that are not in the compressed
+            // data, such as a preset dictionary
             return null;
         }
 

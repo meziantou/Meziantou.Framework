@@ -104,6 +104,20 @@ public sealed class SvgMinifyFormatterTests
         Assert.Equal(expected, Minify(svg));
     }
 
+    // The adjacent text nodes are a single text when the markup is parsed again: they are escaped as one
+    [Theory]
+    [InlineData("<![CDATA[a<<<<<]]>b&lt;c", "<![CDATA[a<<<<<b<c]]>")]
+    [InlineData("<![CDATA[a<]]>b&lt;<!-- c --><![CDATA[<<<]]>", "<![CDATA[a<b<<<<]]>")]
+    [InlineData("<![CDATA[]]>le><![CDATA[a>b>]]>", "le>a>b>")]
+    [InlineData("<![CDATA[a<]]>b", "a&lt;b")]
+    [InlineData("<![CDATA[]]]]><![CDATA[>]]>", "]]&gt;")]
+    public void Minify_AdjacentTexts(string content, string expected)
+    {
+        expected = $"<svg {Ns}><style>{expected}</style></svg>";
+        Assert.Equal(expected, Minify($"<svg {Ns}><style>{content}</style></svg>"));
+        Assert.Equal(expected, Minify(expected));
+    }
+
     [Theory]
     [InlineData("M 10,10 l 5,5 5,5", "M10 10l5 5 5 5")]
     [InlineData("M0 0L10 10", null)]

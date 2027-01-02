@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Collections.Frozen;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Formatting;
@@ -87,52 +88,51 @@ public sealed partial class SvgMinifyFormatter
             Output.Write(quote);
         }
 
+        /// <summary>
+        /// Writes the text nodes that follow each other as a single text: they are merged when the markup is parsed again (the
+        /// comments between them are removed), so the shortest form is the one of the merged text.
+        /// </summary>
         protected override void WriteText(Text text)
         {
             ArgumentNullException.ThrowIfNull(text);
-            var precedingBrackets = CountPrecedingWrittenBrackets(text);
             if (text.ParentNode is Element parent && CurrentMinifier.GetFormattedStyleSheet(parent) is { } css)
             {
-                WriteCharacterData(css, precedingBrackets);
+                WriteCharacterData(css);
                 return;
             }
 
-            WriteCharacterData(text.Data, precedingBrackets);
-        }
+            // The text is already written with the previous one
+            if (GetWrittenSibling(text, static node => node.PreviousSibling) is Text)
+                return;
 
-        /// <summary>
-        /// Returns the number of "]" (at most 2) at the end of the text nodes written right before the text. The text nodes are
-        /// merged when the markup is parsed again (the comments between them are removed), so a "&gt;" at the start of the text
-        /// may end a "]]&gt;" sequence.
-        /// </summary>
-        private int CountPrecedingWrittenBrackets(Text text)
-        {
-            var count = 0;
-            for (var sibling = text.PreviousSibling; sibling is not null && count < 2; sibling = sibling.PreviousSibling)
+            if (GetWrittenSibling(text, static node => node.NextSibling) is not Text next)
             {
-                if (!ShouldWrite(sibling))
-                    continue;
-
-                if (sibling is not Text previousText)
-                    break;
-
-                var data = previousText.Data;
-                var index = data.Length - 1;
-                while (index >= 0 && count < 2 && data[index] == ']')
-                {
-                    count++;
-                    index--;
-                }
-
-                if (index >= 0)
-                    break;
+                WriteCharacterData(text.Data);
+                return;
             }
 
-            return count;
+            var data = new StringBuilder(text.Data);
+            for (Text? current = next; current is not null; current = GetWrittenSibling(current, static node => node.NextSibling) as Text)
+            {
+                data.Append(current.Data);
+            }
+
+            WriteCharacterData(data.ToString());
+        }
+
+        private Node? GetWrittenSibling(Node node, Func<Node, Node?> getSibling)
+        {
+            var sibling = getSibling(node);
+            while (sibling is not null && !ShouldWrite(sibling))
+            {
+                sibling = getSibling(sibling);
+            }
+
+            return sibling;
         }
 
         /// <summary>Writes a text as escaped text or as a CDATA section, whichever is shorter.</summary>
-        private void WriteCharacterData(string data, int precedingBrackets)
+        private void WriteCharacterData(string data)
         {
             var escapedLength = data.Length;
             for (var i = 0; i < data.Length; i++)
@@ -184,14 +184,8 @@ public sealed partial class SvgMinifyFormatter
 
             Output.Write(span);
 
-            // "]]>" is not allowed in the text: the ">" that follows "]]" is escaped, including the "]" that end the text nodes
-            // written right before the text
-            bool MustEscapeGreaterThan(string data, int index) => index switch
-            {
-                0 => precedingBrackets >= 2,
-                1 => data[0] == ']' && precedingBrackets >= 1,
-                _ => data[index - 1] == ']' && data[index - 2] == ']',
-            };
+            // "]]>" is not allowed in the text: the ">" that follows "]]" is escaped
+            static bool MustEscapeGreaterThan(string data, int index) => index >= 2 && data[index - 1] == ']' && data[index - 2] == ']';
         }
 
         protected override void WriteProcessingInstruction(ProcessingInstruction processingInstruction)

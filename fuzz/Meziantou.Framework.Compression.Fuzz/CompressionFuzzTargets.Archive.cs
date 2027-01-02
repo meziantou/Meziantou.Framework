@@ -21,7 +21,7 @@ public static partial class CompressionFuzzTargets
     private static string[] ArchiveSeedFiles =>
     [
         "TestData/Zip/deflate.zip", "TestData/Zip/sfx.zip", "TestData/SevenZip/lzma2.7z", "TestData/Rar/generated-rar4-stored.rar",
-        "TestData/Rar/generated-rar5-compressed.rar", "TestData/Zip/split-infozip.zip",
+        "TestData/Rar/generated-rar5-compressed.rar", "TestData/Zip/split-infozip.zip", "TestData/Zpaq/versions.zpaq",
     ];
 
     // Written as FuzzText encodes bytes: a byte from 0x80 that is not part of UTF-8 is the unpaired surrogate U+DC00 + byte
@@ -29,7 +29,7 @@ public static partial class CompressionFuzzTargets
     FuzzDictionary.Binary([
         "PK\u0003\u0004", "PK\u0005\u0006", "7z\u00BC\u00AF'\u001C", "Rar!\u001A\u0007\u0000", "Rar!\u001A\u0007\u0001\u0000", "BZh9",
         "\u00FD7zXZ\u0000", "(\u00B5/\u00FD", "P*M\u0018", "LZIP", "\u001F\u008B", "\u001F\u009D", "ustar\u0000", "ustar  \u0000", "MZ",
-        "././@LongLink", "PaxHeader", "path=", "linkpath=", "size=", "mtime=", "atime=", "ctime=", "LIBARCHIVE.creationtime=",
+        "7kSt\u00A01\u0083\u00D3\u008C\u00B2(\u00B0\u00D3zPQ\u0002\u0001", "././@LongLink", "PaxHeader", "path=", "linkpath=", "size=", "mtime=", "atime=", "ctime=", "LIBARCHIVE.creationtime=",
         "GNU.sparse.map=", "GNU.sparse.name=", "GNU.sparse.size=", "GNU.sparse.realsize=", "GNU.sparse.offset=", "GNU.sparse.numbytes=",
         "GNU.sparse.major=1\n", "GNU.sparse.minor=0\n",
     ]);

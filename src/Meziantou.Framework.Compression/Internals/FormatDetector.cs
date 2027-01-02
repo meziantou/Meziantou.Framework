@@ -3,6 +3,7 @@ using System.IO.Compression;
 using Meziantou.Framework.Compression.Internals.GZip;
 using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.SevenZip;
+using Meziantou.Framework.Compression.Internals.Zpaq;
 using Meziantou.Framework.Compression.Internals.Zstandard;
 
 namespace Meziantou.Framework.Compression.Internals;
@@ -78,6 +79,9 @@ internal static class FormatDetector
         if (header.StartsWith("Rar!\u001A\u0007\u0000"u8) || header.StartsWith("Rar!\u001A\u0007\u0001\u0000"u8))
             return (ArchiveFormat.Rar, CompressionFormat.None);
 
+        if (IsZpaqHeader(header))
+            return (ArchiveFormat.Zpaq, CompressionFormat.None);
+
         if (header.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x8B]))
             return (ArchiveFormat.Unknown, CompressionFormat.GZip);
 
@@ -111,6 +115,17 @@ internal static class FormatDetector
             return (ArchiveFormat.Unknown, CompressionFormat.Lzma);
 
         return (ArchiveFormat.Unknown, CompressionFormat.None);
+    }
+
+    /// <summary>Gets whether the data start with a block of ZPAQ, with or without a locator tag: its level, then the type of its programs.</summary>
+    private static bool IsZpaqHeader(ReadOnlySpan<byte> header)
+    {
+        if (header.StartsWith(ZpaqBlockReader.LocatorTag))
+        {
+            header = header[ZpaqBlockReader.LocatorTag.Length..];
+        }
+
+        return header.Length >= 5 && header.StartsWith(ZpaqBlockReader.BlockSignature) && header[3] is (1 or 2) && header[4] is 1;
     }
 
     /// <summary>Gets whether a block is a tar header: the ustar magic, or a valid checksum (V7 archives).</summary>

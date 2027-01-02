@@ -17,4 +17,7 @@ public enum ArchiveFormat
 
     /// <summary>A tar archive (.tar), possibly compressed (see <see cref="CompressionFormat"/>).</summary>
     Tar,
+
+    /// <summary>A ZPAQ archive (.zpaq). An encrypted archive has no signature: it is not detected.</summary>
+    Zpaq,
 }

@@ -9,11 +9,13 @@ A .NET library, written in C# only, that reads and writes the archive formats an
   encryption, solid blocks, multi-volume archives) with `SevenZipArchive` and `SevenZipFile`; read and write (.NET 11) the
   Zstandard method of the forks of 7-Zip, which the official 7-Zip cannot extract
 - **RAR**: read RAR5 and RAR 2.0 to 4.x archives (solid, multi-volume, encrypted, self-extracting) with `RarArchive` and `RarFile`
+- **ZPAQ**: read the archives of the zpaq backup tool, and the previous versions of their files (every compression method,
+  encrypted, multi-part, streaming) with `ZpaqArchive` and `ZpaqFile`
 - **zip**: read the archives that `System.IO.Compression.ZipArchive` cannot (BZip2, LZMA, PPMd, XZ, Zstandard, Shrink, Reduce,
   Implode, WinZip AES, ZipCrypto, split archives) with `ZipArchive` and `ZipFile`
 - **zip writing**: create and update zip archives compressed with Stored, Deflate, BZip2, LZMA, PPMd, XZ or Zstandard (.NET 11),
   encrypted with WinZip AES or ZipCrypto, with zip64, to seekable or non-seekable streams
-- **Any archive**: open zip, 7z, RAR and tar archives (compressed with gzip, bzip2, XZ, LZMA, lzip, Zstandard or Unix
+- **Any archive**: open zip, 7z, RAR, ZPAQ and tar archives (compressed with gzip, bzip2, XZ, LZMA, lzip, Zstandard or Unix
   compress) whose format is detected from their content with `ArchiveFile`, or read them forward only from a stream that
   is not seekable with `ArchiveReader`
 - **Streams**: `XzStream`, `LzmaStream`, `LZipStream` and `BZip2Stream` compress and decompress like `GZipStream`;

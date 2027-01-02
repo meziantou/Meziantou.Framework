@@ -81,6 +81,7 @@ namespace Meziantou.Framework.Compression
         SevenZip = 2,
         Rar = 3,
         Tar = 4,
+        Zpaq = 5,
     }
 
     public readonly struct ArchiveFormatInfo : System.IEquatable<Meziantou.Framework.Compression.ArchiveFormatInfo>
@@ -690,5 +691,59 @@ namespace Meziantou.Framework.Compression
         public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZipArchive> OpenAsync(string archiveFileName, System.IO.Compression.ZipArchiveMode mode, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.ZipCompressionOptions? compressionOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.Compression.ZipArchive OpenRead(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZipArchive> OpenReadAsync(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+    }
+
+    public sealed class ZpaqArchive : Meziantou.Framework.Compression.Archive
+    {
+        public new System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Compression.ZpaqArchiveEntry> Entries { get => throw null; }
+        public override Meziantou.Framework.Compression.ArchiveFormat Format { get => throw null; }
+        public bool IsEncrypted { get => throw null; }
+        public bool IsIndex { get => throw null; }
+        public Meziantou.Framework.Compression.ZpaqArchiveVersion? Version { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Compression.ZpaqArchiveVersion> Versions { get => throw null; }
+        public ZpaqArchive(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, bool leaveOpen = false) { }
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZpaqArchive> CreateAsync(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, bool leaveOpen = false, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        protected override void Dispose(bool disposing) { }
+        public new Meziantou.Framework.Compression.ZpaqArchiveEntry? GetEntry(string entryName) => throw null;
+    }
+
+    public sealed class ZpaqArchiveEntry : Meziantou.Framework.Compression.ArchiveEntry
+    {
+        public Meziantou.Framework.Compression.ZpaqArchive Archive { get => throw null; }
+        public override System.IO.FileAttributes? Attributes { get => throw null; }
+        public override long CompressedLength { get => throw null; }
+        public override string FullName { get => throw null; }
+        public override bool IsDirectory { get => throw null; }
+        public override bool IsEncrypted { get => throw null; }
+        public override System.DateTimeOffset? LastWriteTime { get => throw null; }
+        public override long Length { get => throw null; }
+        public override System.IO.UnixFileMode? UnixFileMode { get => throw null; }
+        internal ZpaqArchiveEntry() { }
+        public override System.IO.Stream Open() => throw null;
+    }
+
+    public sealed class ZpaqArchiveVersion
+    {
+        public long CompressedSize { get => throw null; }
+        public System.DateTimeOffset Date { get => throw null; }
+        public int Number { get => throw null; }
+        internal ZpaqArchiveVersion() { }
+        public override string ToString() => throw null;
+    }
+
+    public static class ZpaqFile
+    {
+        public static void ExtractToDirectory(string sourceArchiveFileName, string destinationDirectoryName, Meziantou.Framework.Compression.ArchiveExtractionOptions extractionOptions, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null) { }
+        public static void ExtractToDirectory(string sourceArchiveFileName, string destinationDirectoryName, bool overwriteFiles = false, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null) { }
+        public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, Meziantou.Framework.Compression.ArchiveExtractionOptions extractionOptions, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, bool overwriteFiles = false, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static Meziantou.Framework.Compression.ZpaqArchive OpenRead(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZpaqArchive> OpenReadAsync(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+    }
+
+    public sealed class ZpaqReaderOptions
+    {
+        public System.DateTimeOffset? UntilDate { get => throw null; set { } }
+        public int? Version { get => throw null; set { } }
     }
 }

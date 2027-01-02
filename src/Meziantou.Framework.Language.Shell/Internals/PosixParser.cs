@@ -728,7 +728,8 @@ internal sealed partial class PosixParser
 
         var operatorToken = ReadOperatorToken(kind, length);
 
-        AccumulateInlineTrivia();
+        // The operator ends the word in front of it, so a `#` right after it starts a comment.
+        AccumulateTrivia(static lexer => lexer.ReadInlineTrivia(startsWord: true));
         ShellWordSyntax? target = null;
         var targetStart = _lexer.Position;
         if (!_lexer.IsAtEnd && (!PosixLexer.IsWordBoundary(_lexer.Current) || IsAtProcessSubstitution()))

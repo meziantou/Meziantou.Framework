@@ -63,6 +63,11 @@ public static class ShellFuzzTargets
                 FuzzAssert.True(ReferenceEquals(hereDocument, redirection.HereDocument), "The redirection of a here-document does not lead back to it");
             }
 
+            if (dialect.Family == ShellDialectFamily.Posix && node is ShellRedirectionSyntax { Target: { } target })
+            {
+                FuzzAssert.False(target.ToString() is ['#', ..], $"The comment {FuzzAssert.Format(target.ToString())} is the target of a redirection");
+            }
+
             if (node is ShellWordSyntax word && word.ToString().AsSpan().IndexOfAny("{*?[(<~") < 0)
             {
                 FuzzAssert.False(word.HasUnquotedPattern, $"The word {FuzzAssert.Format(word.ToString())} holds no pattern");
@@ -500,6 +505,7 @@ public static class ShellFuzzTargets
             "cat <<$'A\\0B'\nx\nA\ny\nA\0B\nz; echo $(cat <<$'\\qE'\nqE\n\\qE\n) $(cat <<$'E\\C-a')\nE\u0001\n",
             "echo [$a] file[$i] [\"$a\"] [$((1))] [!${a}] []$a] ['$a'] [\\$a] [$'\\'$a'] [a$] `echo [\\$a] [\\\\$a]`",
             "echo a{b},c{d} {a},b} {a}{b,c} x{a,{b}} {a..} {1..3} {a}..{b} {{,a} {a{b,c}; P=x:~ cmd a:~ b=c:~/d host:~/e",
+            "echo >#a\necho 2>>#b\ncat <<-#c\ncat <<<#d\necho &>#e >!#f >a#b >\\#g >\\\n#h",
             "echo @(a|$b) (x|$a) *($a) *(.) ?(a$((i + 1))) [$\\\na]; b=([1 + $a]=x); case x in @(x|$a)) ;; [$a]) ;; esac",
         ];
         for (var index = 0; index < posixScripts.Length; index++)

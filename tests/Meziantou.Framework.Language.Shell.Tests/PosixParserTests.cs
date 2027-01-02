@@ -1265,6 +1265,52 @@ public sealed class PosixParserTests
     }
 
     [Theory]
+    [InlineData("echo >#note", ">")]
+    [InlineData("echo <#n", "<")]
+    [InlineData("echo >>#n", ">>")]
+    [InlineData("echo >|#n", ">|")]
+    [InlineData("echo >&#n", ">&")]
+    [InlineData("echo 2>#n", ">")]
+    [InlineData("echo >\\\n#n", ">")]
+    [InlineData("cat <<#x", "<<")]
+    [InlineData("cat <<-#x", "<<-")]
+    [InlineData("cat <<<#x", "<<<", "sh")]
+    [InlineData("echo &>#x", "&>", "sh")]
+    [InlineData("echo &>>#x", "&>>", "sh")]
+    [InlineData("echo >!#x", ">!", "sh", "bash")]
+    public void CommentAfterARedirectionOperator_IsNotItsTarget(string text, string expectedOperator, params string[] exceptDialects)
+    {
+        foreach (var dialect in new[] { "sh", "bash", "zsh" }.Except(exceptDialects, StringComparer.Ordinal))
+        {
+            foreach (var script in new[] { text, text + "\nnext a" })
+            {
+                var tree = ParseDialect(script, dialect);
+                Assert.Equal(script, tree.GetRoot().ToFullString());
+                Assert.Equal("SHELL0004", Assert.Single(tree.GetDiagnostics()).Id);
+
+                var redirection = Assert.Single(tree.GetRoot().DescendantNodes().OfType<ShellRedirectionSyntax>());
+                Assert.Equal(expectedOperator, redirection.OperatorToken.Text);
+                Assert.Null(redirection.Target);
+                Assert.Contains(tree.GetRoot().DescendantTrivia(), trivia => trivia.Kind() == SyntaxKind.SingleLineCommentTrivia);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("echo >a#b", "a#b")]
+    [InlineData("echo >\\#x", "#x")]
+    [InlineData("echo >'#x'", "#x")]
+    [InlineData("echo > a#b", "a#b")]
+    public void HashInTheTargetOfARedirection_IsNotAComment(string text, string expectedTarget)
+    {
+        foreach (var dialect in new[] { "sh", "bash", "zsh" })
+        {
+            var redirection = Assert.Single(ParsesWithoutDiagnostics(text, dialect).GetRoot().DescendantNodes().OfType<ShellRedirectionSyntax>());
+            Assert.Equal(expectedTarget, redirection.Target!.Value);
+        }
+    }
+
+    [Theory]
     [InlineData("a=$(( foo bar ))")]
     [InlineData("(( foo bar ))")]
     [InlineData("a=$[ foo bar ]")]

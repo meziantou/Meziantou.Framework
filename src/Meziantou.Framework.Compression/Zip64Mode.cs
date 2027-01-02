@@ -11,6 +11,9 @@ public enum Zip64Mode
     /// Info-ZIP, <see cref="System.IO.Compression.ZipArchive"/>, <see cref="ZipArchive"/>), but which the
     /// specification announces with a zip64 extra field in the local header: use <see cref="Always"/> when an entry of more
     /// than 4 GiB written to a stream that is not seekable must be read forward only by other tools.
+    /// The zip64 end of central directory record is also written when the bytes before the end of central directory record
+    /// could be read as its locator: the last comment or extra field of the archive ends with such bytes, or an archive
+    /// without entries follows other data.
     /// </summary>
     Auto,
 

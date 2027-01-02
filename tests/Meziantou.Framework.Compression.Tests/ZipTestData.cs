@@ -156,6 +156,130 @@ internal static class ZipTestData
         });
     }
 
+    /// <summary>
+    /// Creates a small zip archive (an entry "nested.txt") that ends with its zip64 records, without an end of central
+    /// directory record, to store at a position of another archive: at the end of the comment or of an extra field of its last
+    /// entry. Every byte is less than 0x80, so that it can be a comment.
+    /// </summary>
+    public static byte[] CreateNestedZip64Archive(long position)
+    {
+        var name = "nested.txt"u8;
+        var content = Enumerable.Range(0, 1000).Select(i => Encoding.ASCII.GetBytes("nested " + i)).First(data => IsAscii(System.IO.Hashing.Crc32.HashToUInt32(data)));
+        var crc = System.IO.Hashing.Crc32.HashToUInt32(content);
+        for (var padding = 0; ; padding++)
+        {
+            var local = position + padding;
+            var central = local + 30 + name.Length + content.Length;
+            var record = central + 46 + name.Length;
+            if (!IsAscii(local) || !IsAscii(central) || !IsAscii(record))
+                continue;
+
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            writer.Write(new byte[padding]);
+            WriteEntry(writer, name, content, crc);
+            WriteCentralRecord(writer, name, content, crc, (uint)local, extra: [], comment: []);
+            WriteZip64EndRecords(writer, count: 1, record - central, central, record);
+            return stream.ToArray();
+        }
+
+        static bool IsAscii(long value) => (value & 0x80808080) is 0;
+    }
+
+    /// <summary>
+    /// Creates an archive byte by byte, as another tool may write it: an entry "real.txt" with an extra field or a comment
+    /// that is created from its position, and optionally the zip64 records of the archive.
+    /// </summary>
+    public static byte[] CreateArchiveWithNestedRecords(Func<long, byte[]> createNested, bool inExtraField, bool zip64, byte[]? prefix = null)
+    {
+        var name = "real.txt"u8;
+        var content = "real"u8.ToArray();
+        var crc = System.IO.Hashing.Crc32.HashToUInt32(content);
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(prefix ?? []);
+        var local = stream.Position;
+        WriteEntry(writer, name, content, crc);
+        var central = stream.Position;
+        var nested = createNested(central + 46 + name.Length + (inExtraField ? 4 : 0));
+        byte[] extra = inExtraField ? [0x77, 0x77, (byte)nested.Length, (byte)(nested.Length >> 8), .. nested] : [];
+        WriteCentralRecord(writer, name, content, crc, (uint)local, extra, inExtraField ? [] : nested);
+        var end = stream.Position;
+        if (zip64)
+        {
+            WriteZip64EndRecords(writer, count: 1, end - central, central, end);
+        }
+
+        WriteEndRecord(writer, count: 1, end - central, central);
+        return stream.ToArray();
+    }
+
+    public static void WriteEndRecord(BinaryWriter writer, int count, long size, long offset)
+    {
+        writer.Write("PK\u0005\u0006"u8);
+        writer.Write(0);
+        writer.Write((ushort)count);
+        writer.Write((ushort)count);
+        writer.Write((uint)size);
+        writer.Write((uint)offset);
+        writer.Write((ushort)0);
+    }
+
+    public static void WriteZip64EndRecords(BinaryWriter writer, long count, long size, long offset, long position)
+    {
+        writer.Write("PK\u0006\u0006"u8);
+        writer.Write(44L);
+        writer.Write((ushort)45);
+        writer.Write((ushort)45);
+        writer.Write(0L);
+        writer.Write(count);
+        writer.Write(count);
+        writer.Write(size);
+        writer.Write(offset);
+        writer.Write("PK\u0006\u0007"u8);
+        writer.Write(0);
+        writer.Write(position);
+        writer.Write(1);
+    }
+
+    private static void WriteEntry(BinaryWriter writer, ReadOnlySpan<byte> name, byte[] content, uint crc)
+    {
+        writer.Write("PK\u0003\u0004"u8);
+        WriteCommonFields(writer, name, content, crc);
+        writer.Write((ushort)0);
+        writer.Write(name);
+        writer.Write(content);
+    }
+
+    private static void WriteCentralRecord(BinaryWriter writer, ReadOnlySpan<byte> name, byte[] content, uint crc, uint offset, byte[] extra, byte[] comment)
+    {
+        writer.Write("PK\u0001\u0002"u8);
+        writer.Write((ushort)20);
+        WriteCommonFields(writer, name, content, crc);
+        writer.Write((ushort)extra.Length);
+        writer.Write((ushort)comment.Length);
+        writer.Write(0);
+        writer.Write(0);
+        writer.Write(offset);
+        writer.Write(name);
+        writer.Write(extra);
+        writer.Write(comment);
+    }
+
+    /// <summary>Writes the fields of both headers, from the version needed to the length of the name: a stored entry of 1980-01-01.</summary>
+    private static void WriteCommonFields(BinaryWriter writer, ReadOnlySpan<byte> name, byte[] content, uint crc)
+    {
+        writer.Write((ushort)20);
+        writer.Write((ushort)0);
+        writer.Write((ushort)0);
+        writer.Write((ushort)0);
+        writer.Write((ushort)0x21);
+        writer.Write(crc);
+        writer.Write(content.Length);
+        writer.Write(content.Length);
+        writer.Write((ushort)name.Length);
+    }
+
     /// <summary>Reads a stream to its end asynchronously, and disposes it.</summary>
     public static async Task<byte[]> ReadAllAsync(Stream stream, CancellationToken cancellationToken)
     {

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Text;
@@ -191,6 +192,191 @@ public static partial class CompressionFuzzTargets
         else
         {
             value.Dispose();
+        }
+    }
+
+    private static string[] ZipEndRecordsTokens =>
+    [
+        .. ZipTokens,
+        "PK\u0006\u0006,\u0000\u0000\u0000\u0000\u0000\u0000\u0000-\u0000-\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+        "PK\u0006\u0007\u0000\u0000\u0000\u0000",
+        "\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+        "\u0000\u0000\u0000\u0000\u0001\u0000\u0000\u0000",
+    ];
+
+    /// <summary>
+    /// <c>options, trailer</c>: the last bytes of the central directory of an archive of one entry. They are the comment of an
+    /// entry written by <see cref="ZipArchive"/> (to a seekable output or not, bit 0), then the comment or an extra field (bit
+    /// 1) of an archive of another tool, with its zip64 records or not (bit 2), which is read and updated. Whatever the bytes
+    /// look like, the archives written have this entry for every reader: when a zip64 locator precedes the end record, it is
+    /// the one of the archive. The archive of another tool has this entry too, or is rejected if it has no zip64 records.
+    /// </summary>
+    [FuzzTarget("zip-end-records", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetZipEndRecordsSeeds))]
+    [FuzzDictionary(nameof(ZipEndRecordsTokens))]
+    internal static void ZipEndRecordsTarget(byte flags, ReadOnlySpan<byte> data)
+    {
+        // A comment that is ASCII has the same bytes in the archive
+        var text = string.Create(data.Length, data, static (span, bytes) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = (char)(bytes[i] & 0x7F);
+            }
+        });
+
+        using var output = new MemoryStream();
+        using (var stream = new ZipFuzzWriteStream(output, seekable: (flags & 1) != 0, async: false))
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = archive.CreateEntry("real.txt", new ZipEntryOptions { CompressionMethod = ZipCompressionMethod.Stored, Comment = text }).Open();
+            entry.Write("real"u8);
+        }
+
+        AssertZipEndRecords(output.ToArray());
+
+        var zip64 = (flags & 4) != 0;
+        var original = CreateZipEndRecordsArchive(data, inExtraField: (flags & 2) != 0, zip64);
+        using var updated = new MemoryStream();
+        updated.Write(original);
+        try
+        {
+            using var archive = new ZipArchive(updated, ZipArchiveMode.Update, leaveOpen: true);
+            FuzzAssert.Equal(1, archive.Entries.Count, "The archive does not have one entry");
+            FuzzAssert.Equal("real.txt", archive.Entries[0].FullName, "The entry is not the one of the archive");
+            archive.Comment = "updated";
+        }
+        catch (InvalidDataException) when (!zip64)
+        {
+            FuzzAssert.True(updated.ToArray().AsSpan().SequenceEqual(original), "An archive that is rejected is changed");
+            return;
+        }
+
+        AssertZipEndRecords(updated.ToArray());
+    }
+
+    private static void AssertZipEndRecords(byte[] data)
+    {
+        using (var archive = new ZipArchive(new MemoryStream(data, writable: false)))
+        {
+            FuzzAssert.Equal(1, archive.Entries.Count, "The archive does not have the entry written");
+            FuzzAssert.Equal("real.txt", archive.Entries[0].FullName, "The entry is not the one written");
+            using var content = archive.Entries[0].Open();
+            FuzzAssert.True(ReadAllZipFuzz(content).AsSpan().SequenceEqual("real"u8), "The content is not the one written");
+        }
+
+        using (var archive = new System.IO.Compression.ZipArchive(new MemoryStream(data, writable: false), ZipArchiveMode.Read))
+        {
+            FuzzAssert.Equal(1, archive.Entries.Count, "System.IO.Compression does not read the entry written");
+            FuzzAssert.Equal("real.txt", archive.Entries[0].FullName, "System.IO.Compression does not read the entry written");
+        }
+
+        // A reader that looks for the zip64 locator first
+        var end = data.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
+        var endRecord = data.AsSpan(end);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(end - 20)) is not 0x07064B50)
+            return;
+
+        var record = data.AsSpan(end - 20 - 56);
+        FuzzAssert.True(record.StartsWith("PK\u0006\u0006"u8), "The zip64 locator does not follow a zip64 record");
+        FuzzAssert.Equal(end - 20L - 56, BinaryPrimitives.ReadInt64LittleEndian(data.AsSpan(end - 20 + 8)), "The zip64 locator does not have the position of the zip64 record");
+        FuzzAssert.Equal(1L, BinaryPrimitives.ReadInt64LittleEndian(record[32..]), "The zip64 record has another number of entries");
+        FuzzAssert.Equal((long)BinaryPrimitives.ReadUInt32LittleEndian(endRecord[12..]), BinaryPrimitives.ReadInt64LittleEndian(record[40..]), "The zip64 record has another size");
+        FuzzAssert.Equal((long)BinaryPrimitives.ReadUInt32LittleEndian(endRecord[16..]), BinaryPrimitives.ReadInt64LittleEndian(record[48..]), "The zip64 record has another offset");
+    }
+
+    /// <summary>Creates an archive of a stored entry "real.txt", whose central directory ends with a comment or an extra field.</summary>
+    private static byte[] CreateZipEndRecordsArchive(ReadOnlySpan<byte> trailer, bool inExtraField, bool zip64)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        WriteZipFuzzHeader(writer, "real.txt"u8, "real"u8, localHeaderOffset: null, [], []);
+        var central = stream.Position;
+        WriteZipFuzzHeader(writer, "real.txt"u8, "real"u8, localHeaderOffset: 0, inExtraField ? [0x77, 0x77, (byte)trailer.Length, (byte)(trailer.Length >> 8), .. trailer] : [], inExtraField ? [] : trailer);
+        var end = stream.Position;
+        if (zip64)
+        {
+            WriteZipFuzzZip64Records(writer, end - central, central);
+        }
+
+        writer.Write("PK\u0005\u0006\u0000\u0000\u0000\u0000\u0001\u0000\u0001\u0000"u8);
+        writer.Write((uint)(end - central));
+        writer.Write((uint)central);
+        writer.Write((ushort)0);
+        return stream.ToArray();
+    }
+
+    /// <summary>Writes a local header and its content, or a central directory record when the offset of the local header is given.</summary>
+    private static void WriteZipFuzzHeader(BinaryWriter writer, ReadOnlySpan<byte> name, ReadOnlySpan<byte> content, uint? localHeaderOffset, ReadOnlySpan<byte> extra, ReadOnlySpan<byte> comment)
+    {
+        writer.Write(localHeaderOffset is null ? "PK\u0003\u0004"u8 : "PK\u0001\u0002\u0014\u0000"u8);
+        writer.Write("\u0014\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0021\u0000"u8);
+        writer.Write(System.IO.Hashing.Crc32.HashToUInt32(content));
+        writer.Write(content.Length);
+        writer.Write(content.Length);
+        writer.Write((ushort)name.Length);
+        writer.Write((ushort)extra.Length);
+        if (localHeaderOffset is { } offset)
+        {
+            writer.Write((ushort)comment.Length);
+            writer.Write(0L);
+            writer.Write(offset);
+        }
+
+        writer.Write(name);
+        writer.Write(extra);
+        writer.Write(localHeaderOffset is null ? content : comment);
+    }
+
+    private static void WriteZipFuzzZip64Records(BinaryWriter writer, long size, long offset)
+    {
+        writer.Write("PK\u0006\u0006\u002C\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u002D\u0000\u002D\u0000"u8);
+        writer.Write(0L);
+        writer.Write(1L);
+        writer.Write(1L);
+        writer.Write(size);
+        writer.Write(offset);
+        writer.Write("PK\u0006\u0007\u0000\u0000\u0000\u0000"u8);
+        writer.Write(offset + size);
+        writer.Write(1);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetZipEndRecordsSeeds()
+    {
+        for (var flags = 0; flags < 8; flags++)
+        {
+            yield return ($"flags{flags}-empty", [(byte)flags]);
+            yield return ($"flags{flags}-locator", [(byte)flags, .. "PK\u0006\u0007 - not a locator"u8]);
+
+            // The positions of the comments in the archives written to a seekable output, then to another one, and the
+            // positions of the comment and of the extra field of the other archive
+            foreach (var position in new[] { 114, 130, 96, 100 })
+            {
+                yield return ($"flags{flags}-nested{position}", [(byte)flags, .. CreateNestedArchive(position)]);
+            }
+        }
+
+        // A zip archive that ends with its zip64 records, at a position of another archive. Its content is padded so that the
+        // bytes of its CRC-32 and of its offsets are less than 0x80
+        static byte[] CreateNestedArchive(long position)
+        {
+            for (var index = 0; ; index++)
+            {
+                var content = Encoding.ASCII.GetBytes("nested " + index);
+                var padding = Math.Max(0, 256 - (int)position);
+                var local = position + padding;
+                var central = local + 30 + 6 + content.Length;
+                if ((System.IO.Hashing.Crc32.HashToUInt32(content) & 0x80808080) is not 0)
+                    continue;
+
+                using var stream = new MemoryStream();
+                using var writer = new BinaryWriter(stream);
+                writer.Write(new byte[padding]);
+                WriteZipFuzzHeader(writer, "nested"u8, content, localHeaderOffset: null, [], []);
+                WriteZipFuzzHeader(writer, "nested"u8, content, (uint)local, [], []);
+                WriteZipFuzzZip64Records(writer, 46 + 6, central);
+                return stream.ToArray();
+            }
         }
     }
 

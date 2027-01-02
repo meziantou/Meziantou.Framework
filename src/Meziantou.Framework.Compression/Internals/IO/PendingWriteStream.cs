@@ -27,6 +27,9 @@ internal sealed class PendingWriteStream : WriteOnlyStreamBase
     /// <summary>Gets the number of bytes not copied yet.</summary>
     public int PendingLength => _length;
 
+    /// <summary>Gets the bytes not copied yet, until the next write.</summary>
+    public ReadOnlySpan<byte> Pending => _buffer.AsSpan(0, _length);
+
     /// <summary>Replaces pending bytes, from an offset in the pending bytes.</summary>
     public void Overwrite(int offset, ReadOnlySpan<byte> data)
     {

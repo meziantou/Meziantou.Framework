@@ -631,32 +631,118 @@ public sealed class ZipArchiveTests
         Assert.Equal(2511L, archive.GetEntry("lorem.txt")!.Length);
     }
 
-    [Fact]
-    public void CentralDirectoryEndsWithZip64LocatorSignature()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CentralDirectoryEndsWithZip64LocatorSignature(bool inExtraField)
     {
-        // The comment of the last entry ends the central directory, right before the end record: its last 20 bytes look
-        // like a zip64 locator, but the archive has no zip64 record
-        const string Comment = "PK\u0006\u0007 - not a locator";
-        using var stream = new MemoryStream();
-        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            using var entry = archive.CreateEntry("hello.txt", new ZipEntryOptions { Comment = Comment }).Open();
-            entry.Write("hello"u8);
-        }
-
-        var data = stream.ToArray();
+        // The comment or the extra field of the last entry ends the central directory, right before the end record: its last
+        // 20 bytes look like a zip64 locator, but the archive has no zip64 record
+        var nested = "PK\u0006\u0007 - not a locator"u8.ToArray();
+        var data = ZipTestData.CreateArchiveWithNestedRecords(_ => nested, inExtraField, zip64: false);
         Assert.Equal(data.AsSpan().LastIndexOf("PK\u0005\u0006"u8) - 20, data.AsSpan().LastIndexOf("PK\u0006\u0007"u8));
         using (var archive = new ZipArchive(new MemoryStream(data, writable: false)))
         {
             var entry = Assert.Single(archive.Entries);
-            Assert.Equal(Comment, entry.Comment);
-            Assert.Equal("hello"u8.ToArray(), ZipTestData.ReadAll(entry.Open()));
+            Assert.Equal(inExtraField ? "" : "PK\u0006\u0007 - not a locator", entry.Comment);
+            Assert.Equal("real"u8.ToArray(), ZipTestData.ReadAll(entry.Open()));
         }
 
         // An end record that needs the zip64 record still requires it
         var eocd = data.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(eocd + 16), uint.MaxValue);
         Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(data, writable: false)));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task CentralDirectoryEndsWithNestedArchive(bool inExtraField, bool prependedData)
+    {
+        // The end record and the zip64 records describe two valid central directories: the tools do not read the same one
+        var data = ZipTestData.CreateArchiveWithNestedRecords(ZipTestData.CreateNestedZip64Archive, inExtraField, zip64: false);
+        if (prependedData)
+        {
+            data = [.. "MZ self-extracting stub"u8, .. data];
+        }
+
+        Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(data, writable: false)));
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await ZipArchive.CreateAsync(new ZipTestData.AsyncOnlyStream(new MemoryStream(data, writable: false), seekable: true), cancellationToken: TestContext.Current.CancellationToken));
+
+        // The forward-only reader does not read the end records
+        using var reader = ZipArchive.CreateForwardReader(new MemoryStream(data, writable: false), options: null, leaveOpen: false);
+        Assert.True(reader.MoveToNextEntry());
+        Assert.Equal("real.txt", reader.Entry!.FullName);
+        Assert.False(reader.MoveToNextEntry());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task CentralDirectoryEndsWithNestedArchive_Zip64Records(bool inExtraField, bool prependedData)
+    {
+        // The zip64 records of the archive follow the central directory
+        var data = ZipTestData.CreateArchiveWithNestedRecords(ZipTestData.CreateNestedZip64Archive, inExtraField, zip64: true);
+        if (prependedData)
+        {
+            data = [.. "MZ self-extracting stub"u8, .. data];
+        }
+
+        using (var archive = new ZipArchive(new MemoryStream(data, writable: false)))
+        {
+            Assert.Equal("real.txt", Assert.Single(archive.Entries).FullName);
+            Assert.Equal("real"u8.ToArray(), ZipTestData.ReadAll(archive.Entries[0].Open()));
+        }
+
+        await using var asyncArchive = await ZipArchive.CreateAsync(new ZipTestData.AsyncOnlyStream(new MemoryStream(data, writable: false), seekable: true), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("real.txt", Assert.Single(asyncArchive.Entries).FullName);
+    }
+
+    [Theory]
+    [InlineData(0, 5)] // The position of the central directory, which is then not at its offset nor before the record
+    [InlineData(8, 5)] // Its size
+    [InlineData(0, ulong.MaxValue)]
+    [InlineData(8, ulong.MaxValue)]
+    public void CentralDirectoryEndsWithInvalidZip64Records(int valueOffset, ulong value)
+    {
+        // The zip64 records in the comment do not describe a central directory: the archive is read from its end record
+        var data = ZipTestData.CreateArchiveWithNestedRecords(CreateRecords, inExtraField: false, zip64: false);
+        using var archive = new ZipArchive(new MemoryStream(data, writable: false));
+        Assert.Equal("real.txt", Assert.Single(archive.Entries).FullName);
+        Assert.Equal("real"u8.ToArray(), ZipTestData.ReadAll(archive.Entries[0].Open()));
+
+        byte[] CreateRecords(long position)
+        {
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            ZipTestData.WriteZip64EndRecords(writer, count: 1, size: 50, offset: 1, position);
+            var records = stream.ToArray();
+            BinaryPrimitives.WriteUInt64LittleEndian(records.AsSpan(valueOffset is 0 ? 48 : 40), value);
+            return records;
+        }
+    }
+
+    [Fact]
+    public void EmptyCentralDirectoryAfterNestedArchive()
+    {
+        // The end record says that the archive is empty, and the data before it end with the zip64 records of another archive
+        byte[] data = [.. ZipTestData.CreateNestedZip64Archive(0), .. "PK\u0005\u0006"u8, .. new byte[18]];
+        Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(data, writable: false)));
+    }
+
+    [Fact]
+    public void Zip64Records_EndRecordWithOtherValues()
+    {
+        // The number of entries of the end record does not match its central directory: the zip64 record is used
+        var data = ZipTestData.CreateArchiveWithNestedRecords(_ => [], inExtraField: false, zip64: true);
+        data[^14] = 2;
+        data[^12] = 2;
+        using var archive = new ZipArchive(new MemoryStream(data, writable: false));
+        Assert.Equal("real.txt", Assert.Single(archive.Entries).FullName);
     }
 
     [Fact]

@@ -9,7 +9,7 @@
     <Compile Include="../../common/ThreadCpuStopwatch.cs" Link="ThreadCpuStopwatch.cs" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
   </ItemGroup>

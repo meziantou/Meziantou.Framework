@@ -31,6 +31,9 @@ internal static class FilterLighting
         var input = context.GetInput(0);
         var edges = Rectangle.Intersect(context.Region, context.SurfaceBounds);
         var (red, green, blue, _) = context.GetColor(color);
+
+        // The height of the surface is a length of the drawing, as the height of the lights
+        surfaceScale *= Math.Sqrt(processor.ScaleX * processor.ScaleY);
         var pass = new Pass(processor, input, result, subregion, edges, source.Place(processor), red, green, blue, surfaceScale, isSpecular, constant, exponent);
         processor.ForRows(subregion, pass, static (pass, top, bottom) => LightRows(pass, top, bottom));
     }

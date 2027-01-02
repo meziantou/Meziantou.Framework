@@ -6345,6 +6345,38 @@ public sealed class DrawingSessionTests
             => DrawFiltered(new FilterGraph(new SpecularLightingPrimitive(light, lightColor) { SpecularExponent = exponent, ColorSpace = FilterColorSpace.Srgb }), new Rgba32(255, 255, 255));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALightingIsScaledWithTheDrawing(bool isSpecular)
+    {
+        // A surface drawn at twice its size is twice as high: the same pixels as a drawing whose lengths are doubled
+        using var scaled = Draw(scale: 2, unit: 1);
+        using var large = Draw(scale: 1, unit: 2);
+        for (var y = 0; y < 48; y++)
+        {
+            for (var x = 0; x < 48; x++)
+            {
+                Assert.Equal(large.Frames[0][x, y], scaled.Frames[0][x, y]);
+            }
+        }
+
+        Image<Rgba32> Draw(double scale, double unit)
+        {
+            var light = new PointLight(8 * unit, 6 * unit, 10 * unit);
+            FilterPrimitive lighting = isSpecular
+                ? new SpecularLightingPrimitive(light, new Rgba32(255, 200, 100)) { SurfaceScale = 5 * unit, SpecularExponent = 4 }
+                : new DiffuseLightingPrimitive(light, new Rgba32(255, 200, 100)) { SurfaceScale = 5 * unit };
+            var graph = new FilterGraph(new GaussianBlurPrimitive(2 * unit, 2 * unit), lighting) { Region = new RectangleD(0, 0, 24 * unit, 24 * unit) };
+            var image = new Image<Rgba32>(48, 48);
+            image.Draw(
+                canvas => canvas.Transform(AffineTransform.CreateScale(scale, scale), drawing =>
+                    drawing.Filter(graph, layer => layer.FillRectangle(new Rgba32(255, 255, 255), new RectangleD(6 * unit, 6 * unit, 12 * unit, 12 * unit)))),
+                Ct);
+            return image;
+        }
+    }
+
     [Fact]
     public void AFilterGraphDrawsWhatACallbackDraws()
     {

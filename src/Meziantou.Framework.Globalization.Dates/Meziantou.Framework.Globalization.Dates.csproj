@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Globalization</RootNamespace>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <Description>Format dates and times in hundreds of locales from the fields to display ("Jan 3, 2026", "3 janv. 2026"), date ranges ("Jan 3 – 5, 2026") and time zone names, with the data of the Unicode CLDR and the IANA time zone database. The result does not depend on ICU or on the operating system.</Description>
     <PackageTags>globalization, internationalization, i18n, localization, date, time, format, time zone, cldr, unicode</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>

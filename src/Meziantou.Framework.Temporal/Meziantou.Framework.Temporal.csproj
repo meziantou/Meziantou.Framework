@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Temporal</RootNamespace>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <Description>The date and time types of the JavaScript Temporal API for .NET: Instant, ZonedDateTime, PlainDate, PlainTime, PlainDateTime, PlainYearMonth, PlainMonthDay and Duration, with nanosecond precision, the calendars of ECMA-402 and the IANA time zone database. The result does not depend on ICU or on the operating system.</Description>
     <PackageTags>temporal, date, time, datetime, time zone, iana, tzdb, calendar, duration, iso8601, rfc9557</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>

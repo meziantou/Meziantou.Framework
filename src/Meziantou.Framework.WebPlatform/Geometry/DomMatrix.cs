@@ -1048,6 +1048,48 @@ public class DomMatrix : DomMatrixReadOnly
 
     private static bool TryInvert(double[] m, out double[] result)
     {
+        // The products of four of these components are normal numbers
+        if (!Array.Exists(m, value => Math.Abs(value) is > 1e75 or (> 0 and < 1e-75)))
+            return TryInvertCore(m, out result);
+
+        // The products of the extreme components overflow or underflow, even when the inverse is finite: each column is divided by
+        // the power of two of its largest component, which is exact, and the matching row of the inverse too
+        result = [];
+        Span<int> exponents = stackalloc int[4];
+        var scaled = new double[16];
+        for (var column = 0; column < 4; column++)
+        {
+            var largest = 0d;
+            foreach (var value in m.AsSpan(column * 4, 4))
+            {
+                largest = Math.Max(largest, Math.Abs(value));
+            }
+
+            if (largest == 0 || !double.IsFinite(largest))
+                return false;
+
+            exponents[column] = Math.ILogB(largest);
+            for (var row = 0; row < 4; row++)
+            {
+                scaled[(column * 4) + row] = Math.ScaleB(m[(column * 4) + row], -exponents[column]);
+            }
+        }
+
+        if (!TryInvertCore(scaled, out result))
+            return false;
+
+        for (var i = 0; i < 16; i++)
+        {
+            result[i] = Math.ScaleB(result[i], -exponents[i % 4]);
+            if (!double.IsFinite(result[i]))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryInvertCore(double[] m, out double[] result)
+    {
         result = new double[16];
         result[0] = (m[5] * m[10] * m[15]) - (m[5] * m[11] * m[14]) - (m[9] * m[6] * m[15]) + (m[9] * m[7] * m[14]) + (m[13] * m[6] * m[11]) - (m[13] * m[7] * m[10]);
         result[4] = (-m[4] * m[10] * m[15]) + (m[4] * m[11] * m[14]) + (m[8] * m[6] * m[15]) - (m[8] * m[7] * m[14]) - (m[12] * m[6] * m[11]) + (m[12] * m[7] * m[10]);
@@ -1073,6 +1115,10 @@ public class DomMatrix : DomMatrixReadOnly
         for (var i = 0; i < 16; i++)
         {
             result[i] /= determinant;
+
+            // The determinant of a singular matrix can be a tiny number, because of the rounding
+            if (!double.IsFinite(result[i]))
+                return false;
         }
 
         return true;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -103,6 +104,112 @@ public sealed class HighlightTests : IDisposable
         Assert.False(registry.Has("a"));
         Assert.Single(registry);
     }
+
+    [Fact]
+    public void Highlight_Enumeration_SeesTheRangesAddedAfterClear()
+    {
+        var document = Parse("");
+        var highlight = new Highlight([.. CreateRanges(document, 32)]);
+        using var enumerator = highlight.GetEnumerator();
+        Assert.True(enumerator.MoveNext());
+
+        highlight.Clear();
+        var added = document.CreateRange();
+        highlight.Add(added);
+        Assert.True(enumerator.MoveNext());
+        Assert.Same(added, enumerator.Current);
+        Assert.False(enumerator.MoveNext());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(15)]
+    [InlineData(40)]
+    public void Highlight_Enumeration_SeesTheRemainingRangesOnceAfterManyDeletions(int position)
+    {
+        var document = Parse("");
+        var ranges = CreateRanges(document, 40);
+        var highlight = new Highlight([.. ranges]);
+        using var enumerator = highlight.GetEnumerator();
+        for (var i = 0; i < position; i++)
+        {
+            Assert.True(enumerator.MoveNext());
+            Assert.Same(ranges[i], enumerator.Current);
+        }
+
+        for (var i = 0; i < 30; i++)
+        {
+            Assert.True(highlight.Delete(ranges[i]));
+        }
+
+        // A range that is deleted and added again is a new entry
+        highlight.Add(ranges[0]);
+        List<AbstractRange> expected = [.. ranges[Math.Max(position, 30)..], ranges[0]];
+        List<AbstractRange> actual = [];
+        while (enumerator.MoveNext())
+        {
+            actual.Add(enumerator.Current);
+        }
+
+        Assert.Equal(expected, actual);
+        Assert.Equal([.. ranges[30..], ranges[0]], highlight);
+    }
+
+    [Fact]
+    public void HighlightRegistry_Enumeration_SeesTheEntriesAddedAfterClear()
+    {
+        var registry = Parse("").Highlights;
+        for (var i = 0; i < 32; i++)
+        {
+            registry.Set("name" + i.ToString(CultureInfo.InvariantCulture), new Highlight());
+        }
+
+        using var enumerator = registry.GetEnumerator();
+        Assert.True(enumerator.MoveNext());
+
+        registry.Clear();
+        registry.Set("added", new Highlight());
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal("added", enumerator.Current.Key);
+        Assert.False(enumerator.MoveNext());
+    }
+
+    [Fact]
+    public void HighlightRegistry_Enumeration_SeesTheRemainingEntriesOnceAfterManyDeletions()
+    {
+        var registry = Parse("").Highlights;
+        var names = Enumerable.Range(0, 40).Select(i => "name" + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        foreach (var name in names)
+        {
+            registry.Set(name, new Highlight());
+        }
+
+        using var enumerator = registry.GetEnumerator();
+        for (var i = 0; i < 15; i++)
+        {
+            Assert.True(enumerator.MoveNext());
+        }
+
+        foreach (var name in names.AsSpan(0, 30))
+        {
+            Assert.True(registry.Delete(name));
+        }
+
+        // The highlight is read when the enumeration reaches its entry
+        var replacement = new Highlight();
+        registry.Set(names[39], replacement).Set("added", new Highlight());
+        List<KeyValuePair<string, Highlight>> actual = [];
+        while (enumerator.MoveNext())
+        {
+            actual.Add(enumerator.Current);
+        }
+
+        Assert.Equal([.. names[30..], "added"], actual.Select(entry => entry.Key));
+        Assert.Same(replacement, actual[9].Value);
+    }
+
+    private static AbstractRange[] CreateRanges(Document document, int count) => [.. Enumerable.Range(0, count).Select(_ => document.CreateRange())];
 
     [Fact]
     public void CssHighlights_IsTheRegistryOfTheDocumentOfTheWindow()

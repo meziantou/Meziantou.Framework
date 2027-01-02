@@ -102,10 +102,25 @@ internal static class CssTransforms
     /// <summary>The matrix of a rotation of <paramref name="angle"/> degrees around the vector (x, y, z) (https://drafts.csswg.org/css-transforms-2/#Rotate3dDefined).</summary>
     public static double[] Rotation(double x, double y, double z, double angle)
     {
-        var length = Math.Sqrt((x * x) + (y * y) + (z * z));
-        if (length == 0)
-            return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+        var squaredLength = (x * x) + (y * y) + (z * z);
+        if (!double.IsNormal(squaredLength))
+        {
+            // The squares of the components overflow or underflow: the axis is scaled first. The other axes are not, because the
+            // rounding of the results decides the pixel snapping (see GetRotationFactors)
+            var largest = Math.Max(Math.Abs(x), Math.Max(Math.Abs(y), Math.Abs(z)));
+            if (largest == 0)
+                return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
+            if (double.IsFinite(largest))
+            {
+                x /= largest;
+                y /= largest;
+                z /= largest;
+                squaredLength = (x * x) + (y * y) + (z * z);
+            }
+        }
+
+        var length = Math.Sqrt(squaredLength);
         x /= length;
         y /= length;
         z /= length;

@@ -148,7 +148,8 @@ internal static partial class CssPropertyRules
                 var count = string.Join(' ', arguments[0].Select(component => SerializeComponent(component, property: null)));
                 if (computed && Cascade.CssValueComputer.TryParseNumber(count, out var number))
                 {
-                    count = CssSerializer.SerializeNumber(Math.Max(Math.Floor(number + 0.5), position == "jump-none" ? 2 : 1));
+                    // Like in the browsers, a large number is clamped to the range of the integers (it would be written 1e+21)
+                    count = CssSerializer.SerializeNumber(Math.Clamp(Math.Floor(number + 0.5), position == "jump-none" ? 2 : 1, int.MaxValue));
                 }
 
                 items.Add(position is null or "end" or "jump-end" ? "steps(" + count + ")" : "steps(" + count + ", " + position + ")");

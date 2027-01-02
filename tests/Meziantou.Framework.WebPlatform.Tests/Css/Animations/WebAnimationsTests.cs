@@ -426,10 +426,29 @@ public sealed class WebAnimationsTests : IDisposable
         Assert.Throws<TypeErrorException>(() => effect.UpdateTiming(new OptionalEffectTiming { Duration = -1 }));
         Assert.Throws<TypeErrorException>(() => effect.UpdateTiming(new OptionalEffectTiming { Duration = "foo" }));
         Assert.Throws<TypeErrorException>(() => effect.UpdateTiming(new OptionalEffectTiming { Easing = "bounce" }));
+        Assert.Throws<TypeErrorException>(() => effect.UpdateTiming(new OptionalEffectTiming { Easing = "linear(1 0% 100%)" }));
+        Assert.Throws<TypeErrorException>(() => effect.UpdateTiming(new OptionalEffectTiming { Easing = "steps(2.0)" }));
         Assert.Throws<TypeErrorException>(() => effect.UpdateTiming(new OptionalEffectTiming { Iterations = -1 }));
         effect.UpdateTiming(new OptionalEffectTiming { Easing = "steps(2, end)", Duration = 10 });
         Assert.Equal("steps(2)", effect.GetTiming().Easing);
         Assert.Equal(10d, effect.GetTiming().Duration.Value);
+    }
+
+    // The computed value is parsed again for the CSS animations: the number of steps is always written as an integer
+    [Theory]
+    [InlineData("steps(calc(infinity))", "steps(2147483647)")]
+    [InlineData("steps(1000000000000000000000, jump-both)", "steps(2147483647, jump-both)")]
+    [InlineData("steps(2214798364847483)", "steps(2147483647)")]
+    [InlineData("steps(calc(-infinity), jump-none)", "steps(2, jump-none)")]
+    [InlineData("STEPS(1000000000000000000000), cubic-bezier(0.123456789, 0, 1, 1)", "steps(2147483647), cubic-bezier(0.123457, 0, 1, 1)")]
+    public void CssAnimation_LargeNumberOfSteps(string easing, string expected)
+    {
+        var document = Load("<style>@keyframes a { from { opacity: 0 } to { opacity: 1 } } #target { animation: a 1s; animation-timing-function: " + easing + " }</style><div id=target></div>");
+        var target = document.GetElementById("target")!;
+        Assert.Equal(expected, document.DefaultView!.GetComputedStyle(target).GetPropertyValue("animation-timing-function"));
+        var effect = Assert.IsType<KeyframeEffect>(Assert.Single(document.GetAnimations()).Effect);
+        var keyframeEasing = expected[..(expected.IndexOf(')', StringComparison.Ordinal) + 1)];
+        Assert.Equal([keyframeEasing, keyframeEasing], effect.GetKeyframes().Select(keyframe => keyframe.Easing));
     }
 
     [Fact]

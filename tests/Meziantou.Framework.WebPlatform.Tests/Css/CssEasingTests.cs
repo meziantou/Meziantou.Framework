@@ -43,6 +43,10 @@ public sealed class CssEasingTests
     [InlineData("steps(2, end)", 1.5, false, 1.5)]
     [InlineData("steps(2, jump-none)", 1, false, 1)]
     [InlineData("steps(calc(2 * 2))", 0.3, false, 0.25)]
+    [InlineData("steps(calc(2.4))", 0.6, false, 0.5)]
+    [InlineData("steps(+2)", 0.6, false, 0.5)]
+    [InlineData("steps(2147483647, jump-both)", 0.5, false, 0.5)]
+    [InlineData("steps(4294967296, jump-both)", 0.5, false, 0.5)]
     public void Evaluate_Steps(string easing, double input, bool beforeFlag, double expected)
     {
         var function = CssEasing.Parse(easing);
@@ -56,6 +60,7 @@ public sealed class CssEasingTests
     [InlineData("linear(0, 0.25, 1)", -0.5, -0.25)]
     [InlineData("linear(0, 0.25, 1)", 1.5, 1.75)]
     [InlineData("linear(0 0%, 0.5 50% 70%, 1 100%)", 0.6, 0.5)]
+    [InlineData("linear(0% 0, 50% 70% 0.5, 1 100%)", 0.6, 0.5)]
     [InlineData("linear(0, 1 50%, 0 50%, 1)", 0.5, 0)]
     [InlineData("linear(0, 1 50%, 0 50%, 1)", 0.75, 0.5)]
     public void Evaluate_Linear(string easing, double input, double expected)
@@ -74,9 +79,16 @@ public sealed class CssEasingTests
     [InlineData("steps(0)")]
     [InlineData("steps(1, jump-none)")]
     [InlineData("steps(1.5)")]
+    [InlineData("steps(2.0)")]
+    [InlineData("steps(2e0)")]
+    [InlineData("steps(calc(NaN))")]
+    [InlineData("steps(calc(0 / 0), jump-none)")]
     [InlineData("steps(2, middle)")]
     [InlineData("linear(0)")]
+    [InlineData("linear(0 0% 100%)")]
+    [InlineData("linear(1 0% 100%)")]
     [InlineData("linear(0 10px, 1)")]
+    [InlineData("linear(0% 0 50%, 1)")]
     public void Parse_Invalid(string easing) => Assert.Null(CssEasing.Parse(easing));
 
     [Fact]

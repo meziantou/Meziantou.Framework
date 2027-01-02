@@ -40,6 +40,7 @@ internal abstract class InputDocument : IDisposable
         FileFormatKind.Epub => EpubInputDocument.Open(path, settings, outputFormat, error, cancellationToken),
         FileFormatKind.Mobi => MobiInputDocument.Open(path, settings, outputFormat, cancellationToken),
         FileFormatKind.Markdown or FileFormatKind.Html => HtmlInputDocument.Open(path, format, settings, outputFormat, error),
+        FileFormatKind.Xps => XpsInputDocument.Open(path, settings, error),
         FileFormatKind.Svg => SvgInputDocument.Open(path, settings, outputFormat, error),
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "The format cannot be read"),
     };

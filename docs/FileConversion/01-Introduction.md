@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: A command-line tool that converts images, SVG drawings, PDF documents, EPUB and Kindle (MOBI, AZW3) books, Markdown and HTML documents, comic book archives, archives, mailboxes and email messages from one format to another.
+description: A command-line tool that converts images, SVG drawings, PDF and XPS documents, EPUB and Kindle (MOBI, AZW3) books, Markdown and HTML documents, comic book archives, archives, mailboxes and email messages from one format to another.
 ---
 
 `Meziantou.Framework.FileConversion.Tool` is a .NET tool that converts files from one format to another:
@@ -8,6 +8,7 @@ description: A command-line tool that converts images, SVG drawings, PDF documen
 - an image to another image format: PNG to JPEG, JPEG to AVIF, HEIC to PNG, and so on
 - an SVG drawing to an image, or to a PDF document whose drawing stays vector graphics
 - a PDF document to one image per page
+- an XPS or OpenXPS document to a PDF document whose text stays text, or to images
 - images to a PDF document, a comic book archive (CBZ, CB7, CBT) or a multi-page TIFF file
 - an EPUB or Kindle book (MOBI, AZW3) to a PDF document, a comic book archive or images
 - a comic book archive (CBZ, CBR, CB7, CBT) to a PDF document, images or another comic book archive
@@ -26,7 +27,7 @@ Each format has its own options, such as `--jpeg-quality`, `--dpi` or `--layout-
 
 - **Install the tool and convert a first file**. See [Getting started](02-GettingStarted.md).
 - **Convert images** and SVG drawings: choose the format, the quality and the size. See [Images](03-Images.md).
-- **Convert PDF documents** to images, and images to PDF documents; merge and split PDF documents, and save them as PDF/A, smaller, linearized or encrypted. See [PDF documents](04-Pdf.md).
+- **Convert PDF and XPS documents** to images, and images and XPS documents to PDF documents; merge and split PDF documents, and save them as PDF/A, smaller, linearized or encrypted. See [PDF documents](04-Pdf.md).
 - **Convert EPUB and Kindle books, and comic book archives**. See [E-books and comic book archives](05-EbooksAndComicBooks.md).
 - **Name the output files** when an input gives several files. See [Output file names](06-OutputNames.md).
 - **Convert Markdown and HTML** documents to each other, and to PDF documents or images. See [Markdown and HTML](08-MarkdownAndHtml.md).
@@ -41,7 +42,7 @@ The tool reads each input as a sequence of pages, then writes the pages in the o
 
 - An image file has one page, and a multi-page TIFF file has one page per image.
 - An SVG drawing has one page, of its size.
-- A PDF document has its pages.
+- A PDF or XPS document has its pages.
 - A comic book archive, or any other archive, has its images, sorted by name.
 - An EPUB book has the pages its text is laid out on, or its images when its pages are images (comics).
 - A Kindle book (MOBI, AZW3) has its cover, when its text does not show it, then the pages its text is laid out on, or its images when its pages are images (comics).

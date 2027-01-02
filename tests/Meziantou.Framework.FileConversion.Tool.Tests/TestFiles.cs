@@ -14,6 +14,9 @@ namespace Meziantou.Framework.FileConversionTool.Tests;
 /// <summary>Creates the input files of the tests.</summary>
 internal static class TestFiles
 {
+    /// <summary>The URI of the font of the documents of <see cref="CreateXps"/>.</summary>
+    public const string XpsFontUri = "/Resources/8EA1F1A0-1234-4B6C-9D0E-0102030405A6.odttf";
+
     public static byte[] CreateImage(int width, int height, ImageFormat format, Rgba32? color = null)
     {
         using var image = new Image<Rgba32>(width, height, color ?? new Rgba32(200, 30, 30));
@@ -101,6 +104,79 @@ internal static class TestFiles
 
         return stream.ToArray();
     }
+
+    /// <summary>Gets the font of the XPS documents: 1000 units per em, and every glyph has the same width.</summary>
+    public static byte[] GetXpsFont()
+    {
+        using var stream = typeof(TestFiles).Assembly.GetManifestResourceStream("OcrB.ttf")!;
+        var result = new byte[stream.Length];
+        stream.ReadExactly(result);
+        return result;
+    }
+
+    /// <summary>Combines the first 32 bytes of a font with the GUID that is its name, as the writers of XPS documents do.</summary>
+    public static byte[] ObfuscateXpsFont(byte[] font, string guid)
+    {
+        var key = Convert.FromHexString(guid.Replace("-", "", StringComparison.Ordinal));
+        var result = font.ToArray();
+        for (var i = 0; i < 32; i++)
+        {
+            result[i] ^= key[15 - (i % 16)];
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Creates an XPS or an OpenXPS document. The pages are 400 x 200 units (300 x 150 points), with this content, and can use the font
+    /// <see cref="XpsFontUri"/>, the image <c>/Images/a.png</c> of 4 x 2 pixels, and <paramref name="resources"/>.
+    /// </summary>
+    public static byte[] CreateXps(IReadOnlyList<string> pages, bool openXps = false, IEnumerable<(string Name, byte[] Content)>? resources = null, string? outline = null, bool interleaved = false)
+    {
+        var xmlNamespace = openXps ? "http://schemas.openxps.org/oxps/v1.0" : "http://schemas.microsoft.com/xps/2005/06";
+        const string RelationshipsNamespace = "http://schemas.openxmlformats.org/package/2006/relationships";
+        var entries = new List<(string Name, byte[] Content)>
+        {
+            ("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"""u8.ToArray()),
+            ("_rels/.rels", Encoding.UTF8.GetBytes($"""<Relationships xmlns="{RelationshipsNamespace}"><Relationship Id="R1" Type="{xmlNamespace}/fixedrepresentation" Target="/FixedDocSeq.fdseq"/><Relationship Id="R2" Type="{RelationshipsNamespace}/metadata/core-properties" Target="docProps/core.xml"/></Relationships>""")),
+            ("docProps/core.xml", """<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Test document</dc:title><dc:creator>Test author</dc:creator></coreProperties>"""u8.ToArray()),
+            ("FixedDocSeq.fdseq", Encoding.UTF8.GetBytes($"""<FixedDocumentSequence xmlns="{xmlNamespace}"><DocumentReference Source="Documents/1/FixedDoc.fdoc"/></FixedDocumentSequence>""")),
+            ("Documents/1/FixedDoc.fdoc", Encoding.UTF8.GetBytes($"""<FixedDocument xmlns="{xmlNamespace}">{string.Concat(Enumerable.Range(1, pages.Count).Select(i => $"<PageContent Source=\"Pages/{i.ToString(CultureInfo.InvariantCulture)}.fpage\"/>"))}</FixedDocument>""")),
+            (XpsFontUri[1..], ObfuscateXpsFont(GetXpsFont(), Path.GetFileNameWithoutExtension(XpsFontUri))),
+            ("Images/a.png", CreateImage(4, 2, ImageFormat.Png)),
+        };
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var name = $"Documents/1/Pages/{(i + 1).ToString(CultureInfo.InvariantCulture)}.fpage";
+            var content = Encoding.UTF8.GetBytes($"""<FixedPage xmlns="{xmlNamespace}" xmlns:x="{xmlNamespace}/resourcedictionary-key" Width="400" Height="200" xml:lang="en-us">{pages[i]}</FixedPage>""");
+            if (interleaved)
+            {
+                // The pieces are not in order in the archive
+                entries.Add((name + "/[1].last.piece", content[100..]));
+                entries.Add((name + "/[0].piece", content[..100]));
+            }
+            else
+            {
+                entries.Add((name, content));
+            }
+        }
+
+        if (outline is not null)
+        {
+            entries.Add(("Documents/1/_rels/FixedDoc.fdoc.rels", Encoding.UTF8.GetBytes($"""<Relationships xmlns="{RelationshipsNamespace}"><Relationship Id="R1" Type="{xmlNamespace}/documentstructure" Target="Structure/DocStructure.struct"/></Relationships>""")));
+            entries.Add(("Documents/1/Structure/DocStructure.struct", Encoding.UTF8.GetBytes($"""<DocumentStructure xmlns="{xmlNamespace}/documentstructure"><DocumentStructure.Outline><DocumentOutline xml:lang="en-us">{outline}</DocumentOutline></DocumentStructure.Outline></DocumentStructure>""")));
+        }
+
+        if (resources is not null)
+        {
+            entries.AddRange(resources);
+        }
+
+        return CreateZip([.. entries]);
+    }
+
+    /// <summary>Creates a line of text of an XPS page.</summary>
+    public static string CreateXpsGlyphs(string text, double x = 20, double y = 50, string attributes = "", string fill = "#000000", string? fontUri = null) => string.Create(CultureInfo.InvariantCulture, $"""<Glyphs OriginX="{x}" OriginY="{y}" FontRenderingEmSize="20" FontUri="{fontUri ?? XpsFontUri}" UnicodeString="{text}" Fill="{fill}" {attributes}/>""");
 
     /// <summary>
     /// Changes the fields of an entry of a zip archive created by <see cref="CreateZip"/>, in its local header and in the central

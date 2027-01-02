@@ -5,6 +5,7 @@ using Meziantou.Framework.Email.Storage;
 using Meziantou.Framework.FileConversionTool.Inputs;
 using Meziantou.Framework.FileConversionTool.Mobi;
 using Meziantou.Framework.FileConversionTool.Outputs;
+using Meziantou.Framework.FileConversionTool.Xps;
 using Meziantou.Framework.Globbing;
 using Meziantou.Framework.Imaging;
 
@@ -192,7 +193,7 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
     }
 
     /// <summary>
-    /// Detects the format of a file from its content: an image format, PDF, EPUB, MOBI, or an archive (zip, 7z, RAR, tar...). An archive
+    /// Detects the format of a file from its content: an image format, PDF, EPUB, XPS, MOBI, or an archive (zip, 7z, RAR, tar...). An archive
     /// whose extension is the one of a comic book archive (<c>.cbz</c>, <c>.cbr</c>...) is a comic book archive, whatever its
     /// container. A Markdown, HTML or SVG file is recognized by its extension, or an HTML file by its start (<c>&lt;!DOCTYPE html</c>,
     /// <c>&lt;html</c>) and an SVG file by its <c>&lt;svg</c> root. An email file (PST, OST, mbox, EML, MSG, OFT, EMLX, TNEF) is detected by <see cref="EmailFormatDetector"/>. The extension
@@ -222,6 +223,10 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
         // An EPUB file starts with its uncompressed "mimetype" entry
         if (prefix.StartsWith("PK\x03\x04"u8) && ((prefix.Length >= 58 && prefix[30..].StartsWith("mimetypeapplication/epub+zip"u8)) || extensionFormat?.Kind is FileFormatKind.Epub))
             return FileFormat.Epub;
+
+        // An XPS document is a zip archive too: it is found from the relationships of its package, whatever its extension
+        if (prefix.StartsWith("PK\x03\x04"u8) && extensionFormat?.Kind is not FileFormatKind.Comic && (extensionFormat?.Kind is FileFormatKind.Xps || XpsPackage.IsXpsDocument(stream)))
+            return FileFormat.Xps;
 
         var imageFormat = Image.DetectFormat(prefix);
 
@@ -316,7 +321,7 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
     internal static FileFormat DetectFolderFormat(string path) => MailboxConverter.DetectFormat(path) is Email.Storage.MailboxFormat.Maildir ? FileFormat.Maildir : FileFormat.Mbox;
 
     /// <summary>Gets the name of a format with its indefinite article: <c>a PNG</c>, <c>an EPUB</c>, <c>an HTML</c>.</summary>
-    private static string WithArticle(string name) => (name is "HTML" or "MSG" or "Mbox" || "AEIOaeio".Contains(name[0], StringComparison.Ordinal) ? "an " : "a ") + name;
+    private static string WithArticle(string name) => (name is "HTML" or "MSG" or "Mbox" or "XPS" || "AEIOaeio".Contains(name[0], StringComparison.Ordinal) ? "an " : "a ") + name;
 
     private static bool IsHtml(ReadOnlySpan<byte> prefix)
     {
@@ -392,7 +397,7 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
         ConvertEach(inputs.Count, i => inputs[i].Path, i =>
         {
             var input = inputs[i];
-            if (input.Format.Kind is not (FileFormatKind.Archive or FileFormatKind.Comic or FileFormatKind.Epub))
+            if (input.Format.Kind is not (FileFormatKind.Archive or FileFormatKind.Comic or FileFormatKind.Epub or FileFormatKind.Xps))
                 throw new ConversionException($"The input '{input.Path}' is {WithArticle(input.Format.Name)} file, which cannot be converted to an archive: only archives can");
 
             var values = new OutputNameValues(input.Name, outputFormat.DefaultExtension[1..], input.Path.Parent, Page: 1, PageCount: 1, i + 1, inputs.Count);

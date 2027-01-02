@@ -9,9 +9,11 @@ using Meziantou.Framework.FileConversionTool.Layout;
 using Meziantou.Framework.FileConversionTool.Mobi;
 using Meziantou.Framework.FileConversionTool.Outputs;
 using Meziantou.Framework.FileConversionTool.Tests;
+using Meziantou.Framework.FileConversionTool.Xps;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf;
+using Meziantou.Framework.Pdf.Rendering;
 using Meziantou.Framework.WebPlatform.Dom;
 using ZipArchive = System.IO.Compression.ZipArchive;
 using ZipArchiveMode = System.IO.Compression.ZipArchiveMode;
@@ -20,7 +22,7 @@ namespace Meziantou.Framework.FileConversionTool.Fuzz;
 
 /// <summary>
 /// The inputs the tool reads besides the image, PDF and archive files (fuzzed in their own projects): the output name
-/// templates, the page ranges, the PDF permissions, the conversions between Markdown and HTML, the URLs of the local files of HTML documents, the layout of the HTML documents and of their links, the rendering of the SVG documents, the EPUB packages, the EPUB documents that are not well-formed, the MOBI and KF8 books and their fonts, the pages of the comic book archives and the copy of the entries of an
+/// templates, the page ranges, the PDF permissions, the conversions between Markdown and HTML, the URLs of the local files of HTML documents, the layout of the HTML documents and of their links, the rendering of the SVG documents, the XPS documents, the EPUB packages, the EPUB documents that are not well-formed, the MOBI and KF8 books and their fonts, the pages of the comic book archives and the copy of the entries of an
 /// archive to another format, the detection of the email formats and the conversions between the email message formats.
 /// </summary>
 public static class FileConversionFuzzTargets
@@ -49,6 +51,23 @@ public static class FileConversionFuzzTargets
         "<item", "<itemref", " idref=", " href=", " id=", "rendition:layout", "pre-paginated", "<dc:title>", "<dc:creator>",
         "<img", " src=", "<svg", "<image", "xlink:href=", "<body>", "</body>", "<!DOCTYPE", "../", "%2e%2e/", "#", "image/png",
     ];
+
+    private static readonly string[] XpsGeometryTokens = ["F0", "F1", "M", "L", "H", "V", "C", "Q", "S", "A", "Z", "m", "l", "h", "v", "c", "q", "s", "a", "z", "0,0", "10", "-", ".", "e5", ",", " ", "1e9", "0 01"];
+
+    private static readonly string[] XpsGlyphTokens = ["(", ":", ")", ",", ";", "2", "55.5", "-10", "(2:1)", "(1:2)", "\n", "\U0001F600"];
+
+    private static readonly string[] XpsTokens =
+    [
+        .. XpsGeometryTokens, "<Canvas", "<Canvas.Resources>", "</Canvas>", "<Path", "<Path.Fill>", "</Path.Fill>", "<Path.Data>", "<Path.OpacityMask>", "<Glyphs", "/>", ">", "\"", " Data=\"", " Fill=\"", " Stroke=\"",
+        " StrokeThickness=\"", " StrokeDashArray=\"", " StrokeDashOffset=\"", " StrokeMiterLimit=\"", " StrokeDashCap=\"Round\"", " RenderTransform=\"", "1,0,0,1,0,0", "-1,0,0,1,100,0", " Clip=\"", " Opacity=\"0.5\"", "#FF0000", "#80FF0000", "sc#1,0,0,1",
+        "ContextColor /a.icc ", "{StaticResource a}", " x:Key=\"a\"", "<ResourceDictionary>", "</ResourceDictionary>", "<PathGeometry", "<PathFigure", "<PolyLineSegment", "<PolyBezierSegment", "<PolyQuadraticBezierSegment", "<ArcSegment",
+        " StartPoint=\"", " Points=\"", " IsStroked=\"false\"", " IsFilled=\"false\"", " IsClosed=\"true\"", "<LinearGradientBrush", "<RadialGradientBrush", "<LinearGradientBrush.GradientStops>", "<RadialGradientBrush.GradientStops>", "<GradientStop",
+        " Offset=\"", " Color=\"", " EndPoint=\"", " Center=\"", " GradientOrigin=\"", " RadiusX=\"", " RadiusY=\"", " SpreadMethod=\"Repeat\"", " SpreadMethod=\"Reflect\"", " ColorInterpolationMode=\"ScRgbLinearInterpolation\"",
+        "<ImageBrush", " ImageSource=\"/Images/a.png\"", "<VisualBrush", "<VisualBrush.Visual>", " Viewbox=\"", " Viewport=\"", " TileMode=\"Tile\"", " TileMode=\"FlipXY\"", " Transform=\"", " FontUri=\"" + TestFiles.XpsFontUri + "\"",
+        " FontRenderingEmSize=\"", " UnicodeString=\"", " Indices=\"", " BidiLevel=\"1\"", " IsSideways=\"true\"", " StyleSimulations=\"BoldItalicSimulation\"", " OriginX=\"", " OriginY=\"", " FixedPage.NavigateUri=\"", "#a", " Name=\"a\"",
+    ];
+
+    private static readonly string[] XpsPackageTokens = ["_rels/.rels", "FixedDocSeq.fdseq", "/[0].piece", "/[1].last.piece", "Target=", "Source=", "TargetMode=\"External\"", "../", "%2e%2e/", "#", "DocumentReference", "PageContent", "FixedPage", " Width=", " Height=", "PK\u0003\u0004", "PK\u0001\u0002", "PK\u0005\u0006"];
 
     private static readonly byte[][] MobiHtmlTokens =
     FuzzDictionary.Binary([
@@ -407,6 +426,112 @@ public static class FileConversionFuzzTargets
             foreach (var image in images)
             {
                 FuzzAssert.True(package.Spine.Any(item => item.Path == image) || archive.GetEntry(image) is not null, "An image of a book is not in the archive");
+            }
+        }
+    }
+
+    /// <summary>Parses the abbreviated syntax of a geometry: its points are finite, and it can be drawn.</summary>
+    [FuzzTarget("file-conversion-xps-geometry")]
+    [FuzzSeedSource(nameof(GetXpsGeometrySeeds))]
+    [FuzzDictionary(nameof(XpsGeometryTokens))]
+    internal static void XpsGeometryTarget(string text)
+    {
+        var geometry = XpsGeometry.Parse(text);
+        var bounds = geometry.GetBounds();
+        FuzzAssert.Equal(geometry.Figures.Count is 0, bounds is null, "A geometry with figures has no bounds, or the reverse");
+        if (bounds is not { } rectangle)
+            return;
+
+        FuzzAssert.True(double.IsFinite(rectangle.Width) && double.IsFinite(rectangle.Height) && rectangle.Width >= 0 && rectangle.Height >= 0, "The bounds of a geometry are not finite");
+        foreach (var figure in geometry.Figures)
+        {
+            foreach (var segment in figure.Segments)
+            {
+                FuzzAssert.True(rectangle.Contains(new XpsRect(segment.X, segment.Y, segment.X, segment.Y), tolerance: 0), "A point of a geometry is out of its bounds");
+            }
+        }
+
+        var moved = geometry.Transform(new PdfMatrix(1, 0, 0, 1, 16, 32)).GetBounds()!.Value;
+        var tolerance = 1e-9 * new[] { 1e6, Math.Abs(rectangle.Left), Math.Abs(rectangle.Top) }.Max();
+        FuzzAssert.True(Math.Abs(moved.Left - rectangle.Left - 16) <= tolerance && Math.Abs(moved.Top - rectangle.Top - 32) <= tolerance, "A translation does not move the bounds of a geometry");
+
+        var document = new PdfDocument();
+        var builder = document.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder();
+        if (geometry.AppendFill(builder))
+        {
+            builder.Fill(geometry.FillRule);
+        }
+
+        if (geometry.AppendStroke(builder))
+        {
+            builder.Stroke();
+        }
+
+        builder.Complete();
+    }
+
+    /// <summary>Parses the indices of a text (the first line) and its characters (the other lines): each character is shown by one glyph.</summary>
+    [FuzzTarget("file-conversion-xps-glyphs")]
+    [FuzzSeedSource(nameof(GetXpsGlyphSeeds))]
+    [FuzzDictionary(nameof(XpsGlyphTokens))]
+    internal static void XpsGlyphsTarget(string data)
+    {
+        var separator = data.IndexOf('\n', StringComparison.Ordinal);
+        var (indices, text) = separator < 0 ? (data, "") : (data[..separator], data[(separator + 1)..]);
+        var glyphs = XpsGlyph.Parse(text, indices, codePoint => codePoint % 1000);
+
+        FuzzAssert.Equal(text, string.Concat(glyphs.Select(glyph => glyph.Text)), "The glyphs do not show the characters of the text");
+        foreach (var glyph in glyphs)
+        {
+            FuzzAssert.True(glyph.GlyphId is >= 0 and <= ushort.MaxValue, "A glyph identifier is not valid");
+            FuzzAssert.True(glyph.Advance is not { } advance || double.IsFinite(advance), "The advance of a glyph is not finite");
+        }
+    }
+
+    /// <summary>Converts a page to a PDF document, reads it back, and renders it.</summary>
+    [FuzzTarget("file-conversion-xps-page", MaxLength = 4 * 1024)]
+    [FuzzSeedSource(nameof(GetXpsPageSeeds))]
+    [FuzzDictionary(nameof(XpsTokens))]
+    internal static void XpsPageTarget(string content) => ConvertXps(TestFiles.CreateXps([content, TestFiles.CreateXpsGlyphs("Second page", attributes: "Name=\"a\"")]));
+
+    /// <summary>Converts a whole XPS document: its package can be damaged.</summary>
+    [FuzzTarget("file-conversion-xps-package", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetXpsPackageSeeds))]
+    [FuzzDictionary(nameof(XpsPackageTokens))]
+    internal static void XpsPackageTarget(ReadOnlySpan<byte> data) => ConvertXps(data.ToArray());
+
+    private static void ConvertXps(byte[] data)
+    {
+        using var archive = OpenArchive(data);
+        if (archive is null)
+            return;
+
+        PdfDocument document;
+        try
+        {
+            using var package = new XpsPackage(archive);
+            document = XpsConverter.Convert(package, new ConversionSettings(), static _ => { }, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or InsufficientExecutionStackException)
+        {
+            return;
+        }
+
+        FuzzAssert.True(XpsPackage.IsXpsDocument(new MemoryStream(data)), "An XPS document that is converted is not detected");
+        var output = PdfDocument.Open(document.ToByteArray());
+        FuzzAssert.Equal(document.Pages.Count, output.Pages.Count, "The PDF document does not have the pages of the XPS document");
+        foreach (var page in output.Pages)
+        {
+            page.ExtractText();
+            foreach (var link in page.Annotations.OfType<PdfLinkAnnotation>())
+            {
+                FuzzAssert.True(link.Destination is null || output.Pages.IndexOf(link.Destination.Page) >= 0, "A link goes to a page that the document does not have");
+            }
+
+            if (page.MediaBox is { Width: < 1000, Height: < 1000 })
+            {
+                using var session = new PdfRenderSession(output, new PdfRenderOptions { Dpi = 24 });
+                using var image = session.RenderPage(page, CancellationToken.None);
             }
         }
     }
@@ -1089,7 +1214,39 @@ public static class FileConversionFuzzTargets
         yield return ("svgz", compressed.ToArray());
     }
 
-    private static IEnumerable<(string Name, byte[] Data)> GetDetectFormatSeeds() => GetArchiveSeeds().Concat(GetSvgSeeds()).Concat(GetMobiSeeds()).Concat(GetKf8Seeds()).Concat(GetEmailSeeds()).Append(("pst", TestFiles.CreatePst())).Append(("mbox", TestFiles.CreateMbox("First", "Second")));
+    private static IEnumerable<(string Name, byte[] Data)> GetDetectFormatSeeds() => GetArchiveSeeds().Concat(GetSvgSeeds()).Concat(GetMobiSeeds()).Concat(GetKf8Seeds()).Concat(GetEmailSeeds()).Append(("pst", TestFiles.CreatePst())).Append(("mbox", TestFiles.CreateMbox("First", "Second"))).Concat(GetXpsPackageSeeds());
+
+    private static IEnumerable<(string Name, string Data)> GetXpsGeometrySeeds()
+    {
+        string[] seeds = ["M1,2L3,4", "M 1 2 3 4", "m1,2 l2,2", "M1-2L-3.5e1.5", "M0,0 A5,5 0 0110,0", "M5,5 h5 v5 H0 V0", "F1 M10,10 C20,0 60,0 70,40 S90,80 50,70 Q20,60 10,40 A20,15 30 1 1 30,60 H60 V20 Z l5,5"];
+        return seeds.Select((seed, index) => ($"geometry-{index.ToString(CultureInfo.InvariantCulture)}", seed));
+    }
+
+    private static IEnumerable<(string Name, string Data)> GetXpsGlyphSeeds()
+    {
+        string[] seeds = ["\nab", "5;6;\nab", "5;6", ";(3:1)20;(1:2)7;8\noffice", ";9;\na\U0001F600b", "(9:9)1\nab", "12,55.5,-10,20\na"];
+        return seeds.Select((seed, index) => ($"glyphs-{index.ToString(CultureInfo.InvariantCulture)}", seed));
+    }
+
+    private static IEnumerable<(string Name, string Data)> GetXpsPageSeeds()
+    {
+        yield return ("text", TestFiles.CreateXpsGlyphs("Text", attributes: "Indices=\",100;,200,50,10;\" FixedPage.NavigateUri=\"#a\""));
+        yield return ("bold", TestFiles.CreateXpsGlyphs("Bold", attributes: "StyleSimulations=\"BoldItalicSimulation\" Opacity=\"0.5\""));
+        yield return ("sideways", TestFiles.CreateXpsGlyphs("Side", attributes: "IsSideways=\"true\"") + TestFiles.CreateXpsGlyphs("RTL", x: 200, attributes: "BidiLevel=\"1\""));
+        yield return ("path", """<Path Fill="#80FF0000" Stroke="#0000FF" StrokeThickness="4" StrokeDashArray="2 1 0.5" StrokeDashOffset="-1" StrokeDashCap="Round" Data="F1 M10,10 C20,0 60,0 70,40 S90,80 50,70 Z" RenderTransform="0.9,0.3,-0.3,0.9,140,0"/>""");
+        yield return ("path-geometry", """<Path Fill="sc#1,0,0,1" Stroke="#880000"><Path.Data><PathGeometry FillRule="NonZero" Transform="1,0,0,1,20,0"><PathFigure StartPoint="0,0" IsClosed="true"><PolyLineSegment IsStroked="false" Points="60,0 60,60"/><ArcSegment Point="0,60" Size="40,20" RotationAngle="30" SweepDirection="Clockwise" IsLargeArc="true"/></PathFigure></PathGeometry></Path.Data></Path>""");
+        yield return ("group", """<Canvas Opacity="0.5" Clip="M0,0 L130,0 130,80 0,80 Z"><Path Fill="#FF0000" Data="M0,0 h80 v50 h-80 z"/><Path Fill="#0000FF" Data="M30,20 h120 v60 h-120 z"/></Canvas>""");
+        yield return ("linear", """<Path Data="M0,0 h100 v100 h-100 z"><Path.Fill><LinearGradientBrush StartPoint="10,0" EndPoint="20,5" SpreadMethod="Reflect" ColorInterpolationMode="ScRgbLinearInterpolation"><LinearGradientBrush.GradientStops><GradientStop Color="#FF0000" Offset="0"/><GradientStop Color="#000000FF" Offset="1"/></LinearGradientBrush.GradientStops></LinearGradientBrush></Path.Fill></Path>""");
+        yield return ("radial", """<Path Fill="#00FF00" Data="M0,0 h100 v100 h-100 z"><Path.OpacityMask><RadialGradientBrush Center="50,50" GradientOrigin="90,50" RadiusX="30" RadiusY="20" SpreadMethod="Repeat"><RadialGradientBrush.GradientStops><GradientStop Color="#FF0000" Offset="0"/><GradientStop Color="#000000FF" Offset="1"/></RadialGradientBrush.GradientStops></RadialGradientBrush></Path.OpacityMask></Path>""");
+        yield return ("image", """<Path Data="M0,0 h100 v100 h-100 z"><Path.Fill><ImageBrush ImageSource="/Images/a.png" Viewbox="0,0,4,2" Viewport="0,0,30,20" TileMode="FlipXY" Opacity="0.5"/></Path.Fill></Path>""");
+        yield return ("visual", """<Canvas><Canvas.Resources><ResourceDictionary><VisualBrush x:Key="a" Viewbox="0,0,10,10" Viewport="0,0,20,20" TileMode="Tile"><VisualBrush.Visual><Path Fill="#FF0000" Data="M0,0 h5 v5 z"/></VisualBrush.Visual></VisualBrush></ResourceDictionary></Canvas.Resources><Path Fill="{StaticResource a}" Data="M0,0 h100 v100 h-100 z"/></Canvas>""");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetXpsPackageSeeds()
+    {
+        yield return ("xps", TestFiles.CreateXps([TestFiles.CreateXpsGlyphs("Text")]));
+        yield return ("oxps-interleaved", TestFiles.CreateXps(["<Path Fill=\"#FF0000\" Data=\"M0,0 h100 v100 z\"/>"], openXps: true, outline: """<OutlineEntry OutlineLevel="1" Description="Chapter" OutlineTarget="../FixedDoc.fdoc#Target"/>""", interleaved: true));
+    }
 
     private static IEnumerable<(string Name, byte[] Data)> GetArchiveSeeds()
     {

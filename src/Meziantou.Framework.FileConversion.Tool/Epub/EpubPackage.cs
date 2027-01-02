@@ -180,13 +180,13 @@ internal sealed class EpubPackage
 
     /// <summary>Parses an XML document. DTDs are ignored and no external resource is loaded.</summary>
     /// <exception cref="InvalidDataException">The data is not well-formed XML, or its elements are nested too deeply.</exception>
-    public static XmlDocument ParseXml(byte[] data, string name)
+    public static XmlDocument ParseXml(byte[] data, string name, int maxLength = MaxXmlLength)
     {
         var settings = new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Ignore,
             XmlResolver = null,
-            MaxCharactersInDocument = MaxXmlLength,
+            MaxCharactersInDocument = maxLength,
             MaxCharactersFromEntities = 0,
         };
 
@@ -198,7 +198,7 @@ internal sealed class EpubPackage
                 while (depthReader.Read())
                 {
                     if (depthReader.Depth > MaxXmlDepth)
-                        throw new InvalidDataException($"The elements of the file '{name}' of the book are nested too deeply");
+                        throw new InvalidDataException($"The elements of the file '{name}' are nested too deeply");
                 }
             }
 
@@ -211,7 +211,7 @@ internal sealed class EpubPackage
         catch (Exception ex) when (ex is XmlException or ArgumentException)
         {
             // (ArgumentException: an XML declaration that the reader reads but XmlDocument rejects, such as a version that is not "1.n")
-            throw new InvalidDataException($"The file '{name}' of the book is not valid XML: {ex.Message}", ex);
+            throw new InvalidDataException($"The file '{name}' is not valid XML: {ex.Message}", ex);
         }
     }
 

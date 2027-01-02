@@ -2,7 +2,7 @@ using System.IO.Compression;
 
 namespace Meziantou.Framework.FileConversionTool;
 
-/// <summary>Reads the ZIP archives of EPUB books with limits on the size of what they contain.</summary>
+/// <summary>Reads the ZIP archives of EPUB books and of XPS documents with limits on the size of what they contain.</summary>
 internal static class ZipFiles
 {
     /// <summary>The maximum number of entries of an archive.</summary>
@@ -44,7 +44,7 @@ internal static class ZipFiles
         }
         catch (NotSupportedException ex)
         {
-            throw new InvalidDataException($"The entry '{entry.FullName}' of the book is encrypted or uses a compression method that is not supported", ex);
+            throw new InvalidDataException($"The entry '{entry.FullName}' is encrypted or uses a compression method that is not supported", ex);
         }
 
         using (stream)

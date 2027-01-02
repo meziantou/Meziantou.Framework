@@ -3480,8 +3480,8 @@ public static void MarkAnimation(string inputPath, string outputPath)
   code of "Filter Effects Module Level 1" transcribed (additions, multiplications, divisions and square roots only), at
   the point of the drawing of the top left corner of each pixel, at most 32 octaves. A lighting takes the normals of
   the surface from the Sobel kernels of the specification (with those of its edges and corners at the edges of the
-  region of the filter), the pixels at the top left corner of their pixel and at the height `surfaceScale A`, and the
-  height of a light multiplied by the square root of the product of the scales of the axes; its powers use `Math.Pow`.
+  region of the filter), the pixels at the top left corner of their pixel and at the height `surfaceScale A`; that
+  height and the one of a light are multiplied by the square root of the product of the scales of the axes; its powers use `Math.Pow`.
   The transfer function of sRGB of the filter graphs uses no function of the platform: its power is a polynomial of
   degree 5 on each of 256 segments of every power of two, within a few units in the last place of double precision of
   the exact function, so the colors of the primitives are the same on every platform.

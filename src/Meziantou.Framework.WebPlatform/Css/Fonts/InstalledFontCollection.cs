@@ -135,9 +135,10 @@ internal sealed class InstalledFontFile(string path)
         try
         {
             // A file larger than the limit of the font reader is not read to be rejected
-            if (new FileInfo(path).Length <= FontFile.MaxDecodedLength)
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0);
+            if (stream.Length <= FontFile.MaxInstalledFontLength)
             {
-                file = FontFile.Load(File.ReadAllBytes(path));
+                file = FontFile.LoadInstalled(stream);
             }
 
             return true;
@@ -234,9 +235,9 @@ internal sealed class InstalledFontCollection
     /// Returns the family of the system font fallback for a character (https://drafts.csswg.org/css-fonts-4/#installed-font-fallback),
     /// or null: the first of <see cref="PreferredFallbackFamilies"/> that has a glyph for it, else the family of the first
     /// installed font that has one (the last resort font of macOS, whose glyphs are pictures of missing characters, and the
-    /// fonts that cannot be loaded, such as the color emoji font of macOS, larger than the limit of the font reader, are
-    /// skipped). The result of each character is cached: the collection is shared by the documents. A result found while the
-    /// file of a font searched before could not be read (it is locked) is only kept for <see cref="RetryDelay"/>.
+    /// fonts that cannot be loaded are skipped). The result of each character is cached: the collection is shared by the
+    /// documents. A result found while the file of a font searched before could not be read (it is locked) is only kept for
+    /// <see cref="RetryDelay"/>.
     /// </summary>
     public string? FindSystemFallbackFamily(int codePoint)
     {

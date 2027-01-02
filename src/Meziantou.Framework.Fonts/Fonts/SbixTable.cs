@@ -4,7 +4,8 @@ namespace Meziantou.Framework.Fonts;
 /// <remarks>
 /// OpenType specification, "sbix - Standard Bitmap Graphics Table". A strike has, for each glyph, an image in a
 /// standard format (PNG, JPEG or TIFF) and the position of its lower left corner from the origin of the glyph. A glyph
-/// can refer to the image of another glyph.
+/// can refer to the image of another glyph. The color emoji font of macOS also has the type <c>flip</c>, which the
+/// specification does not have: the mirror image of another glyph (a person who faces right).
 /// </remarks>
 internal sealed class SbixTable
 {
@@ -12,6 +13,7 @@ internal sealed class SbixTable
     private const uint Jpeg = ((uint)'j' << 24) | ((uint)'p' << 16) | ((uint)'g' << 8) | ' ';
     private const uint Tiff = ((uint)'t' << 24) | ((uint)'i' << 16) | ((uint)'f' << 8) | 'f';
     private const uint PngHeader = ((uint)'I' << 24) | ((uint)'H' << 16) | ((uint)'D' << 8) | 'R';
+    private const uint Mirrored = ((uint)'f' << 24) | ((uint)'l' << 16) | ((uint)'i' << 8) | 'p';
     private const uint Duplicate = ((uint)'d' << 24) | ((uint)'u' << 16) | ((uint)'p' << 8) | 'e';
 
     private readonly int _strikeCount;
@@ -52,24 +54,33 @@ internal sealed class SbixTable
 
         budget.Charge(_strikeCount);
 
-        // The smallest strike that is at least as large as the size: it is scaled down. Else the largest one.
+        // The smallest strike that is at least as large as the size: it is scaled down. Else the largest one. A strike
+        // can lack images that the others have: the strikes that have the glyph come first.
         var strike = 0;
         var strikeSize = 0;
+        var strikeHasGlyph = false;
         for (var i = 0; i < _strikeCount; i++)
         {
             var offset = FontBinary.Offset32(table, 8 + (i * 4));
             var pixelsPerEm = FontBinary.UInt16(table, offset);
-            if (strike == 0 || (strikeSize < size ? pixelsPerEm > strikeSize : pixelsPerEm >= size && pixelsPerEm < strikeSize))
+            var hasGlyph = HasGlyph(table, offset, glyphId);
+            if (strikeHasGlyph && !hasGlyph)
+                continue;
+
+            if (strike == 0 || (hasGlyph && !strikeHasGlyph) || (strikeSize < size ? pixelsPerEm > strikeSize : pixelsPerEm >= size && pixelsPerEm < strikeSize))
             {
                 strike = offset;
                 strikeSize = pixelsPerEm;
+                strikeHasGlyph = hasGlyph;
             }
         }
 
         if (strikeSize == 0)
             return false;
 
-        // A glyph can stand for the image of another glyph, which can do the same: a few steps are followed.
+        // A glyph can stand for the image of another glyph, or for its mirror image, which can do the same: a few steps
+        // are followed.
+        var isMirrored = false;
         for (var step = 0; step < 8; step++)
         {
             var start = FontBinary.UInt32(table, strike + 4 + (glyphId * 4));
@@ -79,7 +90,7 @@ internal sealed class SbixTable
 
             var data = FontBinary.Slice(table, (long)strike + start, end - start);
             var type = FontBinary.UInt32(data, 4);
-            if (type == Duplicate)
+            if (type is Duplicate or Mirrored)
             {
                 if (data.Length < 10)
                     return false;
@@ -88,6 +99,7 @@ internal sealed class SbixTable
                 if ((uint)glyphId >= (uint)_glyphCount)
                     return false;
 
+                isMirrored ^= type == Mirrored;
                 continue;
             }
 
@@ -130,10 +142,23 @@ internal sealed class SbixTable
                 Height = height,
                 BitDepth = 32,
                 GlyphId = glyphId,
+                IsMirrored = isMirrored,
             };
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>Tells whether a strike has data for a glyph. A strike that is cut has none: reading it is an error only when no other strike has the glyph.</summary>
+    private static bool HasGlyph(ReadOnlySpan<byte> table, int strike, int glyphId)
+    {
+        var position = (long)strike + 4 + (glyphId * 4L);
+        if (position + 8 > table.Length)
+            return false;
+
+        var start = FontBinary.UInt32(table, (int)position);
+        var end = FontBinary.UInt32(table, (int)position + 4);
+        return end >= start && end - start >= 8;
     }
 }

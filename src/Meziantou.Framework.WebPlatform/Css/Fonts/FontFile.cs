@@ -39,6 +39,12 @@ internal sealed class FontFile
     /// <summary>The maximum size of the decoded data of a WOFF or WOFF2 file (the largest fonts are about 50 MB).</summary>
     internal const int MaxDecodedLength = 128 * 1024 * 1024;
 
+    /// <summary>
+    /// The maximum size of a font installed on the machine, which is trusted more than a web font: the color emoji font of
+    /// macOS has 183 MiB.
+    /// </summary>
+    internal const long MaxInstalledFontLength = SharedResourceLimits.DefaultMaxFontBytes;
+
     /// <summary>The maximum number of faces of a collection.</summary>
     private const int MaxFaceCount = 1024;
 
@@ -57,6 +63,9 @@ internal sealed class FontFile
     /// </summary>
     internal static SharedPooledFontEnvironment Environment { get; } = new(new SharedResourceLimits { MaxFontBytes = MaxDecodedLength }, maxLiveAllocationBytes: 256L * 1024 * 1024);
 
+    /// <summary>The limits of the font reader for the fonts installed on the machine (<see cref="LoadInstalled"/>).</summary>
+    private static SharedPooledFontEnvironment InstalledEnvironment { get; } = new(new SharedResourceLimits { MaxEncodedBytes = MaxInstalledFontLength, MaxFontBytes = MaxInstalledFontLength }, maxLiveAllocationBytes: 256L * 1024 * 1024);
+
     /// <summary>The format of the file that was loaded.</summary>
     public FontFileFormat Format { get; }
 
@@ -73,17 +82,26 @@ internal sealed class FontFile
     public static bool HasFontSignature(ReadOnlySpan<byte> data) => FontBinary.U32(data, 0) is OpenTypeTag.TrueTypeVersion or OpenTypeTag.OpenTypeCff or OpenTypeTag.AppleTrueType or OpenTypeTag.Collection or OpenTypeTag.Woff or OpenTypeTag.Woff2;
 
     /// <summary>Loads a font file (OpenType, TrueType, a collection, WOFF or WOFF2); returns null when the data is not a valid font file.</summary>
-    public static FontFile? Load(ReadOnlySpan<byte> data)
+    public static FontFile? Load(ReadOnlySpan<byte> data) => LoadWithTelemetry(data, stream: null);
+
+    /// <summary>
+    /// Loads the file of a font installed on the machine, which can be larger than a web font (<see cref="MaxInstalledFontLength"/>);
+    /// returns null when it is not a valid font file, or is too large. The font keeps the bytes that are read, without a copy.
+    /// </summary>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public static FontFile? LoadInstalled(FileStream stream) => LoadWithTelemetry(data: default, stream);
+
+    private static FontFile? LoadWithTelemetry(ReadOnlySpan<byte> data, FileStream? stream)
     {
-        var measure = WebPlatformTelemetry.StartFontDecode(data.Length);
+        var measure = WebPlatformTelemetry.StartFontDecode(stream is null ? data.Length : (int)Math.Min(stream.Length, int.MaxValue));
         if (!measure.IsActive)
-            return LoadCore(data);
+            return LoadCore(data, stream);
 
         FontFile? file = null;
         Exception? exception = null;
         try
         {
-            file = LoadCore(data);
+            file = LoadCore(data, stream);
             return file;
         }
         catch (Exception ex)
@@ -97,9 +115,18 @@ internal sealed class FontFile
         }
     }
 
-    private static FontFile? LoadCore(ReadOnlySpan<byte> data)
+    private static FontFile? LoadCore(ReadOnlySpan<byte> data, FileStream? stream)
     {
-        var format = FontBinary.U32(data, 0) switch
+        Span<byte> signature = stackalloc byte[4];
+        if (stream is not null)
+        {
+            if (stream.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false) < signature.Length)
+                return null;
+
+            stream.Position = 0;
+        }
+
+        var format = FontBinary.U32(stream is null ? data : signature, 0) switch
         {
             OpenTypeTag.Woff => FontFileFormat.Woff,
             OpenTypeTag.Woff2 => FontFileFormat.Woff2,
@@ -114,7 +141,7 @@ internal sealed class FontFile
         SharedFontFace[] faces;
         try
         {
-            faces = SharedFontLoader.Load(data, Environment);
+            faces = stream is null ? SharedFontLoader.Load(data, Environment) : SharedFontLoader.Load(stream, InstalledEnvironment);
         }
         catch (SharedFontException)
         {

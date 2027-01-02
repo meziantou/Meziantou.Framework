@@ -55,6 +55,56 @@ public sealed class ScreenshotTests : IDisposable
         Assert.All(encodings, activity => Assert.Equal((long)screenshot.Width * screenshot.Height, activity.GetTagItem("webplatform.image.pixels")));
     }
 
+    [Theory]
+    [InlineData("<feDiffuseLighting surfaceScale='{0}' lighting-color='#fc8'><fePointLight x='{1}' y='{2}' z='{3}' /></feDiffuseLighting>")]
+    [InlineData("<feDiffuseLighting surfaceScale='{0}' lighting-color='#fc8'><feDistantLight azimuth='225' elevation='40' /></feDiffuseLighting>")]
+    [InlineData("<feSpecularLighting surfaceScale='{0}' specularExponent='10' lighting-color='#fc8'><feSpotLight x='{1}' y='{2}' z='{3}' pointsAtX='{4}' pointsAtY='{5}' /></feSpecularLighting>")]
+    public void SvgLighting_IsScaledWithTheContent(string lighting)
+    {
+        // The height of the surface is a length of the user space: twice as many pixels make a surface twice as high, as in Chromium
+        var small = CreateContent(1);
+        var expected = GetPixels($"<svg style='display: block' width='160' height='120'>{CreateContent(2)}</svg>", devicePixelRatio: 1);
+        Assert.Equal(expected, GetPixels($"<svg style='display: block' width='80' height='60'>{small}</svg>", devicePixelRatio: 2));
+        Assert.Equal(expected, GetPixels($"<svg style='display: block' width='160' height='120' viewBox='0 0 80 60'>{small}</svg>", devicePixelRatio: 1));
+        Assert.Equal(expected, GetPixels($"<svg style='display: block; zoom: 2' width='80' height='60'>{small}</svg>", devicePixelRatio: 1));
+        Assert.Equal(expected, GetPixels($"<svg style='display: block' width='160' height='120'><g transform='scale(2)'>{small}</g></svg>", devicePixelRatio: 1));
+
+        string CreateContent(int unit)
+        {
+            var primitive = string.Format(CultureInfo.InvariantCulture, lighting, 5 * unit, 20 * unit, 10 * unit, 25 * unit, 40 * unit, 30 * unit);
+            return string.Create(CultureInfo.InvariantCulture, $"<filter id='f' filterUnits='userSpaceOnUse' x='{10 * unit}' y='{5 * unit}' width='{60 * unit}' height='{50 * unit}'><feGaussianBlur in='SourceAlpha' stdDeviation='{2 * unit}' />{primitive}</filter><rect x='{24 * unit}' y='{18 * unit}' width='{32 * unit}' height='{24 * unit}' filter='url(#f)' />");
+        }
+
+        Rgba32[] GetPixels(string html, double devicePixelRatio)
+        {
+            using var screenshot = _pages.Load(html, width: 160 / devicePixelRatio, height: 120 / devicePixelRatio, devicePixelRatio).TakeScreenshot();
+            Assert.Equal((160, 120), (screenshot.Width, screenshot.Height));
+            return [.. Enumerable.Range(0, 160 * 120).Select(i => screenshot.GetPixel(i % 160, i / 160))];
+        }
+    }
+
+    [Fact]
+    public void SystemFonts_TheColorEmojiFontOfMacOsIsDrawn()
+    {
+        Assert.SkipUnless(System.IO.File.Exists("/System/Library/Fonts/Apple Color Emoji.ttc"), "The color emoji font of macOS is not installed");
+
+        // A face, a runner who faces right (the mirror image of a glyph) and a family (a glyph that some strikes do not have)
+        foreach (var emoji in new[] { "\U0001F600", "\U0001F3C3\u200D\u27A1\uFE0F", "\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466" })
+        {
+            using var context = new BrowsingContext(new BrowsingContextOptions
+            {
+                Viewport = new ViewportOptions { Width = 100, Height = 100 },
+                RenderingBackend = new ImagingRenderingBackend(),
+                UseSystemFonts = true,
+            });
+            context.Navigate("https://example.com/", _ => $"<!DOCTYPE html><meta charset=utf-8><style>body {{ margin: 10px; font-size: 48px }}</style>{emoji}");
+            context.EventLoop.RunUntilIdle();
+            using var screenshot = context.TakeScreenshot();
+            var colored = Enumerable.Range(0, 100 * 100).Select(i => screenshot.GetPixel(i % 100, i / 100)).Count(pixel => Math.Abs(pixel.R - pixel.B) > 30);
+            Assert.True(colored > 100, $"{emoji} has {colored} colored pixels");
+        }
+    }
+
     [Fact]
     public void NestedClipsContinueOnANewStack()
     {

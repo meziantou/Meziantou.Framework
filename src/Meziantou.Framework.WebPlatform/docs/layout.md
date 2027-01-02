@@ -6312,7 +6312,8 @@ and `fvar` tables. `InstalledFontCollection.System` wraps it, and is used when t
   that browsers use for the emoji and the scripts on macOS, Windows and Linux that has the character, else the first font
   of the index that has it (from the character map of the index, `SystemFontDescriptor.Covers`, without loading the font),
   cached per character. The last resort font of macOS (`.LastResort`, whose glyphs picture the missing characters) and the
-  fonts that cannot be loaded (Apple Color Emoji, larger than the limit of the font reader) are skipped. The collection is
+  fonts that cannot be loaded are skipped. A font of the machine can have 256 MiB (`FontFile.MaxInstalledFontLength`; Apple
+  Color Emoji has 183), more than a web font. The collection is
   shared by the documents of the process: a result found while the file of a font could not be read is only kept for one
   second (`InstalledFontCollection.RetryDelay`). The font lists of a document keep the fonts they found until they are
   discarded, so that its layout does not change while nothing changes in the page: the next documents use the font. The

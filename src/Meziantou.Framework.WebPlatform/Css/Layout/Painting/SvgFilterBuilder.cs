@@ -757,7 +757,10 @@ internal static class SvgFilterBuilder
 
         var constant = GetNumber(element, specular ? "specularConstant" : "diffuseConstant", 1);
         var exponent = GetNumber(element, "specularExponent", 1);
-        return new LightingPrimitive(specular, light, GetColor(element, "lighting-color", opacityProperty: null), GetNumber(element, "surfaceScale", 1), constant, exponent);
+
+        // The height of the surface is a length of the user space, as the z of the lights: it grows with the pixels (as in Chromium)
+        var surfaceScale = GetNumber(element, "surfaceScale", 1) * context.Space.Scale;
+        return new LightingPrimitive(specular, light, GetColor(element, "lighting-color", opacityProperty: null), surfaceScale, constant, exponent);
 
         static (double X, double Y, double Z) ToPainting(BuildContext context, Element light, string xAttribute, string yAttribute, string zAttribute)
         {

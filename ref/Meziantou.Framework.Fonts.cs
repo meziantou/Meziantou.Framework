@@ -221,6 +221,7 @@ namespace Meziantou.Framework.Fonts
         public int? Bottom { get => throw null; init { } }
         public Meziantou.Framework.Fonts.BitmapGlyphFormat Format { get => throw null; init { } }
         public int Height { get => throw null; init { } }
+        public bool IsMirrored { get => throw null; init { } }
         public int Left { get => throw null; init { } }
         public int Length { get => throw null; init { } }
         public int Offset { get => throw null; init { } }

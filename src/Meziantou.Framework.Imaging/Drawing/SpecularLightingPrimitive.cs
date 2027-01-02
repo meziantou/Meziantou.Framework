@@ -32,7 +32,7 @@ public sealed class SpecularLightingPrimitive : FilterPrimitive
     /// <summary>Gets the color of the light.</summary>
     public Rgba64 Color { get; }
 
-    /// <summary>Gets the height of the surface where the alpha is 1: <c>surfaceScale</c>. Defaults to 1.</summary>
+    /// <summary>Gets the height of the surface where the alpha is 1, in units of the drawing: <c>surfaceScale</c>. Defaults to 1.</summary>
     /// <exception cref="ArgumentException">The value is not a finite number.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The magnitude of the value exceeds 16777216.</exception>
     public double SurfaceScale

@@ -1134,6 +1134,30 @@ public sealed class PdfFontTests
     }
 
     [Fact]
+    public void AGlyphThatIsTheMirrorImageOfAnotherIsDrawnMirrored()
+    {
+        // B has one transparent pixel, in the top left corner of its 6 by 8 pixels; D is B mirrored
+        var builder = FontSamples.BitmapBoxes();
+        builder.BitmapStrikes.RemoveAt(1);
+        builder.BitmapStrikes[0].Glyphs.RemoveAll(glyph => glyph.GlyphId == FontSamples.BitmapD);
+        builder.BitmapStrikes[0].Glyphs.Add(new FontBitmapGlyph(FontSamples.BitmapD, 0, 0, 0, 0, []) { MirrorOf = FontSamples.BitmapB });
+        var font = PdfFont.Load(builder.Build());
+
+        Assert.Equal((false, true), DrawCorners("B"));
+        Assert.Equal((true, false), DrawCorners("D"));
+
+        (bool Left, bool Right) DrawCorners(string text)
+        {
+            var document = new PdfDocument();
+            document.Pages.Add(new PdfSize(160, 160)).CreateContentBuilder().DrawText(text, font, 160, 0, 0);
+            using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+
+            // A pixel of the strike is 10 points: the box goes from 10 to 70, and its top is 80 above the baseline
+            return (image.Frames[0][15, 85].R < 128, image.Frames[0][65, 85].R < 128);
+        }
+    }
+
+    [Fact]
     public void ColorGlyphsCanBeDrawnAsOutlines()
     {
         var font = PdfFont.Load(RepositoryPaths.Fonts / "color-fonts/twemoji_smiley-glyf_colr_1.ttf", 0, new PdfFontOptions { ColorGlyphs = PdfColorGlyphs.Monochrome });

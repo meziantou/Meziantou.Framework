@@ -1069,6 +1069,53 @@ public sealed class ColorFontTests
     }
 
     [Fact]
+    public void AGlyphOfAnSbixTableCanBeTheMirrorImageOfAnother()
+    {
+        // B has one transparent pixel, in its top left corner. D is B mirrored, and C is D mirrored: B again.
+        var builder = FontSamples.BitmapBoxes();
+        var strike = builder.BitmapStrikes[0];
+        strike.Glyphs.RemoveAll(glyph => glyph.GlyphId == FontSamples.BitmapD);
+        strike.Glyphs.Add(new FontBitmapGlyph(FontSamples.BitmapD, 0, 0, 0, 0, []) { MirrorOf = FontSamples.BitmapB });
+        strike.Glyphs.Add(new FontBitmapGlyph(FontSamples.BitmapC, 0, 0, 0, 0, []) { MirrorOf = FontSamples.BitmapD });
+        var font = FontTestSupport.Load(builder);
+
+        foreach (var (character, isMirrored) in new[] { ('B', false), ('D', true), ('C', false) })
+        {
+            using var glyph = font.DecodeBitmapGlyph(new Rune(character), 16);
+            Assert.NotNull(glyph);
+            Assert.Equal((6, 8, 1, 8), (glyph.Image.Width, glyph.Image.Height, glyph.Left, glyph.Top));
+            Assert.Equal(isMirrored ? 255 : 0, glyph.Image.Frames[0][0, 0].A);
+            Assert.Equal(isMirrored ? 0 : 255, glyph.Image.Frames[0][5, 0].A);
+
+            // The box of the image is one pixel from the origin, its top at 5
+            var pixels = Draw(20, 20, canvas => canvas.FillText(Black, character.ToString(), font, 16, new PointD(0, 0)));
+            var cyan = new Rgba32(0, 255, 255);
+            Assert.Equal(isMirrored ? (cyan, White) : (White, cyan), (GetPixel(pixels, 20, 1, 5), GetPixel(pixels, 20, 6, 5)));
+        }
+
+        // In one text, the image and its mirror image are not confused
+        var layout = TextLayout.Create("BD", new TextStyle(font, 16));
+        Assert.NotSame(layout.GetColorGlyph(0)?.Image, layout.GetColorGlyph(1)?.Image);
+    }
+
+    [Fact]
+    public void AGlyphThatAStrikeOfAnSbixTableLacksIsTakenFromAnother()
+    {
+        // Only the strike of 32 pixels per em has C, and only the one of 16 has B
+        var builder = FontSamples.BitmapBoxes();
+        var (small, large) = (builder.BitmapStrikes[0], builder.BitmapStrikes[1]);
+        large.Glyphs.Add(large.Glyphs.Single(glyph => glyph.GlyphId == FontSamples.BitmapA) with { GlyphId = FontSamples.BitmapC });
+        large.Glyphs.RemoveAll(glyph => glyph.GlyphId == FontSamples.BitmapB);
+        var font = FontTestSupport.Load(builder);
+
+        foreach (var (character, size, expected) in new[] { ('C', 16d, 32), ('C', 8d, 32), ('B', 32d, 16), ('B', 100d, 16), ('A', 16d, 16), ('A', 17d, 32) })
+        {
+            using var glyph = font.DecodeBitmapGlyph(new Rune(character), size);
+            Assert.Equal(expected, glyph?.PixelsPerEmX);
+        }
+    }
+
+    [Fact]
     public void AnImageOfAnSbixTableIsAPngAJpegOrATiffFile()
     {
         // A TIFF image: the pixels of the PNG image of the font, in one uncompressed strip.

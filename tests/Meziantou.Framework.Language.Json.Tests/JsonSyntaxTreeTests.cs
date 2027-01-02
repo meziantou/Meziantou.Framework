@@ -1733,6 +1733,53 @@ public sealed class JsonSyntaxTreeTests
     }
 
     [Fact]
+    public void WithRoot_ReportsTheDiagnosticsOfTheText()
+    {
+        var tree = JsonSyntaxTree.ParseText("{}", "a.json");
+        var other = JsonSyntaxTree.ParseText(" {}").GetRoot().Values[0];
+
+        var edited = tree.WithRoot(tree.GetRoot().AddValues(other));
+
+        Assert.Equal("{} {}", edited.GetText().Text);
+        var expected = Assert.Single(JsonSyntaxTree.ParseText(edited.GetText()).GetDiagnostics());
+        var actual = Assert.Single(edited.GetDiagnostics());
+        Assert.Equal("JSON0010", actual.Id);
+        Assert.Equal(expected.Location.SourceSpan, actual.Location.SourceSpan);
+        Assert.Same(edited.GetText(), actual.Location.SourceText);
+        Assert.Equal("a.json", edited.FilePath);
+
+        // Each node has those of its text
+        Assert.Equal([actual], edited.GetDiagnostics(edited.GetRoot()));
+        Assert.Empty(edited.GetDiagnostics(edited.GetRoot().Values[0]));
+        Assert.Equal([actual], edited.GetDiagnostics(edited.GetRoot().Values[1]));
+        Assert.Equal([actual], edited.GetDiagnostics(edited.GetRoot().Values[1].GetFirstToken()));
+        Assert.Empty(edited.GetDiagnostics(edited.GetRoot().Values[1].GetFirstToken().LeadingTrivia[0]));
+        Assert.Throws<ArgumentNullException>(() => edited.GetDiagnostics(node: null!));
+    }
+
+    [Fact]
+    public void WithRoot_ReportsTheNamesTheEditMakesEqual()
+    {
+        var tree = JsonSyntaxTree.ParseText("""{"a":1, "b":2}""");
+        var name = Assert.IsType<JsonObjectSyntax>(tree.GetRoot().Value).Members[1].NameToken;
+
+        var edited = tree.WithRoot(tree.GetRoot().ReplaceToken(name, SyntaxFactory.Literal("a").WithTriviaFrom(name)));
+
+        var diagnostic = Assert.Single(edited.GetDiagnostics());
+        Assert.Equal("JSON0015", diagnostic.Id);
+        Assert.Equal(name.Span, diagnostic.Location.SourceSpan);
+    }
+
+    [Fact]
+    public void WithRoot_HasNoDiagnosticForAValidText()
+    {
+        var tree = JsonSyntaxTree.ParseText("""{"a":1, "a":2}""");
+        var value = Assert.IsType<JsonObjectSyntax>(tree.GetRoot().Value);
+
+        Assert.Empty(tree.WithRoot(tree.GetRoot().ReplaceNode(value, SyntaxFactory.JsonNumber("1"))).GetDiagnostics());
+    }
+
+    [Fact]
     public void Edit_RenamingAMemberToAUsedNameReportsIt()
     {
         var tree = JsonSyntaxTree.ParseText("""{"a":1, "b":2}""");

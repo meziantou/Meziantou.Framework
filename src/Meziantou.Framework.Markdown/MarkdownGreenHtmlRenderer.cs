@@ -1716,11 +1716,12 @@ internal static partial class MarkdownGreenHtmlRenderer
                 {
                     if (s.GetSlot(i) is { } child)
                     {
-                        var start = sb.Length;
+                        // The leading trivia of the first token is not in the text
+                        var start = isFirst ? sb.Length : sb.Length + child.GetLeadingTriviaWidth();
                         AppendRowSpan(child, ref isFirst, ref lastTrailingLength, sb, pipes, ref attributes);
                         if (child.RawKind == (int)SyntaxKind.GenericAttributes)
                         {
-                            (attributes ??= []).Add((start + child.GetLeadingTriviaWidth(), sb.Length - lastTrailingLength));
+                            (attributes ??= []).Add((start, sb.Length - lastTrailingLength));
                         }
                     }
                 }

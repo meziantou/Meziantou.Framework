@@ -27,7 +27,8 @@ public sealed class ArchiveReaderOptions
     /// Gets or sets the number of bytes the decoders may allocate for a dictionary or a model (LZMA dictionaries, PPMd
     /// models, RAR and Zstandard windows) and for the maps of the sparse files of a tar archive. Data that need more are
     /// rejected with an <see cref="InvalidDataException"/>. In a 7z archive, the limit applies to all the decoders of a
-    /// folder (a solid block) together, and to the objects created for the entries. The default is 2 GiB.
+    /// folder (a solid block) together, and to the objects created for the entries. In a ZPAQ archive, it applies to the
+    /// decoder and the content of the blocks that are kept in memory, and to the list of the entries. The default is 2 GiB.
     /// </summary>
     public long MaxMemoryUsage { get; set; } = 2L * 1024 * 1024 * 1024;
 

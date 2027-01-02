@@ -47,7 +47,7 @@ Every entry is an [ArchiveEntry](cref:Meziantou.Framework.Compression.ArchiveEnt
 
 ## Read an archive from a stream that is not seekable
 
-[ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) reads the entries one after the other, from a stream that does not need to be seekable, such as the response of an HTTP request. It supports zip, RAR, tar and the compressed tar archives; a 7z archive needs to be seekable, so it throws a `NotSupportedException`:
+[ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) reads the entries one after the other, from a stream that does not need to be seekable, such as the response of an HTTP request. It supports zip, RAR, tar and the compressed tar archives; a 7z or a ZPAQ archive needs to be seekable, so it throws a `NotSupportedException`:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs;region=ArchiveReader_ForwardOnly;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -113,7 +113,7 @@ foreach (var entry in archive.Entries.Where(entry => !entry.IsDirectory))
 ```
 <!-- endref -->
 
-The archive types have their own methods: [SevenZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.SevenZipArchive.CreateAsync), [RarArchive.CreateAsync](cref:Meziantou.Framework.Compression.RarArchive.CreateAsync) and [ZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.ZipArchive.CreateAsync).
+The archive types have their own methods: [SevenZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.SevenZipArchive.CreateAsync), [RarArchive.CreateAsync](cref:Meziantou.Framework.Compression.RarArchive.CreateAsync), [ZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.ZipArchive.CreateAsync) and [ZpaqArchive.CreateAsync](cref:Meziantou.Framework.Compression.ZpaqArchive.CreateAsync).
 
 ## Errors
 

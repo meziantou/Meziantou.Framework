@@ -89,7 +89,7 @@ public sealed class ArchiveExtractionOptions
 
     /// <summary>
     /// Gets or sets the maximum number of threads that decompress the entries. Only the 7z archives, whose folders (solid
-    /// blocks) are independent, use more than one. The default is 1.
+    /// blocks) are independent, and the ZPAQ archives, whose blocks are, use more than one. The default is 1.
     /// </summary>
     public int MaxDegreeOfParallelism
     {

@@ -11,6 +11,6 @@ public readonly record struct ArchiveFormatInfo(ArchiveFormat Format, Compressio
     /// <summary>Gets a value indicating whether <see cref="ArchiveFile.Open(Stream, ArchiveReaderOptions?, bool)"/> can open the data.</summary>
     public bool SupportsRandomAccess => Format is not ArchiveFormat.Unknown;
 
-    /// <summary>Gets a value indicating whether <see cref="ArchiveReader.Create(Stream, ArchiveReaderOptions?, bool)"/> can read the data (every archive format but 7z, which needs to seek).</summary>
+    /// <summary>Gets a value indicating whether <see cref="ArchiveReader.Create(Stream, ArchiveReaderOptions?, bool)"/> can read the data (every archive format but 7z and ZPAQ, which need to seek).</summary>
     public bool SupportsForwardOnlyReading => Format is ArchiveFormat.Zip or ArchiveFormat.Rar or ArchiveFormat.Tar;
 }

@@ -74,6 +74,8 @@ Each entry of a 7z archive that is open at the same time as another one has its 
 
 The limit also applies to the data that are decompressed to detect the format of an archive, and to the maps of the sparse files of a tar archive.
 
+A ZPAQ archive contains the programs that decompress it, and the size of their memory. The limit applies to the memory of a block and to the list of the entries. A program that runs for too long throws an `InvalidDataException`, because it could never end. A block of the level 5 of zpaq needs about 850 MB: a lower limit rejects it.
+
 ## Size of the content
 
 An entry can decompress to much more than its compressed size. [Length](cref:Meziantou.Framework.Compression.ArchiveEntry.Length) is the size the archive declares, and the content stream stops there and checks it. The size is not always known before the content is read, so set limits with [ArchiveExtractionOptions](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions) to extract an archive from an untrusted source:
@@ -120,5 +122,9 @@ The key derivation of 7z and RAR5 is slow on purpose, and its number of iteratio
 An archive can also ask for many derivations, one for each salt. [ArchiveReaderOptions.MaxKeyDerivationIterations](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxKeyDerivationIterations) limits the iterations of all the derivations of an archive. The keys of a 7z archive are kept, so each one is counted once, and a solid block that uses several keys is rejected. The default, 2<sup>30</sup>, is about 20 seconds of computation. 7-Zip uses a single key of 2<sup>19</sup> iterations for a whole archive: set a lower limit when a server opens the archives.
 
 A RAR archive can have a salt per entry. The default limit allows 32,768 different salts with the 2<sup>15</sup> iterations that RAR5 uses, which take a few minutes: lower it for the archives from untrusted sources. A derivation of RAR 4, whose number of iterations is fixed, also counts for 2<sup>15</sup> iterations. The entries that share a salt share a derivation.
+
+The number of iterations of a ZPAQ archive is fixed. Its encryption is not authenticated: a password does not prove that nobody changed the archive. The hashes of the content, SHA-1, detect errors, not changes that are made on purpose. An update that follows an interrupted one encrypts other data at the same position with the same key: someone who has a copy of both files can compare these data.
+
+The deduplication of ZPAQ relies on SHA-1 too, as the format requires. Two different contents can be made with the same hash: when an archive contains files from several untrusted users, one of them could make a file of another one restore with the wrong content.
 
 A wrong password throws an [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException). The 7z format cannot tell a wrong password from corrupted data, so corrupted encrypted content also throws this exception. An archive that exceeds a limit throws an `InvalidDataException`, even with a password.

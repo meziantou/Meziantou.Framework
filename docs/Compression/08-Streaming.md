@@ -44,16 +44,19 @@ Some formats need to move back and forth in the archive: their index is at the e
 | Operation | The stream may not be seekable | Temporary file |
 | --- | --- | --- |
 | Read a zip, RAR, tar or compressed tar archive with [ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) | Yes | No |
-| Open an archive with [ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open), [ZipArchive](cref:Meziantou.Framework.Compression.ZipArchive), [RarArchive](cref:Meziantou.Framework.Compression.RarArchive) or [SevenZipArchive](cref:Meziantou.Framework.Compression.SevenZipArchive) | No | A compressed tar archive is decompressed to one |
+| Open an archive with [ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open), [ZipArchive](cref:Meziantou.Framework.Compression.ZipArchive), [RarArchive](cref:Meziantou.Framework.Compression.RarArchive), [SevenZipArchive](cref:Meziantou.Framework.Compression.SevenZipArchive) or [ZpaqArchive](cref:Meziantou.Framework.Compression.ZpaqArchive) | No | A compressed tar archive is decompressed to one |
 | Create a zip archive (`ZipArchiveMode.Create`) | Yes | No |
 | Create a 7z archive ([SevenZipArchiveMode.Create](cref:Meziantou.Framework.Compression.SevenZipArchiveMode.Create)) | No | No |
+| Create a ZPAQ archive ([ZpaqArchiveMode.Create](cref:Meziantou.Framework.Compression.ZpaqArchiveMode.Create)) | No | No |
+| Update a ZPAQ archive | No | No: the new version is written at the end |
 | Update a zip or 7z archive | No | The new entries, and the rewritten archive |
 | Compress or decompress with [XzStream](cref:Meziantou.Framework.Compression.XzStream), [LzmaStream](cref:Meziantou.Framework.Compression.LzmaStream), [LZipStream](cref:Meziantou.Framework.Compression.LZipStream), [BZip2Stream](cref:Meziantou.Framework.Compression.BZip2Stream) | Yes | No |
 | Decompress with [UnixCompressStream](cref:Meziantou.Framework.Compression.UnixCompressStream), which cannot compress | Yes | No |
 
-The types that need a seekable stream throw an `ArgumentException` when it is not, and [ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) throws a `NotSupportedException` for a 7z archive. To read one of these archives from the network, copy it to a temporary file first.
+The types that need a seekable stream throw an `ArgumentException` when it is not, and [ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) throws a `NotSupportedException` for a 7z or a ZPAQ archive. To read one of these archives from the network, copy it to a temporary file first.
 
 - A 7z archive needs a seekable stream to be read and to be written: its headers are at its end, and the header at its start, written last, gives their position.
+- A ZPAQ archive needs a seekable stream: each version has its index after its data, and the content of a file can be in the data of several versions. The start of a version is written last, once its length is known.
 - A zip archive read forward only does not see what only its central directory stores (the comments, the attributes and the symbolic links), and the length of an entry written with a data descriptor is known once its content is read: see [Read an archive from a stream that is not seekable](02-GettingStarted.md).
 - A zip archive written to a stream that cannot seek gives the sizes of each entry in a data descriptor after its content, and its AES entries do not store the CRC of their content: see [Zip archives](05-Zip.md).
 - [ArchiveReaderOptions.VolumeResolver](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.VolumeResolver) can give the next volumes of a multi-volume archive read forward only as streams that cannot seek, too.

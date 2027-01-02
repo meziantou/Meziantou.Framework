@@ -5,7 +5,7 @@ using Meziantou.Framework.Compression.Internals.Tar;
 namespace Meziantou.Framework.Compression;
 
 /// <summary>
-/// Opens an archive whatever its format (zip, 7z, RAR, tar, and tar compressed with gzip, bzip2, XZ, LZMA, lzip, Zstandard
+/// Opens an archive whatever its format (zip, 7z, RAR, ZPAQ, tar, and tar compressed with gzip, bzip2, XZ, LZMA, lzip, Zstandard
 /// or Unix compress), detected from its content.
 /// </summary>
 /// <example>
@@ -155,6 +155,8 @@ public static class ArchiveFile
                     return async ? await SevenZipFile.OpenReadAsync(path, options, cancellationToken).ConfigureAwait(false) : SevenZipFile.OpenRead(path, options);
                 case ArchiveFormat.Rar:
                     return async ? await RarFile.OpenReadAsync(path, options, cancellationToken).ConfigureAwait(false) : RarFile.OpenRead(path, options);
+                case ArchiveFormat.Zpaq:
+                    return async ? await ZpaqFile.OpenReadAsync(path, options, cancellationToken: cancellationToken).ConfigureAwait(false) : ZpaqFile.OpenRead(path, options);
                 default:
                     var archive = await OpenAsync(async, stream, format, compression, options, leaveOpen: false, cancellationToken).ConfigureAwait(false);
                     disposeStream = false;
@@ -240,6 +242,7 @@ public static class ArchiveFile
             ArchiveFormat.Zip => await ZipArchive.CreateAsync(async, stream, System.IO.Compression.ZipArchiveMode.Read, leaveOpen, options, compressionOptions: null, options?.VolumeResolver, fileTarget: null, cancellationToken).ConfigureAwait(false),
             ArchiveFormat.SevenZip => await SevenZipArchive.CreateAsync(async, stream, SevenZipArchiveMode.Read, leaveOpen, options, compressionOptions: null, fileTarget: null, cancellationToken).ConfigureAwait(false),
             ArchiveFormat.Rar => await RarArchive.CreateAsync(async, stream, options, leaveOpen, volumeResolver: null, cancellationToken).ConfigureAwait(false),
+            ArchiveFormat.Zpaq => await ZpaqArchive.CreateAsync(async, stream, options, zpaqOptions: null, leaveOpen, defaultEntryName: null, cancellationToken).ConfigureAwait(false),
             ArchiveFormat.Tar => await TarRandomAccessArchive.CreateAsync(stream, leaveOpen, CompressionFormat.None, options ?? new ArchiveReaderOptions(), async, cancellationToken).ConfigureAwait(false),
             _ when compression is not CompressionFormat.None => await OpenCompressedTarAsync(async, stream, compression, options ?? new ArchiveReaderOptions(), leaveOpen, cancellationToken).ConfigureAwait(false),
             _ => throw new InvalidDataException("The data are not an archive of a supported format."),

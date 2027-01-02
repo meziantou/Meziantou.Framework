@@ -81,6 +81,7 @@ namespace Meziantou.Framework.Compression
         SevenZip = 2,
         Rar = 3,
         Tar = 4,
+        Zpaq = 5,
     }
 
     public readonly struct ArchiveFormatInfo : System.IEquatable<Meziantou.Framework.Compression.ArchiveFormatInfo>
@@ -690,5 +691,92 @@ namespace Meziantou.Framework.Compression
         public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZipArchive> OpenAsync(string archiveFileName, System.IO.Compression.ZipArchiveMode mode, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.ZipCompressionOptions? compressionOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.Compression.ZipArchive OpenRead(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZipArchive> OpenReadAsync(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+    }
+
+    public sealed class ZpaqArchive : Meziantou.Framework.Compression.Archive
+    {
+        public new System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Compression.ZpaqArchiveEntry> Entries { get => throw null; }
+        public override Meziantou.Framework.Compression.ArchiveFormat Format { get => throw null; }
+        public bool IsEncrypted { get => throw null; }
+        public bool IsIndex { get => throw null; }
+        public Meziantou.Framework.Compression.ZpaqArchiveMode Mode { get => throw null; }
+        public Meziantou.Framework.Compression.ZpaqArchiveVersion? Version { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Compression.ZpaqArchiveVersion> Versions { get => throw null; }
+        public ZpaqArchive(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, bool leaveOpen = false) { }
+        public ZpaqArchive(System.IO.Stream stream, Meziantou.Framework.Compression.ZpaqArchiveMode mode, bool leaveOpen = false, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.ZpaqCompressionOptions? compressionOptions = null) { }
+        public void Abort() { }
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZpaqArchive> CreateAsync(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, bool leaveOpen = false, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZpaqArchive> CreateAsync(System.IO.Stream stream, Meziantou.Framework.Compression.ZpaqArchiveMode mode, bool leaveOpen = false, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.ZpaqCompressionOptions? compressionOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public Meziantou.Framework.Compression.ZpaqArchiveEntry CreateEntry(string entryName) => throw null;
+        public Meziantou.Framework.Compression.ZpaqArchiveEntry CreateEntryFromFile(string sourceFileName, string entryName) => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZpaqArchiveEntry> CreateEntryFromFileAsync(string sourceFileName, string entryName, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        protected override void Dispose(bool disposing) { }
+        protected override System.Threading.Tasks.ValueTask DisposeAsyncCore() => throw null;
+        public new Meziantou.Framework.Compression.ZpaqArchiveEntry? GetEntry(string entryName) => throw null;
+    }
+
+    public sealed class ZpaqArchiveEntry : Meziantou.Framework.Compression.ArchiveEntry
+    {
+        public Meziantou.Framework.Compression.ZpaqArchive Archive { get => throw null; }
+        public override System.IO.FileAttributes? Attributes { get => throw null; }
+        public override long CompressedLength { get => throw null; }
+        public override string FullName { get => throw null; }
+        public override bool IsDirectory { get => throw null; }
+        public override bool IsEncrypted { get => throw null; }
+        public override System.DateTimeOffset? LastWriteTime { get => throw null; }
+        public override long Length { get => throw null; }
+        public override System.IO.UnixFileMode? UnixFileMode { get => throw null; }
+        internal ZpaqArchiveEntry() { }
+        public void Delete() { }
+        public override System.IO.Stream Open() => throw null;
+        public void SetAttributes(System.IO.FileAttributes? value) { }
+        public void SetLastWriteTime(System.DateTimeOffset value) { }
+        public void SetUnixFileMode(System.IO.UnixFileMode? value) { }
+    }
+
+    public enum ZpaqArchiveMode
+    {
+        Read = 0,
+        Create = 1,
+        Update = 2,
+    }
+
+    public sealed class ZpaqArchiveVersion
+    {
+        public long CompressedSize { get => throw null; }
+        public System.DateTimeOffset Date { get => throw null; }
+        public int Number { get => throw null; }
+        internal ZpaqArchiveVersion() { }
+        public override string ToString() => throw null;
+    }
+
+    public sealed class ZpaqCompressionOptions
+    {
+        public int Level { get => throw null; set { } }
+        public int MaxDegreeOfParallelism { get => throw null; set { } }
+        public string? Password { get => throw null; set { } }
+        public System.DateTimeOffset? VersionDate { get => throw null; set { } }
+    }
+
+    public static class ZpaqFile
+    {
+        public static void CreateFromDirectory(string sourceDirectoryName, string destinationArchiveFileName, Meziantou.Framework.Compression.ZpaqCompressionOptions? options = null, bool includeBaseDirectory = false) { }
+        public static System.Threading.Tasks.Task CreateFromDirectoryAsync(string sourceDirectoryName, string destinationArchiveFileName, Meziantou.Framework.Compression.ZpaqCompressionOptions? options = null, bool includeBaseDirectory = false, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static void ExtractToDirectory(string sourceArchiveFileName, string destinationDirectoryName, Meziantou.Framework.Compression.ArchiveExtractionOptions extractionOptions, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null) { }
+        public static void ExtractToDirectory(string sourceArchiveFileName, string destinationDirectoryName, bool overwriteFiles = false, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null) { }
+        public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, Meziantou.Framework.Compression.ArchiveExtractionOptions extractionOptions, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, bool overwriteFiles = false, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static Meziantou.Framework.Compression.ZpaqArchive Open(string archiveFileName, Meziantou.Framework.Compression.ZpaqArchiveMode mode, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.ZpaqCompressionOptions? compressionOptions = null) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZpaqArchive> OpenAsync(string archiveFileName, Meziantou.Framework.Compression.ZpaqArchiveMode mode, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.ZpaqCompressionOptions? compressionOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static Meziantou.Framework.Compression.ZpaqArchive OpenRead(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ZpaqArchive> OpenReadAsync(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, Meziantou.Framework.Compression.ZpaqReaderOptions? zpaqOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static void UpdateFromDirectory(string sourceDirectoryName, string archiveFileName, Meziantou.Framework.Compression.ZpaqCompressionOptions? options = null, bool includeBaseDirectory = false) { }
+        public static System.Threading.Tasks.Task UpdateFromDirectoryAsync(string sourceDirectoryName, string archiveFileName, Meziantou.Framework.Compression.ZpaqCompressionOptions? options = null, bool includeBaseDirectory = false, System.Threading.CancellationToken cancellationToken = default) => throw null;
+    }
+
+    public sealed class ZpaqReaderOptions
+    {
+        public System.DateTimeOffset? UntilDate { get => throw null; set { } }
+        public int? Version { get => throw null; set { } }
     }
 }

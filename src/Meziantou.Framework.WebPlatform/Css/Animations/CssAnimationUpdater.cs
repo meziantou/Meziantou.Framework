@@ -344,10 +344,21 @@ internal static class CssAnimationUpdater
     /// </summary>
     internal static List<string> GetEasingList(ComputedStyle style, string property)
     {
-        if (style.TryGetCascadedValue(property, out var cascaded) && cascaded.Value is { ShorthandName: null, ComputationValue: { } precise })
-            return SplitList(precise);
+        var computed = GetList(style, property);
+        if (!style.TryGetCascadedValue(property, out var cascaded) || cascaded.Value is not { ShorthandName: null, ComputationValue: { } precise })
+            return computed;
 
-        return GetList(style, property);
+        // The computed number of steps is exact: it is an integer, and a large one is clamped (1e21 is not an integer in CSS)
+        var easings = SplitList(precise);
+        for (var i = 0; i < easings.Count; i++)
+        {
+            if (easings[i].StartsWith("steps(", StringComparison.OrdinalIgnoreCase))
+            {
+                easings[i] = computed[i];
+            }
+        }
+
+        return easings;
     }
 
     private static List<string> SplitList(string value)

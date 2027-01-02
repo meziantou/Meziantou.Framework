@@ -136,9 +136,13 @@ internal abstract class CssEasing
                         }
                     }
 
+                    // As in the browsers, a math function cannot be NaN
+                    if (double.IsNaN(count))
+                        return null;
+
                     // The number of steps is an integer (math functions are rounded), at least 1 (2 with jump-none)
                     var steps = Math.Floor(count + 0.5);
-                    if (countArgument is CssPreservedToken && (count != steps || count < (position == StepPosition.JumpNone ? 2 : 1)))
+                    if (countArgument is CssPreservedToken { IsInteger: var isInteger } && (!isInteger || count < (position == StepPosition.JumpNone ? 2 : 1)))
                         return null;
 
                     steps = Math.Max(steps, position == StepPosition.JumpNone ? 2 : 1);
@@ -159,12 +163,21 @@ internal abstract class CssEasing
     /// </summary>
     private static LinearEasing? ParseLinear(List<List<CssComponentValue>> arguments)
     {
+        // At least two linear stops, even when a stop has two input progress values
+        if (arguments.Count < 2)
+            return null;
+
         var outputs = new List<double>();
         var inputs = new List<double?>();
         foreach (var argument in arguments)
         {
             double? output = null;
             var percentages = new List<double>(2);
+
+            // The output is before or after the input progress values, not between them
+            if (argument is [_, var middle, _] && ReadNumber(middle) is not null)
+                return null;
+
             foreach (var component in argument)
             {
                 if (component is CssPreservedToken { Type: CssTokenType.Percentage } percentage && percentages.Count < 2)
@@ -200,9 +213,6 @@ internal abstract class CssEasing
                 inputs.Add(percentage);
             }
         }
-
-        if (outputs.Count < 2)
-            return null;
 
         inputs[0] ??= 0;
         inputs[^1] ??= 1;
@@ -432,10 +442,11 @@ internal abstract class CssEasing
                 currentStep = 0;
             }
 
+            // As a double: the number of steps can be int.MaxValue
             var jumps = position switch
             {
-                StepPosition.JumpNone => steps - 1,
-                StepPosition.JumpBoth => steps + 1,
+                StepPosition.JumpNone => steps - 1d,
+                StepPosition.JumpBoth => steps + 1d,
                 _ => steps,
             };
 

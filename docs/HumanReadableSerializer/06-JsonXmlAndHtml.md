@@ -83,6 +83,8 @@ Assert.Equal("<p>Hello <b>Ada</b> <i>Lovelace</i></p>", HumanReadableSerializer.
 ```
 <!-- endref -->
 
+The serializer writes the characters U+0085, U+2028 and U+2029 as line breaks, which would change the document. The XML formatter writes them as character references (`&#x85;`, `&#x2028;` and `&#x2029;`) in the texts and in the attribute values. A comment, a CDATA section, a processing instruction or a document type cannot contain a reference, so these characters are still written as line breaks there.
+
 ## HTML
 
 The `Meziantou.Framework.HumanReadableSerializer.Html` package adds a formatter for `text/html` values:

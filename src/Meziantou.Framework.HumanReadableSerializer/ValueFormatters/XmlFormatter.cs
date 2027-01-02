@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Xml.Linq;
 using System.Xml;
 
@@ -6,6 +7,9 @@ namespace Meziantou.Framework.HumanReadable.ValueFormatters;
 /// <summary>Formats XML values for human-readable output.</summary>
 public sealed class XmlFormatter : ValueFormatter
 {
+    // XML does not read these characters as line feeds, but the text writer writes them as line breaks
+    private static readonly SearchValues<char> UnicodeLineBreaks = SearchValues.Create("\u0085\u2028\u2029");
+
     private readonly XmlFormatterOptions _options;
 
     /// <summary>Initializes a new instance of the <see cref="XmlFormatter"/> class with default options.</summary>
@@ -72,7 +76,7 @@ public sealed class XmlFormatter : ValueFormatter
                 document.WriteTo(xmlWriter);
             }
 
-            writer.WriteValue(sb.ToString());
+            writer.WriteValue(EscapeUnicodeLineBreaks(sb.ToString()));
         }
         catch (Exception ex) when (ex is not HumanReadableSerializerException)
         {
@@ -80,6 +84,97 @@ public sealed class XmlFormatter : ValueFormatter
             // HumanReadableSerializerException is this library's own signal (for example
             // MaxDepth) and must not be turned into a silent formatting fallback.
             writer.WriteValue(value);
+        }
+    }
+
+    // Replaces the Unicode line breaks of the texts and of the attribute values by character references. The comments, the CDATA sections,
+    // the processing instructions and the document type are written as is, as a reference is not recognized there.
+    // The text comes from XmlWriter, so it is well-formed, and '<' is always the start of a markup.
+    private static string EscapeUnicodeLineBreaks(string xml)
+    {
+        if (!xml.AsSpan().ContainsAny(UnicodeLineBreaks))
+            return xml;
+
+        var sb = new StringBuilder(xml.Length + 32);
+        var index = 0;
+        while (index < xml.Length)
+        {
+            var verbatimLength = GetVerbatimMarkupLength(xml.AsSpan(index));
+            if (verbatimLength > 0)
+            {
+                sb.Append(xml, index, verbatimLength);
+                index += verbatimLength;
+                continue;
+            }
+
+            // Up to the next markup. A tag is not different from a text: these characters are only in its attribute values.
+            var nextMarkup = xml.IndexOf('<', index + 1, StringComparison.Ordinal);
+            var end = nextMarkup < 0 ? xml.Length : nextMarkup;
+            var remaining = xml.AsSpan(index, end - index);
+            while (remaining.IndexOfAny(UnicodeLineBreaks) is >= 0 and var position)
+            {
+                sb.Append(remaining[..position]).Append(CultureInfo.InvariantCulture, $"&#x{(int)remaining[position]:X};");
+                remaining = remaining[(position + 1)..];
+            }
+
+            sb.Append(remaining);
+            index = end;
+        }
+
+        return sb.ToString();
+    }
+
+    // Returns 0 when the text does not start with a comment, a CDATA section, a processing instruction or a document type
+    private static int GetVerbatimMarkupLength(ReadOnlySpan<char> xml)
+    {
+        if (xml.StartsWith("<?", StringComparison.Ordinal))
+            return GetEnd(xml, "?>");
+
+        if (!xml.StartsWith("<!", StringComparison.Ordinal))
+            return 0;
+
+        if (xml.StartsWith("<!--", StringComparison.Ordinal))
+            return "<!--".Length + GetEnd(xml["<!--".Length..], "-->");
+
+        if (xml.StartsWith("<![CDATA[", StringComparison.Ordinal))
+            return GetEnd(xml, "]]>");
+
+        // A document type ends at the '>' that is not in a declaration, a literal, a comment or a processing instruction of its internal subset
+        var depth = 0;
+        var index = 0;
+        while (index < xml.Length)
+        {
+            switch (xml[index])
+            {
+                case '<' when xml[index..].StartsWith("<!--", StringComparison.Ordinal) || xml[index..].StartsWith("<?", StringComparison.Ordinal):
+                    index += GetVerbatimMarkupLength(xml[index..]);
+                    continue;
+
+                case '<':
+                    depth++;
+                    break;
+
+                case '>':
+                    depth--;
+                    if (depth is 0)
+                        return index + 1;
+
+                    break;
+
+                case '"' or '\'':
+                    index += 1 + GetEnd(xml[(index + 1)..], xml.Slice(index, 1));
+                    continue;
+            }
+
+            index++;
+        }
+
+        return xml.Length;
+
+        static int GetEnd(ReadOnlySpan<char> text, ReadOnlySpan<char> terminator)
+        {
+            var position = text.IndexOf(terminator, StringComparison.Ordinal);
+            return position < 0 ? text.Length : position + terminator.Length;
         }
     }
 

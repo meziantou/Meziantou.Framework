@@ -59,7 +59,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
     }));
 
     private static readonly string[] JsonTokens = ["{", "}", "[", "]", ":", ",", "\"", "\"a\"", "\"b\":", "null", "true", "false", "0", "-1", "1.50", "1e-30", "1.5e300", "0.1", "E+", "\\u", "\\uD83D", "\\uDC68", "\\n", "\\\"", "{\"a\":", "[1,"];
-    private static readonly string[] XmlTokens = ["<a>", "</a>", "<b/>", "<b>", "</b>", " ", "\n  ", "\t", "<!--", "-->", "<![CDATA[", "]]>", "<?p ", "?>", "&#10;", "&#13;", "&#32;", "&lt;", "&amp;", " xml:space=\"preserve\"", " xml:space=\"default\"", " xmlns=\"u\"", " xmlns:p=\"u\"", "<p:a>", " z=\"1\"", " b=\"2\"", "\u00A0", "<?xml version=\"1.0\"?>", "<!DOCTYPE a>"];
+    private static readonly string[] XmlTokens = ["<a>", "</a>", "<b/>", "<b>", "</b>", " ", "\n  ", "\t", "<!--", "-->", "<![CDATA[", "]]>", "<?p ", "?>", "&#10;", "&#13;", "&#32;", "&lt;", "&amp;", " xml:space=\"preserve\"", " xml:space=\"default\"", " xmlns=\"u\"", " xmlns:p=\"u\"", "<p:a>", " z=\"1\"", " b=\"2\"", "\u00A0", "\u0085", "\u2028", "\u2029", "&#x85;", "&#x2028;", "<?xml version=\"1.0\"?>", "<!DOCTYPE a>"];
     private static readonly string[] FormTokens = ["&", "=", "+", "%", "%20", "%26", "%3D", "%2B", "%25", "%C3%A9", "%FF", "a=b", "z=1&a=2", " "];
 
     private static readonly string[] JsonExamples =
@@ -74,6 +74,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
         "dummy", """<root value="42" foo="bar"><subitem>Sample</subitem></root>""", "<a> </a>", "<a></a>", "<a/>", "<p>Hello <b>a</b> <i>b</i></p>", "<p><b>a</b> Hello</p>", "<p>a<b> <i/> </b></p>",
         "<a> <![CDATA[ ]]> </a>", "<a><b/><![CDATA[ ]]></a>", "<a> <!--c--></a>", "<a><!--c--><b/><?p q?></a>", "<a xml:space='preserve'> <b xml:space='default'> <c/> </b></a>", "<a xml:space=' preserve '> <b/> </a>", "<a xmlns:p='u'><xmlns:b/></a>", "<a b='1&#10;2&#9;3'>4&#13;5</a>",
         "<?xml version=\"1.0\"?>\n<!--a-->\n<a>\n  <b>\n    <c>1</c>\n  </b>\n</a>\n", "<a xmlns='u' xmlns:p='u'><p:b p:z='1' a='2' xmlns:p='u'/></a>", "<!DOCTYPE a [<!ENTITY e 'x'>]><a>&e;</a>", "<a>\u2028</a>",
+        "<a b='>\u0085&lt;!--\u2028' c='\u2029'>x&#x85;y&#x2028;z\u2029</a>", "<a xmlns='u\u2028'>\u2028<b>\u0085</b><!-->--><![CDATA[>]]>\u2028<?p >?></a>", "<a>\u2028<!--\u2028--><![CDATA[\u0085]]><?p \u2029?></a>", "<!DOCTYPE a [<!ENTITY e '>\"\u2028'><!--'>\u2028--><?p '>\u2028?>]><a>\u2028</a>",
         "<!--a-->\n<!--b-->\n<?p q?>\n<a>\n<b/>\n<!--c-->\n<b> <c/> </b>\n<?p q?>\n<b/></a>\n<!--d-->\n",
     ];
 
@@ -156,9 +157,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
 
         try
         {
-            // The serializer writes these characters as line breaks, whatever the type of the value
-            if (HasUnicodeLineBreak(document.ToString(SaveOptions.DisableFormatting)))
-                return;
+            _ = document.ToString(SaveOptions.DisableFormatting);
         }
         catch (ArgumentException)
         {
@@ -166,6 +165,12 @@ public static class HumanReadableSerializerFormatterFuzzTargets
             FuzzAssert.Equal(text.ReplaceLineEndings("\n"), output, "An XML text that cannot be written is not written as is");
             return;
         }
+
+        // The serializer writes these characters as line breaks, and XML has no escape sequence in these nodes
+        if (document.DescendantNodes().Any(node => node is XCData or XComment or XProcessingInstruction && HasUnicodeLineBreak(node.ToString())))
+            return;
+
+        FuzzAssert.False(HasUnicodeLineBreak(output), "The output has an unescaped Unicode line break");
 
         var order = (flags & OrderFlag) != 0;
         var indent = (flags & WriteIndentedFlag) != 0;

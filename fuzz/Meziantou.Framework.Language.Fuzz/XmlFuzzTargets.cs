@@ -46,7 +46,7 @@ public static class XmlFuzzTargets
         "<", ">", "</", "/>", "<a>", "</a>", "<a/>", "<?xml version=\"1.0\"?>", "<?xml version='1.1' encoding='UTF-8' standalone='yes'?>", "<?xml", "?>", "<?pi data?>", "<!--", "-->", "--",
         "<![CDATA[", "]]>", "<!DOCTYPE a [", "<!DOCTYPE a SYSTEM \"a.dtd\">", "<!ENTITY e \"x\">", "<!ENTITY % p \"y\">", "%p;", "<!ELEMENT a ANY>", "<!ATTLIST a b CDATA #IMPLIED>", "<!NOTATION n PUBLIC 'n'>", " [", "]", "]>", "SYSTEM", "PUBLIC",
         "&e;", "&amp;", "&lt;", "&gt;", "&quot;", "&apos;", "&#x41;", "&#65;", "&#x10FFFF;", "&#0;", "&#xD800;", "&",
-        "xmlns=\"urn:a\"", "xmlns:p=\"urn:p\"", "xmlns:p=\"\"", "p:", "xml:lang=\"en\"", "xmlns:xml=", "xmlns:", "=", "\"", "'", " a=\"1\"", " b='2'",
+        "xmlns=\"urn:a\"", "xmlns:p=\"urn:p\"", "xmlns:p=\"\"", "p:", "xml:lang=\"en\"", "xmlns:xml=", "xmlns:xml=\"http://www.w3.org/XML/1998/namespace\"", "xmlns:", "=", "\"", "'", " a=\"1\"", " b='2'",
         "\n", "\t", "\r\n", "\r", " ", "\uFEFF", "\u0001", "\uFFFE",
     ];
 
@@ -226,6 +226,23 @@ public static class XmlFuzzTargets
             }
         }
 
+        // Going on with a wider scope lists the local nodes it has, then the others
+        foreach (var declared in local.Take(20))
+        {
+            var navigator = declared.Clone();
+            var index = all.FindIndex(node => node.IsSamePosition(declared));
+            var expectedIndex = index >= 0 ? index + 1 : all.Count(node => local.Exists(other => other.IsSamePosition(node)) && node.Name != "xml");
+            var found = navigator.MoveToNextNamespace(XPathNamespaceScope.All);
+            FuzzAssert.Equal(expectedIndex < all.Count, found, $"Going on with all the namespaces after '{declared.Name}' of <{element.Name}> does not find the next one");
+            FuzzAssert.True(!found || navigator.IsSamePosition(all[expectedIndex]), $"Going on with all the namespaces after '{declared.Name}' of <{element.Name}> skips to '{navigator.Name}'");
+        }
+
+        foreach (var node in all.Take(20).Concat(local.Where(node => node.Value.Length == 0 && !all.Exists(other => other.Name == node.Name)).Take(20)))
+        {
+            var navigator = element.Clone();
+            FuzzAssert.True(navigator.MoveToNamespace(node.LocalName) && navigator.IsSamePosition(node), $"The namespace '{node.Name}' of <{element.Name}> is not found by its name");
+        }
+
         static List<XPathNavigator> GetNamespaces(XPathNavigator element, XPathNamespaceScope scope)
         {
             var result = new List<XPathNavigator>();
@@ -268,10 +285,23 @@ public static class XmlFuzzTargets
         }
 
         var actual = root.CreateNavigator();
+        var declaresXmlNamespace = root.DescendantNodes().Any(node => node is XmlAttributeSyntax { Name: "xmlns:xml" });
         foreach (var xpath in XPathExpressions)
         {
+            // System.Xml lists the xml namespace where it is declared, and the navigator always last
+            if (declaresXmlNamespace && xpath.Contains("namespace::", StringComparison.Ordinal))
+                continue;
+
             FuzzAssert.Equal(DescribeNodes(expected.Select(xpath)), DescribeNodes(actual.Select(xpath)), $"{xpath} does not select the nodes System.Xml selects");
         }
+
+        foreach (var (expectedElement, actualElement) in expected.Select("//*").Cast<XPathNavigator>().Zip(actual.Select("//*").Cast<XPathNavigator>()).Take(20))
+        {
+            FuzzAssert.Equal(DescribeLocalNamespaces(expectedElement), DescribeLocalNamespaces(actualElement), $"<{expectedElement.Name}> does not declare the namespaces System.Xml lists");
+        }
+
+        static string DescribeLocalNamespaces(XPathNavigator element)
+            => string.Join(", ", element.GetNamespacesInScope(XmlNamespaceScope.Local).Select(pair => $"{pair.Key}={pair.Value}").Order(StringComparer.Ordinal));
     }
 
     private static string DescribeNodes(XPathNodeIterator nodes)
@@ -488,6 +518,8 @@ public static class XmlFuzzTargets
             "<!DOCTYPE a [ <!ENTITY e 'x'> ><root>1</root>",
             "<!DOCTYPE a [garbage<!FOO><!-- a -- b --><?p:q d?>%p;] foo><a/>",
             "<!DOCTYPE a:b:c PUBLIC '{' 'y' 'z'><a/>",
+            "<r xmlns:xml='http://www.w3.org/XML/1998/namespace' xmlns:p='u'><a xmlns:xml=\"http://www.w3.org/XML/1998/namespace\"/></r>",
+            "<a xmlns='u' xmlns:p='v'><b xmlns='' xmlns:q='w'/></a>",
             "<a xmlns:p='u'><p:a xmlns:q='u'><b xmlns:p='v' p:x='1' q:x='2'/></b></p:a><p:c/></a>",
 
             // Deeper than a recursive walk of a small stack can go, with a namespace declared at the top and used at the bottom

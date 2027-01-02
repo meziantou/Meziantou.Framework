@@ -20,8 +20,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// (sorted color table, pixel bundling for 16 colors or fewer), otherwise the predictor transform on tiles of 64 (effort 0),
 /// 32 (effort 1) or 16 pixels (effort 2). From effort 3, candidates (color indexing, color indexing with predicted indexes,
 /// the predictor on tiles of 4 to 32 pixels with and without subtract green, subtract green alone) are ranked by encoding
-/// them at effort 3 (<see cref="RankConfigurations"/>), except those that the sizes of the first ones rule out; from effort 8
-/// the two best are encoded, when their sizes are close, and the smaller stream is kept.
+/// them at effort 3 (<see cref="RankConfigurations"/>), each one chosen from the sizes of those before
+/// (<see cref="GetNextCandidate"/>); from effort 8 the best one and the best of another kind are encoded, when their sizes are
+/// close, and the smaller stream is kept.
 /// </description></item>
 /// <item><description>
 /// Below effort 3, subtract green when it makes the residuals cheaper (<see cref="IsSubtractGreenCheaper"/>). The predictor modes: the
@@ -33,12 +34,13 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <item><description>
 /// The image data is parsed into literals and LZ77 backward references, within the distance range of the format; the color
 /// cache size is chosen among candidates by the estimated entropy of the result. Flat images (half the pixels repeat their
-/// left or top neighbor) search hash chains (deeper with the effort, lazy matching from effort 3), and from effort 4 the
+/// left or top neighbor, or the image repeats its tiles) search hash chains (lazy matching from effort 3), and from effort 4 the
 /// main image is parsed again to minimize its estimated size under the statistics of the first parse
 /// (<c>Vp8LEncoder.CostModel.cs</c>). Other images (photographs) only search the left and top neighbors; the smooth
 /// photographs that look flat are found by comparing both parses. From effort 3 the main image can use several prefix code
 /// groups selected by an entropy image (<c>Vp8LEncoder.EntropyImage.cs</c>), and from effort 5 it is parsed again with the
-/// costs of the group of each tile. Codes are length-limited Huffman codes.
+/// costs of the group of each tile. Codes are length-limited Huffman codes, from effort 3 chosen with the size of their
+/// description (<c>Vp8LEncoder.PrefixCodes.cs</c>).
 /// </description></item>
 /// </list>
 /// <para>
@@ -69,6 +71,12 @@ internal sealed partial class Vp8LEncoder : IDisposable
     private const uint TokenValueMask = (1u << TokenLengthShift) - 1;
     private const int MaxLiteralRun = 1 << TokenLengthShift;
 
+    /// <summary>The fewest pixels of a subresolution image that is parsed with a cost model.</summary>
+    private const int MinParsedSubImagePixels = 16;
+
+    /// <summary>The pixels <see cref="IsColorCacheUseful"/> looks at.</summary>
+    private const int CacheSamplePixels = 1 << 16;
+
     private static ReadOnlySpan<byte> CodeLengthCodeOrder => [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
     private readonly AllocationScope _scope;
@@ -81,11 +89,11 @@ internal sealed partial class Vp8LEncoder : IDisposable
     /// <summary>Gets a value indicating whether the encoder only measures a configuration (<see cref="RankConfigurations"/>): no entropy image.</summary>
     private bool Ranking { get; init; }
 
-    private Vp8LEncoder(AllocationScope scope, LsbBitWriter writer, int effort, Vp8LConfiguration configuration, bool alphaPlane, CancellationToken cancellationToken)
+    private Vp8LEncoder(AllocationScope scope, LsbBitWriter writer, Vp8LEncoderTools tools, Vp8LConfiguration configuration, CancellationToken cancellationToken)
     {
         _scope = scope;
         _writer = writer;
-        _tools = Vp8LEncoderTools.Create(effort, alphaPlane, configuration.Flat);
+        _tools = tools;
         _entropyPredictors = configuration.EntropyPredictors;
         _cancellationToken = cancellationToken;
     }
@@ -119,7 +127,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
         writer.WriteBits((uint)(height - 1), 14);
         writer.WriteBits(alphaIsUsed ? 1u : 0u, 1);
         writer.WriteBits(0, 3);
-        using var encoder = new Vp8LEncoder(scope, writer, effort, chosen, alphaPlane: false, cancellationToken);
+        using var encoder = new Vp8LEncoder(scope, writer, Vp8LEncoderTools.Create(effort, alphaPlane: false, chosen.Flat), chosen, cancellationToken);
         encoder.EncodeMainImage(argb, width, height, chosen);
     }
 
@@ -127,7 +135,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
     public static void EncodeImageStream(AllocationScope scope, LsbBitWriter writer, Span<uint> argb, int width, int height, int effort, CancellationToken cancellationToken)
     {
         var configuration = RankConfigurations(scope, argb, width, height, effort, cancellationToken, alphaPlane: true)[0];
-        using var encoder = new Vp8LEncoder(scope, writer, effort, configuration, alphaPlane: true, cancellationToken);
+        using var encoder = new Vp8LEncoder(scope, writer, Vp8LEncoderTools.Create(effort, alphaPlane: true, configuration.Flat), configuration, cancellationToken);
         encoder.EncodeMainImage(argb, width, height, configuration);
     }
 
@@ -1017,7 +1025,8 @@ internal sealed partial class Vp8LEncoder : IDisposable
         // The parse is recorded once, then replayed for the statistics and for the output. The hash chains of the main image
         // are only needed by the parses: they are released before the output grows (and not built when the parses only try
         // the left and top neighbors). A subresolution image is small: its tokens, hash chains and prefix codes share one buffer
-        var linkTriples = isMainImage && (_tools.CostModelRounds > 0 || (_tools.GroupCostRounds > 0 && !Ranking));
+        var parseSubImage = !isMainImage && !Ranking && _tools.ParseSubImagesByCost && pixels.Length >= MinParsedSubImagePixels;
+        var linkTriples = isMainImage ? _tools.CostModelRounds > 0 || (_tools.GroupCostRounds > 0 && !Ranking) : parseSubImage;
         var hashBits = Math.Clamp(BitOperations.Log2((uint)Math.Max(pixels.Length, 1)) + 1, 8, 18);
         var tokenCapacity = GetTokenCapacity(pixels.Length);
         var chainLength = linkTriples || _tools.MatcherChainDepth > 0 ? (1L << hashBits) + Math.Max(pixels.Length, 1) : 0;
@@ -1056,6 +1065,12 @@ internal sealed partial class Vp8LEncoder : IDisposable
             var tokenCount = new Matcher(this, pixels, width, hashBits, head, previous, linkTriples).Parse(tokens);
             headBuffer?.Dispose();
             headBuffer = null;
+            if (isMainImage && _tools.SeedLiterals && statistics.Length > 2 && !IsColorCacheUseful(pixels, tokens[..tokenCount]))
+            {
+                // Only the array is replaced: the caller releases all the statistics
+                statistics = [statistics[0]];
+            }
+
             var collector = new StatisticsSink(statistics);
             Replay(pixels, tokens, tokenCount, ref collector);
             var chosen = FindSmallest(statistics);
@@ -1066,21 +1081,31 @@ internal sealed partial class Vp8LEncoder : IDisposable
                 seedLiterals = true;
             }
 
-            // Without far references in the first parse, the groups have no costs for them: when a single parse with the costs of
-            // the groups follows, an image that repeats itself gets a parse with the costs of the whole image first
-            var costModelRounds = _tools.CostModelRounds == 0 && linkTriples && _tools.GroupCostRounds == 1 && IsRepetitive(previous) ? 1 : _tools.CostModelRounds;
+            // Without far references in the first parse, the groups have no costs for them: an image that repeats itself gets a
+            // parse with the costs of the whole image first
+            var costModelRounds = _tools.CostModelRounds;
+            if (!isMainImage)
+            {
+                costModelRounds = parseSubImage ? 1 : 0;
+                seedLiterals = false;
+            }
+            else if (costModelRounds == 0 && linkTriples && IsRepetitive(previous))
+            {
+                costModelRounds = 1;
+            }
+
             var useGroupCosts = isMainImage && _tools.EntropyImageBits.Length > 0 && !Ranking && _tools.GroupCostRounds > 0;
             Span<uint> matches = default;
             if (linkTriples && (costModelRounds > 0 || useGroupCosts))
             {
                 // The links are not needed once the matches are found
                 matchBuffer = RentScratch(pixels.Length, out matches);
-                FindChainMatches(pixels, width, previous, _tools.CostModelChainDepth, _tools.CommitLongMatches, matches, _cancellationToken);
+                FindChainMatches(pixels, width, previous, _tools.CostModelChainDepth, _tools.CommitLength, matches, _cancellationToken);
                 chainBuffer?.Dispose();
                 chainBuffer = null;
             }
 
-            if (costModelRounds > 0 && isMainImage)
+            if (costModelRounds > 0)
             {
                 tokenCount = ParseWithCostModel(pixels, width, matches, tokens, tokenCount, costModelRounds, seedLiterals, ref chosen);
                 if (!statistics.Contains(chosen))
@@ -1192,7 +1217,30 @@ internal sealed partial class Vp8LEncoder : IDisposable
         }
     }
 
-    /// <summary>Gets the statistics estimated smallest (the first ones on a tie).</summary>
+    /// <summary>
+    /// Whether a color cache could make an image that is not flat smaller: one of 256 colors is estimated on the first 65,536
+    /// pixels of the parse. Photographs mostly have no use for one, and the statistics of each size take time.
+    /// </summary>
+    private bool IsColorCacheUseful(ReadOnlySpan<uint> pixels, ReadOnlySpan<uint> tokens)
+    {
+        using var none = new Statistics(_scope, 0);
+        using var cache = new Statistics(_scope, 8);
+        var count = 0;
+        for (var position = 0; count < tokens.Length && position < CacheSamplePixels; count++)
+        {
+            var length = (int)(tokens[count] >> TokenLengthShift);
+            position += (length == 0 ? (int)(tokens[count] & TokenValueMask) : length) + 1;
+        }
+
+        var collector = new StatisticsSink([none, cache]);
+        Replay(pixels, tokens, count, ref collector);
+        return Estimate(cache) < Estimate(none) * 1.005;
+    }
+
+    /// <summary>
+    /// Gets the statistics estimated smallest (the first ones on a tie). On an image that is not flat, a color cache must be
+    /// 1 % smaller: it makes the codes of each prefix code group larger.
+    /// </summary>
     private Statistics FindSmallest(Statistics[] statistics)
     {
         var best = statistics[0];
@@ -1200,6 +1248,11 @@ internal sealed partial class Vp8LEncoder : IDisposable
         foreach (var candidate in statistics.AsSpan(1))
         {
             var bits = Estimate(candidate);
+            if (_tools.SeedLiterals && best.CacheBits == 0)
+            {
+                bits *= 1.01;
+            }
+
             if (bits < bestBits)
             {
                 best = candidate;
@@ -1208,6 +1261,21 @@ internal sealed partial class Vp8LEncoder : IDisposable
         }
 
         return best;
+    }
+
+    /// <summary>Adds the size of the pixels of a parse to the writer, which only counts: the symbols of the histograms and the extra bits of the references.</summary>
+    private void CountPixels(ReadOnlySpan<uint> histograms, ReadOnlySpan<byte> lengths, ReadOnlySpan<uint> tokens)
+    {
+        var bits = CountExtraBits(tokens);
+        for (var i = 0; i < histograms.Length; i++)
+        {
+            bits += (long)histograms[i] * lengths[i];
+        }
+
+        for (; bits > 0; bits -= 32)
+        {
+            _writer.WriteBits(0, (int)Math.Min(bits, 32));
+        }
     }
 
     /// <summary>
@@ -1234,6 +1302,13 @@ internal sealed partial class Vp8LEncoder : IDisposable
             {
                 WritePrefixCode(histograms.Slice(offset + start, length), lengths.Slice(offset + start, length), codes.Slice(offset + start, length));
             }
+        }
+
+        if (Ranking)
+        {
+            // Only the size is needed
+            CountPixels(histograms, lengths, tokens);
+            return;
         }
 
         var symbols = new SymbolWriter(_writer, codes, lengths);
@@ -1418,7 +1493,15 @@ internal sealed partial class Vp8LEncoder : IDisposable
             return;
         }
 
-        CanonicalHuffmanBuilder.BuildLengths(_scope, histogram, Vp8LPrefixCodes.MaxCodeLength, lengths);
+        if (_tools.CompactPrefixCodes && used > 2)
+        {
+            BuildCompactLengths(histogram, lengths);
+        }
+        else
+        {
+            CanonicalHuffmanBuilder.BuildLengths(_scope, histogram, Vp8LPrefixCodes.MaxCodeLength, lengths);
+        }
+
         CanonicalHuffmanBuilder.BuildCodes(lengths, codes);
         WriteNormalCodeLengths(lengths);
         if (used == 1)
@@ -1431,6 +1514,12 @@ internal sealed partial class Vp8LEncoder : IDisposable
 
     private void WriteNormalCodeLengths(ReadOnlySpan<byte> lengths)
     {
+        if (_tools.CompactPrefixCodes)
+        {
+            WriteCompactCodeLengths(lengths);
+            return;
+        }
+
         // Run-length tokens: 0-15 literal lengths, 16 repeats the previous non-zero length 3-6 times, 17/18 runs of zeros. A
         // token covers one length at least: the tokens of the usual alphabets are on the stack, the larger ones rent their
         // buffer. A token is its symbol in the low 5 bits and its extra bits above

@@ -999,8 +999,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
 - **WebP lossless encoder** (`Vp8LEncoder` and its partial files). What each effort does is in `Vp8LEncoderTools`
   (one table for the main image, one for the alpha plane of a lossy frame, which keeps its earlier tools: lossy output
   must not change with a lossless tuning). The transforms of a frame are chosen by measurement (`RankConfigurations`:
-  each candidate is encoded at effort 3 into `LsbBitWriter.CreateCounter`, except those the first sizes rule out; from
-  effort 8 the two best are encoded fully when they are close), the predictor modes and color transform multipliers by
+  candidates are encoded at effort 3 into `LsbBitWriter.CreateCounter`, and `GetNextCandidate` chooses each one from the
+  sizes of those before; from effort 8 the best one of another kind of transform is encoded fully too when it is less
+  than 3 % larger), the predictor modes and color transform multipliers by
   the cost of their residuals under the statistics of the tiles chosen before (`Vp8LEncoder.TransformSearch.cs`), the backward references of flat images by a cost model from
   effort 4 and those of other images from effort 5 (`Vp8LEncoder.CostModel.cs`), and an entropy image splits the prefix
   codes from effort 3 (`Vp8LEncoder.EntropyImage.cs`). `cwebp -lossless -exact -z <effort> -metadata none` (in the
@@ -1027,8 +1028,8 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     4 times; with 16 colors or fewer the bundled indexes win below effort 7.
   - Predictor tiles of 4 pixels win or lose 0.6 % against 8 depending on the image, and graphics can want 32: several sizes
     are ranked.
-  - The second parse is most of the CPU time of flat images: committing references of 128 pixels or more (below effort
-    9) and not searching the hash chains while a match of 16 pixels is known removed 40 % of it for 0.4 % of size.
+  - The second parse is most of the CPU time of flat images: committing long references (`CommitLength`) and not
+    searching the hash chains while a match of 16 pixels is known removed 40 % of it for 0.4 % of size.
   - Ranking without the second parse can misrank text images, where the cost model gains more with a color table: from
     effort 8 the two best candidates are encoded fully. Rank on a sample (bands of 64 rows, a quarter of a large image):
     whole-image ranking gained 0.3 %.
@@ -1052,10 +1053,27 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     when a merge cannot save bits. The estimates are sums of doubles in the order of the alphabet: another order, or a
     vector sum, changes the output.
   - A tile whose residuals all have the cheapest value needs no other predictor mode (most tiles of a screenshot).
-  - Ranking: a predictor candidate more than 15 % larger than the plain pixels rules out the others, the first tile size
-    decides subtract green (from effort 8 only when it makes 2 % of difference: the runner-up is often the same tiles with
-    the other choice, 5 % smaller once on a badge), and a runner-up more than 15 % larger is not encoded. The estimates of
-    a synthetic gradient were 12 % off: do not lower these margins without the gradients.
+  Retuned in 2027-01 on 115 images (44 drawings, screenshots, photographs) and synthetic ones, compared with the version
+  before. Effort 5: drawings 2.2 % smaller on average (at most 7.8 %) in about the same time, screenshots 2.2 %, photographs
+  0.3 %. Effort 9: in less than half the time, and 0.1 to 1.1 % smaller. What decided it:
+  - Effort 6 and above skipped the parse with the costs of the whole image when several rounds with the costs of the
+    groups followed: a logo was 3 % larger at effort 7 than at effort 5. An image that repeats itself needs it first.
+  - An image of repeated tiles or icons that is not flat (`IsRepeated`) never tried the pixels without a predictor: -7 to
+    -31 % on a page of gradients and on icons.
+  - The code lengths and the subresolution images are a tenth of a small drawing: the code lengths are written in the
+    smallest of four forms, on counts smoothed when that is smaller (`BuildCompactLengths`), the modes and multipliers are
+    chosen with their cost in their image, and these images get a parse with a cost model. Below effort 3, the code
+    lengths took 14 % of the time for 0.2 %. Alpha planes do not use any of it: lossy output did not change.
+  - The parse follows each match from its cheapest start (`MatchStart`) instead of relaxing the ends of the length
+    prefixes from every pixel. That made committing at 256 to 2,048 pixels instead of 128 affordable, and never committing
+    (effort 9 before) took twice the time for 0.1 to 0.5 %.
+  - Ranking: the size of the symbols is computed from the histograms, hash chains of 4 entries order the candidates as well
+    as 16, and the parse of the neighbors does not help. A sample of 65,536 pixels made a chart 18 to 22 % larger: flat
+    images need 131,072. Fewer predictor modes while ranking misrank (up to 3 %). Without the entropy image, the estimates
+    favor subtract green by 0.5 % and tiles of 4 pixels by 0.75 % on photographs.
+  - Two full encodings of the same kind of transform took twice the time for nothing.
+  - Still open: the initial 125 groups of effort 9 make some small drawings up to 2 % larger than 64 (the estimates of the
+    groups are too low), but the average is smaller. A small image can want tiles that the search does not reach (2 %).
   Measure CPU time per thread (`clock_gettime(CLOCK_THREAD_CPUTIME_ID)`), not wall time: other sessions load this
   machine and wall times varied 3x between identical runs.
 - **Progressive reading.** `ImageReader.ReadFrameRefinementInto` is the only way to see a frame before it is complete.

@@ -19,13 +19,19 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// length (the length cost is constant within a prefix). The matches do not depend on the costs: those of the chains are
 /// searched once (<see cref="FindChainMatches"/>) for all the parses. A match is extended from the previous pixel instead of
 /// searched again, and the chains (<see cref="Vp8LEncoderTools.CostModelChainDepth"/> entries) are not searched while a match of 16
-/// pixels or more is known. Below effort 9, a match of 128 pixels or more is taken as it is: the pixels it covers start no
-/// reference (visiting them made the parse of flat images several times slower for 0.2 % of size).
+/// pixels or more is known. A match of <see cref="Vp8LEncoderTools.CommitLength"/> pixels or more is taken as it is: the pixels
+/// it covers start no reference (visiting them all made the parse of screenshots 3 times slower for 0.1 to 0.5 % of size).
+/// </para>
+/// <para>
+/// Main images: the cheapest start of each match is remembered while the match goes on. Each pixel looks at the references
+/// that reach it from there, at any length, and the other starts are only tried when they are about as cheap. That is both
+/// faster and smaller than trying the references of every pixel at the ends of the length prefixes.
 /// </para>
 /// <para>
 /// The parse is kept when its statistics are estimated smaller than those of the previous one (main images: by the estimated
 /// size of their prefix codes, at least one bit per symbol; the entropy of the symbols kept parses that made photographs
-/// larger); a second round uses the statistics of the first at effort 9. From effort 5, once the prefix code groups are made,
+/// larger); a second round uses the statistics of the first at effort 9. The subresolution images are parsed once with it from
+/// effort 5: those of a small drawing are a tenth of its size. From effort 5, once the prefix code groups are made,
 /// other rounds price each pixel with the group of its tile (<see cref="ParseWithGroupCosts"/>): photographs only have
 /// these, as a round with the statistics of the whole image before them made the result larger. Memory: the match of each
 /// pixel (4 bytes per pixel), the arrival of each pixel (4 bytes per pixel), into which the tokens are traced; the costs are a ring of 8,192 entries (a reference is at most 4,096 pixels long), fewer for a smaller image.
@@ -35,8 +41,13 @@ internal sealed partial class Vp8LEncoder
 {
     private const int CostRingSize = 8192;
     private const int ShortLengths = 32;
-    private const int CommitLength = 128;
     private const int SkipLength = 16;
+
+    /// <summary>
+    /// How many more bits than the cheapest start of a match a later start may cost to be tried: the saving of a shorter length
+    /// code. The later starts are left out, as the reference from the cheapest one reaches the same pixels.
+    /// </summary>
+    private const double LaterStartMargin = 4;
 
     /// <summary>
     /// Parses the pixels again with the costs of <paramref name="statistics"/>, and keeps the parse when it is estimated smaller.
@@ -198,21 +209,22 @@ internal sealed partial class Vp8LEncoder
             traced.CopyTo(result);
             return buffer;
         }
+    }
 
-        static long CountExtraBits(ReadOnlySpan<uint> tokens)
+    /// <summary>The extra bits of the lengths and distances of a parse.</summary>
+    private static long CountExtraBits(ReadOnlySpan<uint> tokens)
+    {
+        long bits = 0;
+        foreach (var token in tokens)
         {
-            long bits = 0;
-            foreach (var token in tokens)
+            var length = (int)(token >> TokenLengthShift) + 1;
+            if (length > 1)
             {
-                var length = (int)(token >> TokenLengthShift) + 1;
-                if (length > 1)
-                {
-                    bits += GetPrefix(length).ExtraBits + GetPrefix((int)(token & TokenValueMask) + 1).ExtraBits;
-                }
+                bits += GetPrefix(length).ExtraBits + GetPrefix((int)(token & TokenValueMask) + 1).ExtraBits;
             }
-
-            return bits;
         }
+
+        return bits;
     }
 
     /// <summary>
@@ -231,8 +243,14 @@ internal sealed partial class Vp8LEncoder
         ring[0] = 0;
         using var cacheBuffer = RentColorCache(cacheBits, out var cache);
         var neighborCodes = NeighborCodes;
-        var commitLength = _tools.CommitLongMatches ? CommitLength : int.MaxValue;
+        var commitLength = _tools.CommitLength;
         Span<(int Distance, int Length, double Cost, int Code)> matches = stackalloc (int, int, double, int)[3];
+
+        // The match of the left neighbor, of the top neighbor and of the chains, each from its cheapest start
+        var trackStarts = _tools.TrackMatchStarts;
+        Span<MatchStart> starts = stackalloc MatchStart[3];
+        starts.Clear();
+        var group = 0;
         var leftLength = 0;
         var topLength = 0;
         var model = models[0];
@@ -244,7 +262,8 @@ internal sealed partial class Vp8LEncoder
             {
                 // The symbols are coded with the group of the tile where they start
                 var (y, x) = Math.DivRem(position, width);
-                model = models[entropyImage[((y >> prefixBits) * tilesX) + (x >> prefixBits)]];
+                group = entropyImage[((y >> prefixBits) * tilesX) + (x >> prefixBits)];
+                model = models[group];
                 modelEnd = position - x + Math.Min(width, ((x >> prefixBits) + 1) << prefixBits);
             }
 
@@ -256,6 +275,21 @@ internal sealed partial class Vp8LEncoder
             ref var slot = ref ring[position & (ring.Length - 1)];
             var cost = slot;
             slot = double.PositiveInfinity;
+
+            // The references of the known matches that end here, at lengths that are not relaxed one by one from their start
+            foreach (ref readonly var match in starts)
+            {
+                var length = position - match.Position;
+                if (position <= match.End && length > ShortLengths)
+                {
+                    var reached = match.ReferenceCost + models.GetLengthCost(match.Group, length);
+                    if (reached < cost)
+                    {
+                        cost = reached;
+                        arrivals[position] = CreateCopyToken(length, match.Code);
+                    }
+                }
+            }
 
             // A literal, or the color cache index when the cache holds the pixel
             var argb = pixels[position];
@@ -300,10 +334,26 @@ internal sealed partial class Vp8LEncoder
             }
 
             var covered = MinLength - 1;
-            foreach (var (_, length, distanceCost, code) in matches[..matchCount])
+            foreach (var (distance, length, distanceCost, code) in matches[..matchCount])
             {
                 if (length <= covered)
                     continue;
+
+                if (trackStarts)
+                {
+                    ref var match = ref starts[distance == 1 ? 0 : distance == width ? 1 : 2];
+                    var continues = match.Distance == distance && position < match.End && position + length >= match.End;
+                    if (continues && cost >= match.Cost + LaterStartMargin)
+                    {
+                        covered = length;
+                        continue;
+                    }
+
+                    if (!continues || cost <= match.Cost)
+                    {
+                        match = new MatchStart { Distance = distance, Position = position, End = position + length, Cost = cost, ReferenceCost = cost + distanceCost, Group = group, Code = code };
+                    }
+                }
 
                 var start = cost + distanceCost;
                 var current = covered + 1;
@@ -357,6 +407,19 @@ internal sealed partial class Vp8LEncoder
             var code = GetDistanceCode(distance, width, neighborCodes);
             matches[matchCount++] = (distance, length, model.DistanceCost(code), code);
         }
+    }
+
+    /// <summary>The cheapest start of a match that goes on: where it starts and ends, and the cost of a reference without its length.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct MatchStart
+    {
+        public int Distance;
+        public int Position;
+        public int End;
+        public int Group;
+        public int Code;
+        public double Cost;
+        public double ReferenceCost;
     }
 
     /// <summary>Relaxes the pixels reached by the lengths <paramref name="from"/> (included) to <paramref name="to"/> (excluded) of a reference.</summary>
@@ -413,10 +476,9 @@ internal sealed partial class Vp8LEncoder
     /// pixel, zero, or the length minus 1 in the high 12 bits and the distance minus 1 in the low 20 bits.
     /// <paramref name="links"/> holds the triple links of every position (<see cref="LinkTriples"/>).
     /// </summary>
-    internal static void FindChainMatches(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, int chainDepth, bool commitLongMatches, Span<uint> matches, CancellationToken cancellationToken)
+    internal static void FindChainMatches(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, int chainDepth, int commitLength, Span<uint> matches, CancellationToken cancellationToken)
     {
         var count = pixels.Length;
-        var commitLength = commitLongMatches ? CommitLength : int.MaxValue;
         var leftLength = 0;
         var topLength = 0;
         var chainDistance = 0;
@@ -612,6 +674,9 @@ internal sealed partial class Vp8LEncoder
                 }
             }
         }
+
+        /// <summary>Gets the bits of a length with the codes of a group.</summary>
+        public float GetLengthCost(int group, int length) => _costs[(group * _stride) + _greenSize + (3 * NumLiteralCodes) + NumDistanceCodes + length];
 
         public CostModel this[int group] => new(_costs.Slice(group * _stride, _stride), _greenSize);
 

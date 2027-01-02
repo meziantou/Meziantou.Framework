@@ -58,8 +58,20 @@ internal sealed record Vp8LEncoderTools
     /// </summary>
     public bool PrefixCodeEstimates { get; init; }
 
-    /// <summary>Gets a value indicating whether a match of 128 pixels or more is taken as it is by a parse with a cost model.</summary>
-    public bool CommitLongMatches { get; init; } = true;
+    /// <summary>Gets the length from which a match is taken as it is by a parse with a cost model.</summary>
+    public int CommitLength { get; init; } = 128;
+
+    /// <summary>
+    /// Gets a value indicating whether a parse with a cost model follows each match from its cheapest start, instead of
+    /// starting references at each of its pixels.
+    /// </summary>
+    public bool TrackMatchStarts { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the subresolution images (predictor modes, multipliers, entropy image) get a parse with
+    /// a cost model.
+    /// </summary>
+    public bool ParseSubImagesByCost { get; init; }
 
     /// <summary>Gets the color cache sizes (bits, 0 for none) tried on the main image.</summary>
     public required int[] CacheBits { get; init; }
@@ -72,6 +84,12 @@ internal sealed record Vp8LEncoderTools
 
     /// <summary>Gets the number of passes that move the tiles of the entropy image to their best group.</summary>
     public int RefinePasses { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the prefix codes are chosen with the size of their code lengths, which are written in
+    /// the smallest of several forms.
+    /// </summary>
+    public bool CompactPrefixCodes { get; init; }
 
     /// <summary>Gets the tools of an effort.</summary>
     /// <param name="effort">The effort, 0 to 9.</param>
@@ -107,20 +125,15 @@ internal sealed record Vp8LEncoderTools
                 0 => 4,
                 <= 2 => 8,
                 <= 4 => 16,
-                5 => 32,
-                6 => 64,
-                7 => 128,
-                8 => 256,
-                _ => 512,
+                _ => 32,
             },
             Lazy = effort >= 3,
             CostModelRounds = flat ? flatRounds : 0,
             GroupCostRounds = effort switch
             {
                 < 5 => 0,
-                5 => 1,
-                < 9 => 2,
-                _ => 3,
+                < 7 => 1,
+                _ => 2,
             },
             CostModelChainDepth = flat
                 ? effort switch
@@ -128,8 +141,7 @@ internal sealed record Vp8LEncoderTools
                     4 => 16,
                     5 => 64,
                     6 or 7 => 128,
-                    8 => 256,
-                    _ => 512,
+                    _ => 256,
                 }
                 : effort switch
                 {
@@ -139,11 +151,21 @@ internal sealed record Vp8LEncoderTools
             SeedLiterals = !flat,
             TryNeighborParse = flat && effort >= 3,
             PrefixCodeEstimates = true,
-            CommitLongMatches = effort < 9,
+            TrackMatchStarts = true,
+            ParseSubImagesByCost = effort >= 5,
+            CompactPrefixCodes = effort >= 3,
+            CommitLength = effort switch
+            {
+                < 5 => 128,
+                5 or 6 => 256,
+                7 => 512,
+                8 => 1024,
+                _ => 2048,
+            },
             CacheBits = effort switch
             {
                 < 3 => [0],
-                < 6 => [0, 10],
+                < 5 => [0, 10],
                 _ => [0, 4, 6, 8, 10],
             },
             EntropyImageBits = effort switch
@@ -160,12 +182,7 @@ internal sealed record Vp8LEncoderTools
                 < 9 => 64,
                 _ => 125,
             },
-            RefinePasses = effort switch
-            {
-                < 4 => 1,
-                < 9 => 2,
-                _ => 4,
-            },
+            RefinePasses = effort < 4 ? 1 : 2,
         };
     }
 
@@ -204,7 +221,7 @@ internal sealed record Vp8LEncoderTools
                 <= 8 => 128,
                 _ => 512,
             },
-            CommitLongMatches = effort < 9,
+            CommitLength = effort < 9 ? 128 : int.MaxValue,
             CacheBits = effort switch
             {
                 < 3 => [0],

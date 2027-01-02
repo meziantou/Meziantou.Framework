@@ -13,8 +13,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// of absolute values (see <see cref="Vp8LPredictorSearch.AllModes"/>).
 /// </param>
 /// <param name="Flat">
-/// Whether at least half the pixels repeat their left or top neighbor: the parses of other images only search the left and
-/// top neighbors (<see cref="Vp8LEncoderTools"/>).
+/// Whether at least half the pixels repeat their left or top neighbor, or the image repeats its tiles
+/// (<see cref="Vp8LEncoder.IsRepeated"/>): the first parse of other images only searches the left and top neighbors (<see cref="Vp8LEncoderTools"/>).
 /// </param>
 /// <param name="SubtractGreen">
 /// Whether green is subtracted from red and blue before the predictor, or <see langword="null"/> to estimate it from the
